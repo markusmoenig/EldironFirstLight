@@ -45,9 +45,11 @@ If you installed First Light through another package manager, update it there. F
 
 ## macOS
 
-For macOS 14 or later, download the universal disk image from [Downloads](/#downloads) when available. Open it and drag **Eldiron First Light** to **Applications**. Eject the disk image and open the app from Applications.
+For macOS 14 or later, download the universal disk image from [Downloads](/#downloads). Open it and drag **Eldiron First Light** to **Applications**. Eject the disk image and open the app from Applications.
 
 The website edition uses Sparkle. You can opt in to automatic checks or choose **Eldiron First Light → Check for Updates…** (**⌘U**). Save your project before installing an update. The editor verifies the signed feed and disk image before installation.
+
+If **Check for Updates…** is dimmed in Mac version 0.1.1, quit First Light and replace the app in Applications with the latest download. Version 0.1.2 fixes the menu and its keyboard shortcut.
 
 ## iPad
 

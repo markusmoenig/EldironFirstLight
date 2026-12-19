@@ -7,22 +7,26 @@ import AppKit
 #if FIRST_LIGHT_SPARKLE
 import Sparkle
 
+// Observe Sparkle from the menu view itself so AppKit gets a fresh enabled
+// state after startup, the permission prompt and each background check.
+struct CheckForUpdates: View {
+    let controller: SPUStandardUpdaterController
+    @State private var canCheck = false
+
+    var body: some View {
+        Button("Check for Updates…") { controller.checkForUpdates(nil) }
+            .keyboardShortcut("u", modifiers: .command)
+            .disabled(!canCheck)
+            .onReceive(controller.updater.publisher(for: \.canCheckForUpdates)) { canCheck = $0 }
+    }
+}
+
 @MainActor
-final class MacUpdates: NSObject, NSApplicationDelegate, ObservableObject {
+final class MacUpdates: NSObject, NSApplicationDelegate {
     static let sessions = NSHashTable<Session>.weakObjects()
-    @Published var canCheck = false
-    private let controller = SPUStandardUpdaterController(
-        startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil
+    let controller = SPUStandardUpdaterController(
+        startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil
     )
-
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        controller.updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheck)
-        controller.startUpdater()
-    }
-
-    func check() {
-        controller.checkForUpdates(nil)
-    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard Self.sessions.allObjects.contains(where: { session in
@@ -487,9 +491,7 @@ struct FirstLight: App {
             EditorCommands()
             #if os(macOS) && FIRST_LIGHT_SPARKLE
             CommandGroup(after: .appInfo) {
-                Button("Check for Updates…") { updates.check() }
-                    .keyboardShortcut("u", modifiers: .command)
-                    .disabled(!updates.canCheck)
+                CheckForUpdates(controller: updates.controller)
             }
             #endif
         }
