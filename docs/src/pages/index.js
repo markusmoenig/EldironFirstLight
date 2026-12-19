@@ -11,8 +11,8 @@ import css from './index.module.css';
 
 const locations = [
   ['Overland', 'valley', 'Cross the timber bridge and follow the torchlit road to the fork.', 'A bridge above a ravine leads to the crypt gate and tavern'],
-  ['Tavern', 'tavern', 'Turn right at the fork. Climb the wooden stairs for a view of the hearth.', 'A timber gallery over a glowing tavern fireplace'],
-  ['Crypt', 'styles/crypt-0', 'Head north past the gravestones. Open the gate and look through the arch.', 'A torch lights a stone arch and a skeleton beyond it'],
+  ['Tavern', 'tavern', 'Turn right at the fork. The innkeeper sells lanterns by the hearth in the development build.', 'A timber gallery over a glowing tavern fireplace'],
+  ['Crypt', 'styles/crypt-0', 'Head north past the gravestones and enter the Crypt. Inspect the Warden, then try the locked east door. Open its graph to see where the key check leads.', 'A torch lights a stone arch and a skeleton beyond it'],
 ];
 
 const styles = [
@@ -78,6 +78,7 @@ function Tour() {
             </button>
           ))}
         </div>
+        <p>Try the <Link to="/guide/libraries/">starter libraries</Link>. Place the Scout in the tavern, recruit a companion or aim a fireball in the Crypt.</p>
         <Link to="/guide/first-walk/">Take your first walk →</Link>
       </div>
       <Frame src={src} alt={alt} play />

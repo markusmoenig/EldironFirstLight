@@ -1,13 +1,29 @@
+mod adventure;
 mod art;
 mod building;
+#[cfg(feature = "desktop")]
+mod checkpoint;
 mod landscape;
+#[cfg(feature = "desktop")]
+mod room;
+mod setup;
+mod simulation;
 use building::{Build, FloorAction};
 use landscape::{Adjust, Sculpt, Shape};
 mod colors;
 mod draw;
+mod encounter;
+mod equipment;
+mod events;
+mod fixtures;
 mod gpu;
+mod graph;
 mod keyboard;
+mod library;
+mod magic;
 pub mod menu;
+mod party;
+mod provisions;
 #[cfg(feature = "desktop")]
 mod updates;
 #[cfg(feature = "desktop")]
@@ -105,6 +121,7 @@ enum Tool {
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Action {
+    Setup(setup::Edit, i32),
     #[cfg(feature = "desktop")]
     Menu(Option<usize>),
     #[cfg(feature = "desktop")]
@@ -140,6 +157,13 @@ enum Action {
     Look,
     Walk(f32, f32),
     Interact,
+    Cast,
+    Behavior(i32),
+    Event(events::Command),
+    Game(adventure::Cmd),
+    Book(library::Cmd),
+    Graph(graph::Command),
+    Rule(encounter::Field, i32),
     Frames(i32),
     Maps(i32),
     LightPanel,
@@ -160,12 +184,13 @@ struct Group {
 }
 
 const ART_WIDTH: u32 = 2048;
-const ART_HEIGHT: u32 = 704;
+const ART_HEIGHT: u32 = 960;
 struct Library {
     catalog: Catalog,
     indices: BTreeMap<BrushId, usize>,
     rules: BTreeMap<BrushId, Placement>,
     groups: Vec<Group>,
+    spell_icons: BTreeMap<u32, Rect>,
     strips: BTreeMap<BrushId, Rect>,
     original: RgbaImage,
     pixels: RgbaImage,
@@ -235,6 +260,7 @@ impl Library {
             indices,
             rules: crate::placement_defaults().unwrap(),
             groups,
+            spell_icons: Default::default(),
             strips,
             pixels: original.clone(),
             original,
@@ -294,6 +320,16 @@ impl Library {
             let img = RgbaImage::from_raw(uv.w as u32, uv.h as u32, a.pixels.clone()).unwrap();
             image::imageops::replace(&mut self.pixels, &img, uv.x as i64, uv.y as i64);
         }
+        self.spell_icons.clear();
+        for (slot, (&id, bytes)) in project.rules.catalogs.icons.iter().enumerate() {
+            let (x, y) = ((slot % 64) * 32, 704 + (slot / 64) * 32);
+            let side = if bytes.len() == 1024 { 16 } else { 32 };
+            if let Some(img) = RgbaImage::from_raw(side, side, bytes.clone()) {
+                image::imageops::replace(&mut self.pixels, &img, x as i64, y as i64);
+                self.spell_icons
+                    .insert(id, rect(x as f32, y as f32, side as f32, side as f32));
+            }
+        }
         c.uploads.push((0, 0, self.pixels.clone()));
     }
 }
@@ -327,6 +363,13 @@ struct Snapshot {
 }
 #[derive(Clone, Copy)]
 enum Drag {
+    GraphNode(u32, [f32; 2], [i32; 2]),
+    GraphWire(crate::rpg_rules::behavior::OutputPort),
+    GraphPan,
+    GraphAdd(u32),
+    Definition,
+    Move(Point),
+    MoveMarker(Point),
     Sculpt(Option<Point>, f32, Shape),
     TerrainSetting(Rect, Adjust),
     Build(Build, Point),
@@ -345,6 +388,15 @@ enum Drag {
     Palette,
 }
 pub struct Editor {
+    setup: setup::Setup,
+    library_tabs: [Option<library::Book>; 3],
+    book: Option<library::Book>,
+    graph_clip: Option<(
+        crate::rpg_rules::encounter::Trigger,
+        crate::rpg_rules::encounter::EventGraph,
+    )>,
+    graph: Option<graph::Graph>,
+    events: events::Events,
     desktop_bar: bool,
     #[cfg(feature = "desktop")]
     menu: Option<usize>,
@@ -368,6 +420,7 @@ pub struct Editor {
     direction: u8,
     map_panel: bool,
     map_name: Option<String>,
+    rule_text: Option<(encounter::Field, String)>,
     previous: Option<Scene>,
     entry: Option<Entry>,
     held: BTreeSet<String>,
@@ -450,7 +503,14 @@ impl Editor {
             direction: 0,
             map_panel: false,
             map_name: None,
-            tool: Tool::Select,
+            rule_text: None,
+            setup: Default::default(),
+            library_tabs: [None; 3],
+            book: None,
+            graph_clip: None,
+            graph: None,
+            events: events::Events::default(),
+            tool: Tool::Paint,
             brush: TORCH,
             selected: None,
             frame: 0,
@@ -496,15 +556,55 @@ impl Editor {
         self.notice = Some((Instant::now(), s.into()))
     }
     pub fn encode(&self) -> Vec<u8> {
-        serde_json::to_vec(&self.state.project).unwrap()
+        serde_json::to_vec(
+            self.playing
+                .as_ref()
+                .map_or(&self.state.project, |s| &s.original),
+        )
+        .unwrap()
     }
-    pub fn load(&mut self, bytes: &[u8]) -> Result<(), String> {
-        let mut project: Project = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    fn validate_project(&self, project: &mut Project, runtime: bool) -> Result<(), String> {
         let valid =
             |id| self.lib.indices.contains_key(&id) && self.lib.brush(id).sheet != "interface";
         if !project.styles.valid(valid) {
             return Err("Invalid project style".into());
         }
+        let rules = &project.rules;
+        let invalid_art = rules.items.values().any(|i| {
+            !valid(i.icon)
+                || self.lib.is_door(i.icon)
+                || [i.goods.lit, i.goods.spent]
+                    .into_iter()
+                    .chain(i.goods.appearances.values().copied())
+                    .any(|v| v != 0 && !valid(v))
+        });
+        let invalid_location = rules.catalogs.locations.values().any(|l| {
+            !project
+                .index(l.map)
+                .is_some_and(|idx| project.maps[idx].has_level(l.level))
+                || l.point.iter().any(|i| i.unsigned_abs() > 100000)
+        });
+        let invalid_travel=rules.behaviors.values().flat_map(|e|e.steps()).any(|s|{
+            use crate::rpg_rules::encounter::{Step,Kind};
+            matches!(s,Step::Op(op) if op.kind==Kind::Travel&&project.index(op.value as u32).is_none())
+        });
+        if rules.catalogs.summon.iter().any(|(spell, actor)| {
+            !rules.actors.contains_key(actor) || !rules.spells.contains_key(spell)
+        }) || rules.catalogs.icons.len() > 512
+            || rules.catalogs.icons.iter().any(|(id, data)| {
+                !rules.spells.contains_key(id) || !matches!(data.len(), 1024 | 4096)
+            })
+            || !rules.valid()
+            || project.next_placement == 0
+            || invalid_art
+            || invalid_location
+            || invalid_travel
+            || rules.actors.values().any(|a| !valid(a.icon))
+            || rules.spells.values().any(|a| !valid(a.icon))
+        {
+            return Err("Invalid actor, spell or behavior".into());
+        }
+        let mut placements = BTreeSet::new();
         let mut ids = BTreeSet::new();
         if project.maps.is_empty()
             || project.clock.minute >= 1440
@@ -524,7 +624,43 @@ impl Editor {
                     || m.layers()
                         .flat_map(|(_, cells)| cells.iter())
                         .any(|(p, c)| {
-                            !c.surface.valid()
+                            [c.tile, c.ground].into_iter().flatten().any(|b| {
+                                b.placement == 0
+                                    || b.placement >= project.next_placement
+                                    || !placements.insert(b.placement)
+                                    || !project
+                                        .rules
+                                        .behaviors
+                                        .get(&b.behavior)
+                                        .is_some_and(|e| encounter::accepts(e, false))
+                            }) || c.loose.is_some_and(|l| {
+                                !runtime || !project.rules.items.contains_key(&l.item)
+                            }) || (!runtime && c.field.is_some())
+                                || (c.fixture.seed != 0
+                                    && !project.rules.items.contains_key(&c.fixture.seed))
+                                || (c.fixture.key != 0
+                                    && !project.rules.items.contains_key(&c.fixture.key))
+                                || (c.fixture.art != 0 && !valid(c.fixture.art))
+                                || !c.surface.valid()
+                                || c.binding.is_some_and(|b| {
+                                    b.placement == 0
+                                        || b.placement >= project.next_placement
+                                        || !placements.insert(b.placement)
+                                        || c.gate.is_some()
+                                        || !c.object.is_some_and(|brush| {
+                                            valid(brush)
+                                                && project
+                                                    .rules
+                                                    .behaviors
+                                                    .get(&b.behavior)
+                                                    .is_some_and(|event| {
+                                                        encounter::accepts(
+                                                            event,
+                                                            self.lib.is_door(brush),
+                                                        )
+                                                    })
+                                        })
+                                })
                                 || p.iter().any(|v| v.unsigned_abs() > 100000)
                                 || c.gate.is_some_and(|g| {
                                     g.map == m.id
@@ -575,11 +711,22 @@ impl Editor {
                 .into_raw();
             }
         }
+        Ok(())
+    }
+    pub fn load(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let mut project: Project = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+        self.validate_project(&mut project, false)?;
+        self.graph_clip = None;
         self.clear_keys();
         self.playing = None;
+        self.setup = Default::default();
+        self.library_tabs = [None; 3];
+        self.book = None;
+        self.graph = None;
         self.map_panel = false;
         self.close_floors();
         self.map_name = None;
+        self.rule_text = None;
         self.previous = None;
         self.mode = Mode::Plan;
         self.preview = project.styles.active;
@@ -622,10 +769,22 @@ impl Editor {
                 .unwrap_or(self.frame)
         }
     }
+    fn artwork_target(&self) -> (BrushId, usize) {
+        if let Some(b) = self.book.filter(|b| b.id != 0) {
+            (b.tab.entry(&self.state.project.rules, b.id).1, 0)
+        } else {
+            (self.brush, self.frame)
+        }
+    }
     pub fn copy(&mut self) -> RgbaImage {
         // Freeze the frame last drawn in Artwork so Paste targets the same pose.
         self.animate = false;
-        let r = self.lib.uv(self.brush, self.frame);
+        let (brush, frame) = self.artwork_target();
+        let r = self
+            .book
+            .filter(|b| b.tab == library::Tab::Spells)
+            .and_then(|b| self.lib.spell_icons.get(&b.id).copied())
+            .unwrap_or_else(|| self.lib.uv(brush, frame));
         image::imageops::crop_imm(
             &self.lib.pixels,
             r.x as u32,
@@ -639,7 +798,33 @@ impl Editor {
         if self.playing.is_some() {
             return;
         }
-        let uv = self.lib.uv(self.brush, self.frame);
+        let (brush, frame) = self.artwork_target();
+        if let Some(book) = self
+            .book
+            .filter(|b| b.tab == library::Tab::Spells && b.id != 0)
+        {
+            if !matches!(img.dimensions(), (16, 16) | (32, 32)) {
+                self.message("Paste a 16 × 16 or 32 × 32 spell icon");
+                return;
+            }
+            let icons = &self.state.project.rules.catalogs.icons;
+            if icons.len() >= 512 && !icons.contains_key(&book.id) {
+                self.message("Spell icon atlas is full");
+                return;
+            }
+            self.begin();
+            self.state
+                .project
+                .rules
+                .catalogs
+                .icons
+                .insert(book.id, img.into_raw());
+            self.lib.apply(&self.state.project, &mut self.canvas);
+            self.commit();
+            self.message("Spell icon updated");
+            return;
+        }
+        let uv = self.lib.uv(brush, frame);
         if img.dimensions() != (uv.w as u32, uv.h as u32) {
             self.message(format!("Paste a {} × {} image", uv.w, uv.h));
             return;
@@ -647,10 +832,10 @@ impl Editor {
         self.animate = false;
         self.begin();
         let art = &mut self.state.project.art;
-        art.retain(|a| a.brush != self.brush || a.frame != self.frame);
+        art.retain(|a| a.brush != brush || a.frame != frame);
         art.push(Replacement {
-            brush: self.brush,
-            frame: self.frame,
+            brush,
+            frame,
             pixels: img.into_raw(),
         });
         self.lib.apply(&self.state.project, &mut self.canvas);
@@ -683,12 +868,18 @@ impl Editor {
         }
     }
     pub fn history(&mut self, redo: bool) {
+        if let Some(g) = &mut self.graph {
+            self.rule_text = None;
+            g.undo(redo);
+            return;
+        }
         if self.playing.is_some() {
             return;
         }
         self.clear_entry();
         self.previous = None;
         self.map_name = None;
+        self.rule_text = None;
         self.release();
         self.draft = None;
         let (from, to) = if redo {
@@ -698,10 +889,19 @@ impl Editor {
         };
         if let Some(state) = from.pop() {
             let change = state.map != self.state.map;
-            if state.project.art != self.state.project.art {
+            if state.project.art != self.state.project.art
+                || state.project.rules.catalogs.icons != self.state.project.rules.catalogs.icons
+            {
                 self.lib.apply(&state.project, &mut self.canvas);
             }
             to.push(std::mem::replace(&mut self.state, state));
+            if let Some(b) = &mut self.book {
+                let old = b.id;
+                b.sync(&self.state.project.rules);
+                if old != b.id {
+                    self.tool = Tool::Select;
+                }
+            }
             self.preview = self.resolved();
             if change {
                 let level = self.state.level;
@@ -713,8 +913,14 @@ impl Editor {
                 self.selected = None;
             } else if let Some(p) = self.selected {
                 let pose = (self.brush, self.frame, self.clip, self.animate);
+                let art_panel = self.art_panel;
+                let events = std::mem::take(&mut self.events);
                 self.select(p);
                 if self.brush == pose.0 {
+                    self.art_panel = art_panel;
+                    self.events = events;
+                    self.events.picker = false;
+                    self.events.append = None;
                     (self.frame, self.clip, self.animate) = (pose.1, pose.2, pose.3);
                 }
             }
@@ -757,7 +963,21 @@ impl Editor {
         self.center = [(l + r) as f32 / 2., (t + b) as f32 / 2.];
         self.zoom = 1.;
     }
+    fn set_tool(&mut self, tool: Tool) {
+        if matches!(tool, Tool::Pick | Tool::Room)
+            || self.book.is_some_and(|b| b.tab == library::Tab::Spells)
+        {
+            self.show_tiles();
+        }
+        self.close_floors();
+        self.map_panel = false;
+        if tool != Tool::Select {
+            self.selected = None;
+        }
+        self.tool = tool;
+    }
     fn choose(&mut self, id: BrushId) {
+        self.art_panel = true;
         self.brush = id;
         self.selected = None;
         self.frame = 0;
@@ -767,17 +987,88 @@ impl Editor {
         self.light = Light::default();
     }
     fn select(&mut self, p: Point) {
+        self.events.reset();
+        self.events.layer = events::Layer::Object;
         self.selected = None;
         if let Some(c) = self.cells().get(&p).copied() {
             self.choose(c.top());
             self.selected = Some(p);
+            if c.object.is_none() {
+                self.events.layer = if c.tile.is_none() && c.ground.is_some() {
+                    events::Layer::Ground
+                } else {
+                    events::Layer::Tile
+                };
+                self.art_panel = false;
+            }
+            if c.object
+                .is_some_and(|id| !self.lib.is_light(id) || c.binding.is_some())
+                && c.gate.is_none()
+            {
+                self.art_panel = false;
+            }
             self.light = c.light.unwrap_or_default();
         }
+    }
+    fn pick_tile(&mut self, p: Point) {
+        let Some(cell) = self.cells().get(&p).copied() else {
+            return;
+        };
+        if let Some(binding) = cell.binding
+            && let Some(crate::rpg_rules::encounter::Owner::Item(id)) =
+                self.state.project.rules.behaviors[&binding.behavior].owner
+        {
+            self.book_cmd(library::Cmd::Tab(library::Tab::Items));
+            self.book_cmd(library::Cmd::Select(id));
+            if let Some(book) = &mut self.book {
+                let index = self
+                    .state
+                    .project
+                    .rules
+                    .items
+                    .keys()
+                    .take_while(|&&i| i != id)
+                    .count();
+                book.scroll = index as f32 * 54.;
+            }
+            return;
+        }
+        self.choose(cell.top());
+        self.light = cell.light.unwrap_or_default();
+        self.query.clear();
+        self.search = false;
+        self.reveal_brush();
+        self.tool = Tool::Paint;
+    }
+    fn move_object(&mut self, from: Point, to: Point) {
+        if !self
+            .cells()
+            .get(&to)
+            .is_some_and(|c| c.wall.is_none() && c.gate.is_none() && c.object.is_none())
+        {
+            self.message("Choose an empty floor tile");
+            return;
+        }
+        self.begin();
+        let src = self.cells_mut().get_mut(&from).unwrap();
+        let object = (
+            src.object.take(),
+            src.binding.take(),
+            src.light.take(),
+            std::mem::take(&mut src.fixture),
+        );
+        let dst = self.cells_mut().get_mut(&to).unwrap();
+        (dst.object, dst.binding, dst.light, dst.fixture) = object;
+        self.inspect_tile(to);
     }
     fn paint(&mut self, p: Point) {
         let id = self.brush;
         let mut c = self.cells().get(&p).copied().unwrap_or_default();
         if self.tool == Tool::Erase {
+            if c.tile.take().is_some() {
+                self.cells_mut().insert(p, c);
+                return;
+            }
             if c.object.take().is_some() {
                 c.light = None;
             } else if c.wall.take().is_none() {
@@ -790,6 +1081,9 @@ impl Editor {
             c.object = None;
             c.light = None;
         } else if self.lib.ground_brush(id) {
+            if c.floor != id {
+                c.ground = None;
+            }
             c.floor = id;
             c.painted_floor = self.map().visual.outdoors && self.camera.level == 0;
             c.wall = None;
@@ -799,6 +1093,10 @@ impl Editor {
             if self.lib.is_door(id) {
                 c.wall = None;
             }
+        }
+        if c.object != self.cells().get(&p).and_then(|old| old.object) {
+            c.binding = None;
+            c.fixture = Default::default();
         }
         if !c.object.is_some_and(|id| self.lib.is_door(id)) {
             c.gate = None;
@@ -842,7 +1140,12 @@ impl Editor {
         self.scroll = 0.;
     }
     fn scroll_palette(&mut self, dy: f32) {
-        self.scroll = (self.scroll - dy).clamp(0., self.limit);
+        let scroll = if let Some(b) = &mut self.book {
+            &mut b.scroll
+        } else {
+            &mut self.scroll
+        };
+        *scroll = (*scroll - dy).clamp(0., self.limit);
     }
     fn over_plan(&self) -> bool {
         self.playing.is_none()
@@ -857,10 +1160,23 @@ impl Editor {
         if self.menu.is_some() || self.update_open() {
             return;
         }
-        if self.playing.is_some() || self.drag.is_some() {
+        if (self.playing.is_some() && self.graph.is_none()) || self.drag.is_some() {
             return;
         }
-        if self.palette.has(self.mouse) {
+        if let Some(g) = &mut self.graph {
+            if self.mouse[0] < g.area.x {
+                g.scroll = (g.scroll - delta[1]).clamp(0., g.limit);
+            } else if zoom {
+                g.zoom_at(self.mouse, (delta[1] * 0.003).exp());
+            } else if g.area.has(self.mouse) {
+                g.offset[0] += delta[0];
+                g.offset[1] += delta[1];
+            }
+            return;
+        }
+        if self.events.area.has(self.mouse) {
+            self.events.scroll(delta[1]);
+        } else if self.palette.has(self.mouse) {
             self.scroll_palette(delta[1]);
         } else if zoom {
             self.magnify((delta[1] * 0.003).exp());
@@ -874,6 +1190,10 @@ impl Editor {
         self.plan.center = self.center;
     }
     pub fn magnify(&mut self, factor: f32) {
+        if let Some(g) = &mut self.graph {
+            g.zoom_at(self.mouse, factor);
+            return;
+        }
         if !self.over_plan() || !factor.is_finite() || factor <= 0. {
             return;
         }
@@ -905,6 +1225,19 @@ impl Editor {
             self.menu = Some(i);
         }
         let (dx, dy) = (p[0] - x, p[1] - y);
+        if let Some(g) = &mut self.graph {
+            match self.drag {
+                Some(Drag::GraphNode(id, start, pos)) => {
+                    g.move_card(id, pos, [p[0] - start[0], p[1] - start[1]])
+                }
+                Some(Drag::GraphPan) => {
+                    g.offset[0] += dx;
+                    g.offset[1] += dy;
+                }
+                _ => (),
+            }
+            return;
+        }
         match self.drag {
             Some(Drag::Sculpt(last, h, b)) => self.terrain_stroke(last, h, b),
             Some(Drag::TerrainSetting(r, a)) => self.terrain_slider(r, a),
@@ -946,6 +1279,47 @@ impl Editor {
     }
     pub fn release(&mut self) {
         let drag = self.drag.take();
+        if matches!(drag, Some(Drag::Definition | Drag::Move(_)))
+            && self.hit().is_some_and(|hit| hit.action == Action::Plan)
+        {
+            let to = self.plan.at(self.mouse);
+            match drag {
+                Some(Drag::Move(from)) if from != to => self.move_object(from, to),
+                Some(Drag::Definition) => {
+                    if let Some(book) = self.book {
+                        self.place_definition(to, book);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some(Drag::MoveMarker(from)) = drag
+            && self.hit().is_some_and(|h| h.action == Action::Plan)
+        {
+            let to = self.plan.at(self.mouse);
+            if from != to
+                && self
+                    .cells()
+                    .get(&to)
+                    .is_some_and(|c| c.tile.is_none() && c.gate.is_none())
+            {
+                self.begin();
+                let marker = self.cells_mut().get_mut(&from).unwrap().tile.take();
+                self.cells_mut().get_mut(&to).unwrap().tile = marker;
+                self.select(to);
+                self.events.layer = events::Layer::Tile;
+                self.art_panel = false;
+            }
+        }
+        if let Some(Drag::GraphAdd(id)) = drag
+            && let Some(g) = &mut self.graph
+            && g.area.has(self.mouse)
+        {
+            g.drop_card(id, self.mouse);
+        }
+        if let Some(Drag::GraphWire(port)) = drag {
+            self.graph_release(port);
+        }
         if let Some(Drag::Build(tool, start)) = drag
             && self.plan.area.has(self.mouse)
         {
@@ -972,12 +1346,9 @@ impl Editor {
         {
             match self.tool {
                 Tool::Room | Tool::Build(_) | Tool::Sculpt(_) => (),
-                Tool::Select => self.select(p),
-                Tool::Pick => {
-                    self.select(p);
-                    self.selected = None;
-                    self.tool = Tool::Paint;
-                }
+                Tool::Select => self.inspect_tile(p),
+                Tool::Pick => self.pick_tile(p),
+                Tool::Paint if self.book.is_some() => self.place_definition(p, self.book.unwrap()),
                 Tool::Paint | Tool::Erase => {
                     self.begin();
                     self.selected = None;
@@ -1002,6 +1373,17 @@ impl Editor {
         self.activate(hit, secondary)
     }
     fn activate(&mut self, hit: Hit, secondary: bool) -> Option<Command> {
+        if !matches!(
+            hit.action,
+            Action::Setup(..)
+                | Action::Rule(..)
+                | Action::Event(events::Command::Scroll(_))
+                | Action::Plan
+                | Action::Look
+                | Action::Book(library::Cmd::Select(_))
+        ) {
+            self.setup.open = false;
+        }
         // Opening Edit, then choosing Paste must keep the palette query active.
         #[cfg(feature = "desktop")]
         let navigating_menu = matches!(hit.action, Action::Menu(_) | Action::Shortcut(_, _));
@@ -1043,6 +1425,17 @@ impl Editor {
             Action::Menu(_) | Action::Shortcut(_, _) | Action::Update(_) => self.clear_keys(),
             _ if self.update_open() || self.menu.is_some() => return None,
             _ => (),
+        }
+        if matches!(
+            hit.action,
+            Action::Search
+                | Action::Tool(Tool::Pick | Tool::Room)
+                | Action::Terrain
+                | Action::Floor(_)
+                | Action::MapSettings(MapAction::Toggle)
+        ) || hit.action == Action::Map(self.state.map)
+        {
+            self.show_tiles()
         }
         if secondary && self.palette.has(self.mouse) && self.palette_hit_allowed() {
             self.drag = Some(Drag::Palette);
@@ -1114,7 +1507,7 @@ impl Editor {
             }
             Action::Inspect(action) => self.style_action(action, hit.rect),
             Action::Play => self.play(),
-            Action::Tool(t) => self.tool = t,
+            Action::Tool(t) => self.set_tool(t),
             Action::Fit => self.fit(),
             Action::Zoom(f) => self.zoom = (self.zoom * f).clamp(0.35, 4.),
             Action::MapSettings(action) => self.map_action(action, hit.rect),
@@ -1145,6 +1538,8 @@ impl Editor {
                 self.choose(id);
                 self.tool = if matches!(self.tool, Tool::Sculpt(_)) && self.lib.ground_brush(id) {
                     Tool::Sculpt(Shape::Tiles(id))
+                } else if self.tool == Tool::Erase {
+                    Tool::Erase
                 } else {
                     Tool::Paint
                 };
@@ -1208,12 +1603,39 @@ impl Editor {
                 self.commit();
             }
             Action::Interact => self.interact(),
+            Action::Cast => self.cast(),
+            Action::Behavior(delta) => {
+                self.cycle_behavior(delta);
+                self.events.reset();
+            }
+            Action::Setup(k, d) => self.setup_edit(k, d, None),
+            Action::Event(cmd) => self.event_command(cmd),
+            Action::Game(cmd) => self.play_cmd(cmd),
+            Action::Book(cmd) => {
+                self.book_cmd(cmd);
+                if matches!(cmd, library::Cmd::Select(_)) && self.tool == Tool::Paint {
+                    self.drag = Some(Drag::Definition);
+                }
+            }
+            Action::Graph(c) => {
+                self.graph_command(c);
+                if matches!(c, graph::Command::Add(_))
+                    && let Some(g) = &self.graph
+                {
+                    self.drag = Some(Drag::GraphAdd(g.focus));
+                }
+            }
+            Action::Rule(field, delta) => self.edit_rule(field, delta),
             Action::Walk(f, s) => self.drag = Some(Drag::Walk(f, s)),
             Action::Look => self.drag = Some(Drag::Turn(self.mouse, hit.rect, secondary)),
             Action::Plan => {
                 let p = self.plan.at(self.mouse);
                 if secondary {
                     self.drag = Some(Drag::Pan);
+                } else if self.tool == Tool::Paint
+                    && let Some(book) = self.book
+                {
+                    self.place_definition(p, book);
                 } else if let Tool::Sculpt(brush) = self.tool {
                     if self.camera.level == 0 && self.map().visual.outdoors {
                         self.begin();
@@ -1229,11 +1651,25 @@ impl Editor {
                     self.selected = None;
                 } else if self.tool == Tool::Select && p == self.camera.point() {
                     self.drag = Some(Drag::Player);
-                } else if self.tool == Tool::Select || self.tool == Tool::Pick {
-                    self.select(p);
-                    if self.tool == Tool::Pick {
-                        self.selected = None;
-                        self.tool = Tool::Paint;
+                } else if self.tool == Tool::Pick {
+                    self.pick_tile(p);
+                } else if self.tool == Tool::Select {
+                    self.inspect_tile(p);
+                    if self.cells().get(&p).is_some_and(|c| {
+                        c.tile.is_some()
+                            && (c.object.is_none()
+                                || self.mouse[0]
+                                    < self.plan.xy(p[0] as f32, p[1] as f32)[0]
+                                        - self.plan.tile * 0.15)
+                    }) {
+                        self.show_tiles();
+                        self.events.layer = events::Layer::Tile;
+                        self.art_panel = false;
+                        self.drag = Some(Drag::MoveMarker(p));
+                    } else if self.cells().get(&p).is_some_and(|c| {
+                        c.gate.is_none() && c.object.is_some_and(|id| !self.lib.is_door(id))
+                    }) {
+                        self.drag = Some(Drag::Move(p));
                     }
                 } else {
                     self.begin();
@@ -1275,20 +1711,35 @@ impl Editor {
                 "Enter" | "Tab" => self.finish_name(true),
                 "Left" | "Right" | "Up" | "Down" | "left" | "right" => (),
                 _ => {
-                    let name = self
-                        .map_name
-                        .as_mut()
-                        .unwrap_or_else(|| self.draft.as_mut().unwrap().rename.as_mut().unwrap());
+                    let (name, limit) = if let Some((field, text)) = &mut self.rule_text {
+                        (text, field.limit())
+                    } else {
+                        (
+                            self.map_name.as_mut().unwrap_or_else(|| {
+                                self.draft.as_mut().unwrap().rename.as_mut().unwrap()
+                            }),
+                            32,
+                        )
+                    };
                     if key == "Backspace" {
                         name.pop();
                     } else {
                         name.extend(
                             key.chars()
                                 .filter(|c| !c.is_control())
-                                .take(32 - name.chars().count()),
+                                .take(limit.saturating_sub(name.chars().count())),
                         );
                     }
                 }
+            }
+            return;
+        }
+        if self.graph.is_some() {
+            match key {
+                "Escape" => self.graph_command(graph::Command::Cancel),
+                "Delete" | "Backspace" => self.graph_command(graph::Command::Delete),
+                "f" => self.graph_command(graph::Command::Fit),
+                _ => (),
             }
             return;
         }
@@ -1304,6 +1755,9 @@ impl Editor {
                 "Backspace" => self.type_query("\u{8}"),
                 _ => self.type_query(key),
             }
+            return;
+        }
+        if self.play_key(key) {
             return;
         }
         if key == "Escape" && self.playing.is_some() {
@@ -1340,15 +1794,19 @@ impl Editor {
                     Mode::Plan
                 }
             }
+            "Escape" if self.setup.open => self.setup.open = false,
             "Escape" if self.draft.is_some() => self.draft = None,
             "Escape" if self.floor_panel => self.close_floors(),
             "Escape" if self.map_panel => self.map_panel = false,
-            "Escape" | "v" => self.tool = Tool::Select,
-            "b" => self.tool = Tool::Paint,
-            "r" if self.mode != Mode::Three => self.tool = Tool::Room,
-            "i" => self.tool = Tool::Pick,
-            "e" => self.tool = Tool::Erase,
-            "/" => self.search = true,
+            "Escape" | "v" => self.set_tool(Tool::Select),
+            "b" => self.set_tool(Tool::Paint),
+            "r" if self.mode != Mode::Three => self.set_tool(Tool::Room),
+            "i" => self.set_tool(Tool::Pick),
+            "e" => self.set_tool(Tool::Erase),
+            "/" => {
+                self.show_tiles();
+                self.search = true
+            }
             "f" => self.fit(),
             _ => (),
         }

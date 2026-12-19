@@ -1,8 +1,10 @@
 use super::art;
+use super::events;
 pub use crate::architecture::{DIRECTIONS, HEADROOM, LIMIT, Level, STEPS, STOREY, Span, Surface};
+use crate::rpg_rules::encounter::{Binding, Rules};
 pub type Cells = BTreeMap<Point, Cell>;
 pub type Doors = std::collections::BTreeSet<(Level, Point)>;
-use rpg_visual::{MapVisual, Transition, TransitionKind, WorldClock};
+use crate::rpg_visual::{MapVisual, Transition, TransitionKind, WorldClock};
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize, Debug)]
 pub struct Gate {
@@ -83,6 +85,18 @@ impl Light {
 }
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize, Debug)]
 pub struct Cell {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binding: Option<Binding>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tile: Option<Binding>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ground: Option<Binding>,
+    #[serde(default, skip_serializing_if = "super::setup::Fixture::empty")]
+    pub fixture: super::setup::Fixture,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loose: Option<super::equipment::Loose>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<crate::rpg_rules::encounter::Magic>,
     #[serde(default, skip_serializing_if = "Surface::flat")]
     pub surface: Surface,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -98,6 +112,12 @@ pub struct Cell {
 impl Default for Cell {
     fn default() -> Self {
         Self {
+            binding: None,
+            tile: None,
+            ground: None,
+            fixture: Default::default(),
+            loose: None,
+            field: None,
             painted_floor: false,
             floor: FLOOR,
             surface: Surface::default(),
@@ -109,6 +129,14 @@ impl Default for Cell {
     }
 }
 impl Cell {
+    pub fn binding_mut(&mut self, layer: events::Layer) -> &mut Option<Binding> {
+        match layer {
+            events::Layer::Object => &mut self.binding,
+            events::Layer::Tile => &mut self.tile,
+            events::Layer::Ground => &mut self.ground,
+        }
+    }
+
     pub fn top(self) -> BrushId {
         self.object.or(self.wall).unwrap_or(self.floor)
     }
@@ -199,6 +227,8 @@ pub struct Replacement {
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(from = "ProjectFile")]
 pub struct Project {
+    pub rules: Rules,
+    pub next_placement: u32,
     pub clock: WorldClock,
     pub maps: Vec<Map>,
     pub art: Vec<Replacement>,
@@ -206,8 +236,15 @@ pub struct Project {
     pub styles: super::styles::StyleBook,
 }
 
+fn initial_placement() -> u32 {
+    1
+}
 #[derive(Deserialize)]
 struct ProjectFile {
+    #[serde(default = "super::encounter::starter_rules")]
+    rules: Rules,
+    #[serde(default = "initial_placement")]
+    next_placement: u32,
     #[serde(default)]
     clock: WorldClock,
     maps: Vec<Map>,
@@ -234,6 +271,8 @@ impl From<ProjectFile> for Project {
         }
         Self {
             maps,
+            rules: file.rules,
+            next_placement: file.next_placement,
             clock: file.clock,
             art: file.art,
             styles,
@@ -334,6 +373,18 @@ impl Project {
                 });
             }
         }
+        // Reuse one chest event with separate persistent placement identities.
+        for (p, placement, behavior) in [
+            ([2, -2], 1, 1),
+            ([8, -4], 2, 1),
+            ([6, 0], 3, 2),
+            ([0, -7], 4, 3),
+        ] {
+            crypt.cells.get_mut(&p).unwrap().binding = Some(Binding {
+                placement,
+                behavior,
+            });
+        }
         let mut cellar = Map::new("Cellar");
         cellar.room(-8, -3, -3, 2);
         cellar.room(-2, -1, 4, 0);
@@ -420,6 +471,12 @@ impl Project {
             facing: 0,
         };
         let mut tavern = Map::tavern();
+        let keeper = tavern.cells.get_mut(&[1, -3]).unwrap();
+        keeper.object = Some(749);
+        keeper.binding = Some(Binding {
+            placement: 5,
+            behavior: 4,
+        });
         use super::styles::Control::{Ambient, Edge, Fog, Glow, Reach};
         let mut styles = super::styles::StyleBook::default();
         let hearth = styles.edit();
@@ -517,6 +574,8 @@ impl Project {
             }),
         );
         Self {
+            rules: super::encounter::starter_rules(),
+            next_placement: 6,
             clock: WorldClock::default(),
             maps: vec![overland, crypt, cellar, vault, tavern],
             art: vec![],
@@ -525,7 +584,7 @@ impl Project {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Camera {
     pub level: Level,
     pub x: f32,

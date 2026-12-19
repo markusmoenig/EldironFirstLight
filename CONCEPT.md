@@ -65,7 +65,7 @@ Keep a visual brush palette close at hand. Offer rooms, corridors, stairs, arche
 
 Select an object to change the few properties that matter in the game. A door might show **Appearance** (Oak), **Opening** (Swing), **Locked**, **Requires** (Brass Key) and **Sound** (Creak). Try a second small authoring exercise where the creator places the key in a chest and tests the locked door.
 
-For custom interactions, explore URPG-style events and steps such as **On Talk → Show Dialogue**. Keep ordinary tasks independent of graph editing, material authoring and rules configuration. Decide how live edits, undo and temporary play state interact after trying the basic loop. Opening a chest in play should not accidentally author an empty chest into the starting world.
+For custom interactions, add an event and edit its steps in the right sidebar. For example, **On Talk → Say** gives an actor a line of dialogue. Keep ordinary tasks independent of graph editing, material authoring and rules configuration. Decide how live edits, undo and temporary play state interact after trying the basic loop. Opening a chest in play should not accidentally author an empty chest into the starting world.
 
 ## Scope of the world
 
@@ -181,6 +181,14 @@ Building the world is part of the pleasure. Moving a torch a little to the left,
 
 AI can help fill proven gaps in the art pack. Use the originals as visual references, match palette and scale, and review every frame for consistency. Later, optional assistance could furnish a crypt or draft books for a monastery. Any result should be ordinary editable content. The core experience should work without an AI account or service.
 
+## Shared encounters
+
+The first working encounter is in the Crypt. The [first walk](docs/how-to/first-walk.md) covers the two reward chests, brass key, eastern door, Warden and Heal. Selecting the Warden on the map opens Events in the right inspector. On Interact drains HP and gives a hint. On Look describes the bones. Each row has its own Graph button and expands to show the editable steps and branches. Each placed instance has a permanent identity independent of its art. The project owns definitions. Local Play owns current HP, MP, inventory and opened fixtures. Stopping Play discards that session.
+
+Both makers exercise RPGCore’s headless gameplay library. First Light has desktop checkpoints and a [two-seat development room](DEVELOPMENT.md#play-and-the-development-room). The editor runs solo Play. URPG also runs a private multiplayer host. The left sidebar switches between Tiles, Actors, Items and Spells. Use the right inspector to edit the selection while the map stays visible. Choosing an actor or item makes it available for repeated placement on empty floor tiles. The [project library](docs/how-to/libraries.md) owns named actors, items, spells and reusable placement graphs. Native brush references supply the visible artwork. Choose a default actor, equip weapons and armor and check the journal in Play. The innkeeper sells a lantern or offers healing. The [graph editor](docs/how-to/behavior.md) opens one canvas per event and supports conditional branches, player milestones, inventory and spell actions, a quest journal, simple NPC routines and world cues. A behavior shares its events across placements. Copying it for one placement copies all its events. Each event owns its node IDs, connections and layout. Copy and Paste transfer one event. Placement variants create independent actor or item definitions. The [gameplay checklist](concepts/gameplay.md) covers the first-person aiming controls, travelling companions, crafting and spatial Color FX. The starter Scout demonstrates recruitment through On Talk. A party belongs to a player and carries individual orders, health and spellbooks across the shared world.
+
+**Local Play.** Crossing a tile advances NPC movement. A hostile actor can retaliate, a guard can approach nearby players and a wanderer can move to a neighboring tile. The current walk command needs a clear route on the same storey. Network scheduling, pathfinding around obstacles, layered equipment artwork and a live First Light host remain future work.
+
 ## Editable styles and shared RPG systems
 
 **Product direction.** Both First Light and Ultimate RPG Creator should support creator-authored MMORPGs over time. URPG is an independent commercial maker with a top-down audience and an existing private multiplayer prototype. Preserve offline solo Play and independent releases for both products.
@@ -215,7 +223,7 @@ The destination owns its entry effect. Instant cuts directly. Fade covers the so
 
 The starter clock begins at noon. Play advances one game minute per real second by default. Outdoor ambient light and sky follow dawn from 05:00 to 07:00 and dusk from 17:00 to 19:00. Interior lighting stays independent. The editor previews a fixed start time. Stop restores the editor map, camera, temporary style and preview doors. A saved project contains start settings and stable references. Active timelines and live clock progress belong to the session.
 
-**Later.** Explore behavior-driven effects, local areas, weather and style exchange. The [shared RPG systems concept](concepts/shared-rpg-systems.md) describes the division between RPGCore and the makers, including future behavior and multiplayer work.
+**Later.** Expand the property-driven effects with local areas, weather and style exchange. The [shared RPG systems concept](concepts/shared-rpg-systems.md) describes the division between RPGCore and the makers, including future behavior and multiplayer work.
 
 ### Architectural artwork to revisit
 
@@ -237,3 +245,7 @@ For a later pass, compare a dedicated arch kit with individually shaped wedge st
 Use the first scene to decide whether the current sprite resolution works, how large a grid cell feels, and which rendering approach gives the desired atmosphere with the least complexity. Use the first editing experiment to decide how building and exploring should connect. Revisit the permanent format, deeper RPG mechanics and scripting once there is a concrete adventure that needs them.
 
 **Keep asking whether the next change makes it more fun to build another room.**
+
+## Gameplay implementation
+
+See the [gameplay plan and acceptance criteria](concepts/gameplay.md) for shared rules, behavior authoring, simulation, multiplayer ownership and single-package distribution.

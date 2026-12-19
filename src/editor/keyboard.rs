@@ -47,6 +47,8 @@ impl Editor {
             self.camera.yaw -= 3_f32.to_radians();
         } else if TURN_RIGHT.contains(&key) {
             self.camera.yaw += 3_f32.to_radians();
+        } else if key == "h" && self.playing.is_some() {
+            self.cast();
         } else if USE.contains(&key) {
             self.interact();
         } else {

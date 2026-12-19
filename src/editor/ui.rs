@@ -1,9 +1,60 @@
 use super::{view::*, *};
+mod adventure;
 mod floors;
+mod graph;
+mod library;
 mod map_panel;
+mod options;
+mod rules;
+mod settings;
 mod style_panel;
 mod terrain_panel;
 
+impl Group {
+    fn grid(
+        &self,
+        lib: &Library,
+        query: &str,
+        outdoors: bool,
+        width: f32,
+    ) -> (Vec<BrushId>, usize, f32, f32) {
+        let ids = if !query.is_empty() {
+            self.all
+                .iter()
+                .copied()
+                .filter(|&id| {
+                    let b = lib.brush(id);
+                    b.name.to_lowercase().contains(query)
+                        || b.id.to_lowercase().contains(query)
+                        || query == format!("#{id}")
+                })
+                .collect::<Vec<_>>()
+        } else if self.all_visible {
+            self.all.clone()
+        } else if self.name == "Surfaces" && outdoors {
+            [49, 67, 43, 110]
+                .into_iter()
+                .chain(self.pinned.iter().copied())
+                .collect()
+        } else {
+            self.pinned.clone()
+        };
+        let cols = if self.name == "Characters" || self.name == "Monsters" {
+            5
+        } else {
+            4
+        };
+        let step = (width - 10.) / cols as f32;
+        let height = if self.name == "Doors" {
+            step * 1.32
+        } else if cols == 5 {
+            step * 1.43
+        } else {
+            step
+        };
+        (ids, cols, step, height)
+    }
+}
 struct Panel<'a> {
     c: &'a mut Canvas,
     hits: &'a mut Vec<Hit>,
@@ -231,11 +282,13 @@ const PASTE: &[u16] = &[
 
 impl Editor {
     pub(super) fn compose(&mut self, size: [u32; 2], dpi: f32, movement: [f32; 3]) {
-        self.advance(if let Some(Drag::Walk(f, s)) = self.drag {
-            [f, s, movement[2]]
-        } else {
-            movement
-        });
+        if self.graph.is_none() {
+            self.advance(if let Some(Drag::Walk(f, s)) = self.drag {
+                [f, s, movement[2]]
+            } else {
+                movement
+            });
+        }
         let scale = (dpi * 0.85)
             .min(size[0] as f32 / 1200.)
             .min(size[1] as f32 / 810.)
@@ -246,6 +299,10 @@ impl Editor {
             s.poll();
         }
         self.canvas.begin(size, scale);
+        if self.graph.is_some() {
+            self.draw_graph();
+            return;
+        }
         let r = self.canvas.screen;
         let w = r.w;
         let h = r.h;
@@ -270,16 +327,60 @@ impl Editor {
             self.draft.as_ref().filter(|_| self.previewing_draft()),
             self.drag,
         );
-        let gate = self
+        let local = if self.playing.is_some() {
+            self.local_recipe()
+        } else {
+            0
+        };
+        let prompt = self.focus_hint();
+        let target = self
             .playing
             .as_ref()
-            .and_then(|_| self.door_ahead())
-            .and_then(|p| self.cells()[&p].gate)
-            .and_then(|g| self.state.project.index(g.map));
-        if self.playing.is_none() && self.art_panel && self.draft.is_none() {
+            .and_then(|_| self.target())
+            .map(|(_, b)| b);
+        if let Some(b) = &mut self.book {
+            b.sync(&self.state.project.rules);
+        }
+        if self.book.is_none() && self.playing.is_none() && self.art_panel && self.draft.is_none() {
             self.frame = self.preview_frame(time);
         }
+        self.canvas.visitors.clear();
+        if let Some(s) = &self.playing {
+            use crate::rpg_rules::encounter::Condition;
+            let map = &self.state.project.maps[self.state.map];
+            for (&id, c) in &s.player.companions {
+                if c.hp != 0
+                    && let Some((m, l, p)) = c.position
+                    && m == map.id
+                    && l == self.camera.level
+                    && p != self.camera.point()
+                    && map
+                        .layer(l)
+                        .get(&p)
+                        .is_some_and(|cell| cell.object.is_none())
+                {
+                    self.canvas
+                        .visitors
+                        .insert(p, self.state.project.rules.actors[&id].icon);
+                }
+            }
+            for (&p, cell) in map.layer(self.camera.level) {
+                if let Some(b) = cell.binding
+                    && s.fixtures
+                        .conditions
+                        .get(&b.placement)
+                        .is_some_and(|v| v.contains_key(&Condition::Rat))
+                {
+                    self.canvas.visitors.insert(p, 813);
+                }
+            }
+        }
         self.hits.clear();
+        let aim = self
+            .playing
+            .as_ref()
+            .and_then(|s| s.adventure.aim)
+            .map(|(id, p)| (id, p, self.spell_targets(id)));
         let terrain_settings = self.terrain_settings();
         let mut ui = Panel {
             c: &mut self.canvas,
@@ -287,16 +388,36 @@ impl Editor {
             mouse: self.mouse,
         };
         let map = &self.state.project.maps[self.state.map];
+        let mut camera = self.camera;
+        if self.playing.as_ref().is_some_and(|s| s.adventure.seated) {
+            camera.pitch -= 0.14;
+        }
+        if let Some(at) = self.playing.as_ref().and_then(|s| s.adventure.quake) {
+            let config = self
+                .playing
+                .as_ref()
+                .and_then(|s| s.adventure.shake.as_ref());
+            let t = at.elapsed().as_secs_f32() / config.map_or(1., |s| s.duration.max(1) as f32);
+            let power = config
+                .filter(|s| s.strength > 0)
+                .map_or(1., |s| s.strength as f32 / 100.);
+            if t < 1. {
+                camera.pitch += 0.037 * power * (t * 64.).sin() * (1. - t);
+                camera.yaw += 0.027 * power * (t * 44.).sin() * (1. - t)
+            }
+        }
         let view = View {
             lib: &self.lib,
+            rules: &self.state.project.rules,
             map,
-            camera: self.camera,
+            camera,
             time,
             opened: &self.opened,
             preview: self
                 .selected
                 .filter(|_| {
                     self.playing.is_none()
+                        && self.book.is_none()
                         && self.art_panel
                         && self.draft.is_none()
                         && matches!(self.brush, SKELETON | TORCH)
@@ -304,8 +425,35 @@ impl Editor {
                 .map(|p| (p, self.brush, self.frame)),
         };
         self.plan = Plan::default();
-        if self.playing.is_some() {
+        if let Some(session) = &self.playing {
             view.scene(ui.c, r, None, asset);
+            let [rain, fog, storm] = session.player.weather;
+            if fog != 0 {
+                ui.c.fill(r, [0.54, 0.62, 0.66, f32::from(fog) * 0.005]);
+            }
+            if map.visual.outdoors {
+                if storm != 0 {
+                    ui.c.fill(r, [0.07, 0.09, 0.15, f32::from(storm) * 0.004]);
+                }
+                for n in 0..u32::from(rain) * 2 {
+                    let x = (n as f32 * 183.3 - time * (90. + f32::from(storm))).rem_euclid(w);
+                    let y = (n as f32 * 339.7 + time * 640.).rem_euclid(h);
+                    ui.c.fill(rect(x, y, 1., 10.), [0.68, 0.83, 1., 0.38]);
+                }
+            }
+            if session.player.light > 0
+                && let Some(lighting) = &mut ui.c.lighting
+            {
+                lighting.lantern(
+                    session
+                        .player
+                        .torch
+                        .and_then(|id| self.state.project.rules.items.get(&id))
+                        .map(|v| v.goods.reach)
+                        .filter(|n| *n > 0)
+                        .unwrap_or(6) as f32,
+                );
+            }
             overlay(ui.c, r, self.entry.as_ref(), now);
             let minute = ui.c.minute as u16;
             let stamp = rect(w - 248., 16., 232., 42.);
@@ -317,13 +465,47 @@ impl Editor {
                 TEXT,
             );
             ui.hit(r, Action::Look, "");
-            if let Some(dest) = gate {
+            let player = &session.player;
+            let rules = &self.state.project.rules;
+            let status = rect(166., 16., 186., 42.);
+            ui.c.fill(status, [0.01, 0.04, 0.08, 0.76]);
+            ui.c.label(
+                &format!(
+                    "HP {} / {}    MP {}",
+                    player.hp,
+                    crate::rpg_rules::actor::max_hp(player.xp),
+                    player.mp
+                ),
+                status,
+                16.,
+                TEXT,
+            );
+            if let Some(spell) = player.spells.first().and_then(|id| rules.spells.get(id)) {
+                let key = if cfg!(target_os = "ios") { "" } else { "H   " };
+                ui.button(
+                    rect(360., 16., 136., 42.),
+                    Action::Cast,
+                    &format!("{key}{}  ·  {}", spell.name, spell.mana),
+                    false,
+                );
+            }
+            if let Some((id, p, targets)) = aim {
+                ui.aim(&view, id, p, &targets);
+                return;
+            }
+            ui.magic_hud(&view, session);
+            if session.modal() {
+                ui.play_modal(session, rules, &self.lib, local, &view);
+                return;
+            }
+            ui.play_hud(session, rules, &self.lib, target);
+            if let Some(prompt) = prompt {
                 let hint = rect(w / 2. - 144., h - 115., 288., 42.);
                 let action = if cfg!(target_os = "ios") { "Use" } else { "F" };
                 ui.button(
                     hint,
                     Action::Interact,
-                    &format!("{action}    Enter {}", self.state.project.maps[dest].name),
+                    &format!("{action}    {prompt}"),
                     false,
                 );
             }
@@ -332,7 +514,13 @@ impl Editor {
             if let Some((at, text)) = &self.notice
                 && at.elapsed().as_secs_f32() < 2.8
             {
-                let band = rect(w / 2. - 182., 72., 364., 36.);
+                let width = (w - 408.).clamp(300., 560.);
+                let band = rect(
+                    (w - width) / 2.,
+                    if w < 730. { 110. } else { 72. },
+                    width,
+                    36.,
+                );
                 ui.c.fill(band, INK);
                 ui.c.label(text, band, 16., TEXT);
             }
@@ -399,6 +587,22 @@ impl Editor {
             self.plan = g;
             let sculpt = matches!(self.tool, Tool::Sculpt(_));
             view.plan(ui.c, g, self.selected, (!sculpt).then_some(self.mouse));
+            ui.c.clip = area;
+            for (&p, c) in map.layer(self.camera.level) {
+                if c.tile.is_some() || c.ground.is_some() {
+                    let [cx, cy] = g.xy(p[0] as f32, p[1] as f32);
+                    let size = (g.tile * 0.30).clamp(3., 13.);
+                    ui.c.fill(
+                        rect(cx - g.tile * 0.46, cy - g.tile * 0.46, size, size),
+                        if c.tile.is_some() {
+                            rgb(0x47efdc)
+                        } else {
+                            GOLD
+                        },
+                    );
+                }
+            }
+            ui.c.clip = r;
             if sculpt {
                 ui.terrain_overlay(
                     map,
@@ -437,6 +641,28 @@ impl Editor {
                 ui.c.edge(selection, 2., GOLD);
                 ui.c.clip = ui.c.screen;
             }
+            if let Some(book) = self
+                .book
+                .filter(|b| b.id != 0 && b.tab != super::library::Tab::Spells)
+                && self.tool == Tool::Paint
+                && area.has(self.mouse)
+                && matches!(self.drag, None | Some(Drag::Definition))
+            {
+                let [cx, cy] = g.xy(end[0] as f32, end[1] as f32);
+                let tile = rect(cx - g.tile * 0.5, cy - g.tile * 0.5, g.tile, g.tile);
+                let free = map.layer(self.camera.level).get(&end).is_some_and(|cell| {
+                    cell.wall.is_none() && cell.gate.is_none() && cell.object.is_none()
+                });
+                ui.c.clip = area;
+                if free {
+                    let uv = self
+                        .lib
+                        .uv(book.tab.entry(&self.state.project.rules, book.id).1, 0);
+                    ui.c.sprite(tile.fit(uv.w, uv.h), uv, [1., 1., 1., 0.8]);
+                }
+                ui.c.edge(tile, 1.5, if free { GOLD } else { rgb(0xdf7965) });
+                ui.c.clip = r;
+            }
             ui.hit(area, Action::Plan, "");
             ui.c.frame(area);
         }
@@ -450,8 +676,15 @@ impl Editor {
                 top + 14.
             };
             for (i, (t, shape, label)) in [
-                (Tool::Select, CURSOR, "Select   V"),
-                (Tool::Paint, PAINT, "Paint   B"),
+                (
+                    Tool::Paint,
+                    PAINT,
+                    if self.book.is_some() {
+                        "Place on an empty floor   B"
+                    } else {
+                        "Place   B"
+                    },
+                ),
                 (
                     Tool::Erase,
                     ERASE,
@@ -477,7 +710,7 @@ impl Editor {
             }
             if self.mode != Mode::Three {
                 ui.icon(
-                    rect(world.x + 207., tools_y, 43., 42.),
+                    rect(world.x + 159., tools_y, 43., 42.),
                     Action::Tool(Tool::Room),
                     &[
                         0xfff, 0x801, 0x801, 0x801, 0x801, 0x801, 0x801, 0x801, 0xf0f,
@@ -487,8 +720,22 @@ impl Editor {
                     false,
                 );
             }
+            let select_x = if self.mode == Mode::Three { 159. } else { 207. };
+            ui.icon(
+                rect(world.x + select_x, tools_y, 43., 42.),
+                Action::Tool(Tool::Select),
+                CURSOR,
+                "Select   V",
+                self.tool == Tool::Select,
+                false,
+            );
             if self.mode == Mode::Plan {
                 let x = world.right() - 169.;
+                let tools_y = if x < world.x + 255. {
+                    tools_y - 48.
+                } else {
+                    tools_y
+                };
                 let y = tools_y + 2.;
                 ui.button(rect(x, y, 38., 38.), Action::Zoom(0.8), "−", false);
                 ui.button(rect(x + 43., y, 38., 38.), Action::Zoom(1.25), "+", false);
@@ -684,7 +931,7 @@ impl Editor {
         ui.panel(info);
         let tool = match self.tool {
             Tool::Select => "Select",
-            Tool::Paint => "Paint",
+            Tool::Paint => "Place",
             Tool::Erase => "Erase",
             Tool::Pick => "Pick",
             Tool::Room => "Room",
@@ -700,13 +947,21 @@ impl Editor {
             "Map",
             self.map_panel,
         );
+        if self.draft.is_none() {
+            ui.button(
+                rect(settings.x - 16., settings.y + 38., 76., 33.),
+                Action::Setup(setup::Edit::Toggle, 0),
+                "Rules",
+                self.setup.open,
+            );
+        }
         let mut line = |n: f32, label: &str, color| {
             ui.c.text(
                 label,
                 rect(
                     x,
                     info.cy() - 40. + n * 27.,
-                    info.w - if n == 0. { 96. } else { 36. },
+                    info.w - if n < 2. { 110. } else { 36. },
                     26.,
                 ),
                 16.,
@@ -732,7 +987,9 @@ impl Editor {
         }
         line(
             2.,
-            if self.saved != self.state.revision {
+            if let Some(book) = self.book.filter(|b| b.id != 0) {
+                book.tab.entry(&self.state.project.rules, book.id).0
+            } else if self.saved != self.state.revision {
                 "Unsaved changes"
             } else {
                 self.lib.brush(self.brush).name.as_str()
@@ -741,8 +998,13 @@ impl Editor {
         );
         self.palette_ui(rect(0., top, side, h - top), time);
         let inspector = rect(w - side, top, side, world.h);
+        self.events.area = Rect::default();
         if self.draft.is_some() {
             self.style_panel(inspector);
+        } else if self.setup.open {
+            self.settings_ui(inspector);
+        } else if self.book.is_some() {
+            self.definition_inspector(inspector);
         } else if self.map_panel {
             self.map_inspector(inspector);
         } else if self.floor_panel {
@@ -779,6 +1041,31 @@ impl Editor {
         self.menu_overlay();
     }
 
+    pub(super) fn reveal_brush(&mut self) {
+        let outdoors = self.map().visual.outdoors;
+        let mut y = 0.;
+        for i in 0..self.lib.groups.len() {
+            let group = &mut self.lib.groups[i];
+            if group.all.contains(&self.brush) {
+                group.open = true;
+                group.all_visible |= !group.pinned.contains(&self.brush);
+            }
+            let group = &self.lib.groups[i];
+            let (ids, cols, _, height) = group.grid(&self.lib, "", outdoors, self.palette.w);
+            if ids.is_empty() {
+                continue;
+            }
+            y += 36.;
+            if group.open {
+                if let Some(index) = ids.iter().position(|&id| id == self.brush) {
+                    let top = y + 6. + (index / cols) as f32 * height;
+                    self.scroll = self.scroll.min(top).max(top + height - self.palette.h);
+                    return;
+                }
+                y += ids.len().div_ceil(cols) as f32 * height + 14.;
+            }
+        }
+    }
     fn palette_ui(&mut self, panel: Rect, time: f32) {
         let mut ui = Panel {
             c: &mut self.canvas,
@@ -786,7 +1073,13 @@ impl Editor {
             mouse: self.mouse,
         };
         ui.panel(panel);
-        let head = rect(18., panel.y + 5., panel.w - 36., 45.);
+        ui.library_tabs(&self.lib, self.book.map(|b| b.tab), panel);
+        let panel = rect(panel.x, panel.y + 76., panel.w, panel.h - 76.);
+        if self.book.is_some() {
+            self.definition_list(panel);
+            return;
+        }
+        let head = rect(18., panel.y, panel.w - 36., 45.);
         let search = self.search || !self.query.is_empty();
         if search {
             let head = rect(head.x, head.y, head.w - 82., head.h);
@@ -849,29 +1142,12 @@ impl Editor {
         let mut y = area.y - self.scroll;
         let query = self.query.to_lowercase();
         for (i, g) in self.lib.groups.iter().enumerate() {
-            let ids = if !query.is_empty() {
-                g.all
-                    .iter()
-                    .copied()
-                    .filter(|&id| {
-                        let b = self.lib.brush(id);
-                        b.name.to_lowercase().contains(&query)
-                            || b.id.to_lowercase().contains(&query)
-                            || query == format!("#{id}")
-                    })
-                    .collect::<Vec<_>>()
-            } else if g.all_visible {
-                g.all.clone()
-            } else if g.name == "Surfaces"
-                && self.state.project.maps[self.state.map].visual.outdoors
-            {
-                [49, 67, 43, 110]
-                    .into_iter()
-                    .chain(g.pinned.iter().copied())
-                    .collect()
-            } else {
-                g.pinned.clone()
-            };
+            let (ids, cols, step, height) = g.grid(
+                &self.lib,
+                &query,
+                self.state.project.maps[self.state.map].visual.outdoors,
+                area.w,
+            );
             if ids.is_empty() {
                 continue;
             }
@@ -894,19 +1170,6 @@ impl Editor {
             if !open {
                 continue;
             }
-            let cols = if g.name == "Characters" || g.name == "Monsters" {
-                5
-            } else {
-                4
-            };
-            let step = (area.w - 10.) / cols as f32;
-            let height = if g.name == "Doors" {
-                step * 1.32
-            } else if cols == 5 {
-                step * 1.43
-            } else {
-                step
-            };
             y += 6.;
             let count = ids.len();
             for (j, id) in ids.into_iter().enumerate() {
@@ -955,6 +1218,7 @@ impl Editor {
     }
 
     fn inspector(&mut self, p: Rect, time: f32) {
+        let target = self.event_target();
         let mut ui = Panel {
             c: &mut self.canvas,
             hits: &mut self.hits,
@@ -967,7 +1231,19 @@ impl Editor {
         let uv = self.lib.animated(self.brush, time);
         ui.c.sprite(rect(x, p.y + 9., 36., 36.).fit(uv.w, uv.h), uv, WHITE);
         ui.c.text(
-            &b.name,
+            target
+                .and_then(|(id, _)| {
+                    use crate::rpg_rules::encounter::Owner;
+                    let rules = &self.state.project.rules;
+                    let behavior = &rules.behaviors[&id];
+                    match behavior.owner {
+                        Some(Owner::Actor(id)) => Some(rules.actors[&id].name.as_str()),
+                        Some(Owner::Item(id)) => Some(rules.items[&id].name.as_str()),
+                        None => behavior.speaker.map(|id| rules.actors[&id].name.as_str()),
+                    }
+                })
+                .filter(|_| !self.art_panel)
+                .unwrap_or(&b.name),
             rect(x + 43., p.y + 4., w - 43., 47.),
             21.,
             Face::Title,
@@ -976,7 +1252,7 @@ impl Editor {
         );
         ui.c.fill(rect(p.x + 6., p.y + 52., p.w - 12., 1.6), EDGE);
         let mut y = p.y + 55.;
-        if self.lib.is_light(self.brush) {
+        if self.lib.is_light(self.brush) && target.is_none() {
             ui.section(
                 rect(p.x + 7., y, p.w - 14., 43.),
                 "Light",
@@ -1046,6 +1322,64 @@ impl Editor {
                     "Toggle flicker",
                 );
                 y += 57.;
+            }
+        } else if let Some(cell) = self.selected.and_then(|point| {
+            self.state.project.maps[self.state.map]
+                .layer(self.camera.level)
+                .get(&point)
+        }) && cell.gate.is_none()
+        {
+            ui.section(
+                rect(p.x + 7., y, p.w - 14., 32.),
+                "Behavior",
+                !self.art_panel,
+                Action::ArtPanel,
+            );
+            y += 37.;
+            if !self.art_panel {
+                use super::events::{Command as E, Layer};
+                for (i, (layer, name)) in [
+                    (Layer::Object, "Object"),
+                    (Layer::Tile, "Tile"),
+                    (Layer::Ground, "Ground"),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    if layer == Layer::Object && cell.object.is_none() {
+                        continue;
+                    }
+                    let r = rect(x + i as f32 * w / 3., y, w / 3. - 2., 32.);
+                    let active = self.events.layer == layer;
+                    ui.c.button(r, active, r.has(ui.mouse));
+                    ui.c.label(name, r, 14., if active { INK } else { TEXT });
+                    ui.hit(r, Action::Event(E::Layer(layer)), name);
+                }
+                y += 36.;
+                if self.events.layer == Layer::Object {
+                    let prompt = cell
+                        .binding
+                        .and_then(|b| self.state.project.rules.behaviors.get(&b.behavior))
+                        .map_or("None", |event| event.prompt.as_str());
+                    ui.button(rect(x, y, 36., 39.), Action::Behavior(-1), "‹", false);
+                    ui.c.label(prompt, rect(x + 38., y, w - 76., 39.), 16., TEXT);
+                    ui.button(
+                        rect(x + w - 36., y, 36., 39.),
+                        Action::Behavior(1),
+                        "›",
+                        false,
+                    );
+                    y += 46.;
+                }
+                let bottom = p.bottom() - 62.;
+                ui.events(
+                    rect(x, y, w, bottom - y),
+                    &mut self.events,
+                    &self.state.project,
+                    target,
+                    &self.rule_text,
+                );
+                y = bottom;
             }
         } else {
             ui.c.text(&b.group, rect(x, y, w, 39.), 19., Face::Body, MUTED, false);
@@ -1222,6 +1556,7 @@ impl Editor {
         }
         let view = View {
             lib: &self.lib,
+            rules: &self.state.project.rules,
             map: &self.state.project.maps[s.map],
             camera: s.camera,
             time: now as f32 / 1000.,

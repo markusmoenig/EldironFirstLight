@@ -384,10 +384,10 @@ struct Workspace: View {
                 }
                 Button("Cancel", role: .cancel) { session.key("Escape") }
             }
-            .alert("Rename", isPresented: $session.renaming) {
-                TextField("Name", text: $styleName)
-                Button("Rename") {
-                    for c in styleName.prefix(32) { session.key(String(c)) }
+            .alert("Edit Text", isPresented: $session.renaming) {
+                TextField("New text", text: $styleName)
+                Button("Apply") {
+                    for c in styleName.prefix(54) { session.key(String(c)) }
                     session.key("Enter")
                     styleName = ""
                 }
@@ -457,11 +457,11 @@ struct EditorCommands: Commands {
             command("Fit Plan", "0")
         }
         CommandMenu("Tools") {
-            command("Select", "v", shift: true)
-            command("Paint", "b", shift: true)
+            command("Place", "b", shift: true)
             command("Erase", "e", shift: true)
             command("Pick", "i", shift: true)
             command("Room", "r", shift: true)
+            command("Select", "v", shift: true)
         }
         CommandMenu("Play") {
             command("Start Play", "p")

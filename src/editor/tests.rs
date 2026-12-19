@@ -1,4 +1,6 @@
 use super::*;
+mod gameplay;
+use crate::rpg_rules::encounter::Trigger::Interact;
 
 impl Editor {
     pub(super) fn crypt_fixture() -> Self {
@@ -177,6 +179,7 @@ fn render_previews() {
                 e.light = Light::default();
                 e.edit_light();
                 e.select([0, -7]);
+                e.art_panel = true;
             }
             "compact" => {
                 e.select([-2, -3]);
@@ -408,6 +411,7 @@ fn render_art_trial() {
         ] {
             let scene = view::View {
                 lib: &editor.lib,
+                rules: &editor.state.project.rules,
                 map: &editor.state.project.maps[editor.state.map],
                 camera,
                 time: 0.,
@@ -518,6 +522,7 @@ fn skeleton_inspector_edits_one_pose_and_keeps_it_selected_on_undo() {
         e.press(false);
         e.release();
     };
+    click(&mut e, Action::ArtPanel);
     click(&mut e, Action::Clip(2));
     click(&mut e, Action::Frame(6));
     assert_eq!(e.frame, 6);
@@ -532,6 +537,7 @@ fn skeleton_inspector_edits_one_pose_and_keeps_it_selected_on_undo() {
     reopened.frame = 6;
     assert_eq!(reopened.copy(), pixels);
     e.history(false);
+    assert!(e.art_panel);
     assert_eq!(e.clip, 2);
     assert_eq!(e.frame, 6);
     assert_eq!(e.copy(), pose);
@@ -654,6 +660,7 @@ fn render_styles() {
     ] {
         let view = view::View {
             lib: &editor.lib,
+            rules: &editor.state.project.rules,
             map: &editor.state.project.maps[editor.state.map],
             camera,
             time: 0.,
@@ -884,6 +891,7 @@ fn render_project_colors() {
         e.canvas.begin([640, 400], 1.);
         let view = view::View {
             lib: &e.lib,
+            rules: &e.state.project.rules,
             map: &e.state.project.maps[e.state.map],
             camera: e.camera,
             time: 0.,
@@ -1004,6 +1012,7 @@ fn render_style_inspector() {
         e.canvas.begin([512, 320], 1.);
         let view = view::View {
             lib: &e.lib,
+            rules: &e.state.project.rules,
             map: &e.state.project.maps[e.state.map],
             camera: e.camera,
             time: 0.,
@@ -1118,8 +1127,8 @@ fn render_style_inspector() {
 #[test]
 fn output_picker_imports_persist_offline_and_are_independent_of_artwork() {
     use super::style_editor::OutputField;
+    use crate::rpg_color::{output, palette};
     use StyleAction::*;
-    use rpg_color::{output, palette};
     let mut e = Editor::new();
     let before = e.encode();
     let click = |e: &mut Editor, action| {
@@ -1188,7 +1197,7 @@ fn output_picker_imports_persist_offline_and_are_independent_of_artwork() {
 #[test]
 #[ignore = "Requires a GPU. Checks the display palette and writes target/output.png."]
 fn render_output_palette() {
-    use rpg_color::{
+    use crate::rpg_color::{
         output::{Dither, Output},
         palette,
     };
@@ -1235,6 +1244,7 @@ fn render_output_palette() {
         e.canvas.begin([512, 320], 1.);
         let view = view::View {
             lib: &e.lib,
+            rules: &e.state.project.rules,
             map: &e.state.project.maps[e.state.map],
             camera: e.camera,
             time: 0.,
@@ -1375,7 +1385,7 @@ fn linked_play_restores_editor_and_keeps_time_and_local_doors() {
     assert_eq!(e.camera.point(), [0, 1]);
     assert_eq!(
         e.entry.as_ref().unwrap().timeline.transition.kind,
-        rpg_visual::TransitionKind::Fade
+        crate::rpg_visual::TransitionKind::Fade
     );
     e.camera.y = -3.;
     e.interact();
@@ -1412,8 +1422,8 @@ fn linked_play_restores_editor_and_keeps_time_and_local_doors() {
 
 #[test]
 fn map_panel_assignment_clock_and_links_round_trip() {
+    use crate::rpg_visual::TransitionKind::*;
     use MapAction as M;
-    use rpg_visual::TransitionKind::*;
     let mut e = Editor::new();
     let click = |e: &mut Editor, action: Action| {
         e.compose([1024, 700], 1., [0.; 3]);
@@ -1491,7 +1501,7 @@ fn legacy_maps_inherit_and_broken_references_are_rejected_atomically() {
     assert!(!e.map().visual.outdoors);
     assert_eq!(
         e.map().visual.entry.kind,
-        rpg_visual::TransitionKind::Instant
+        crate::rpg_visual::TransitionKind::Instant
     );
     assert_eq!(e.state.project.clock.minute, 720);
 }
@@ -2228,4 +2238,1065 @@ fn render_desktop_menu() {
         .unwrap()
         .save("target/desktop-menu.png")
         .unwrap();
+}
+
+#[test]
+fn crypt_interactions_use_the_focused_placement_and_reset_when_play_stops() {
+    let mut e = Editor::crypt_fixture();
+    let original = e.encode();
+    e.play();
+    let face = |e: &mut Editor, point, facing| {
+        e.camera = Arrival {
+            point,
+            facing,
+            level: 0,
+        }
+        .camera()
+    };
+    face(&mut e, [5, 0], 1);
+    assert_eq!(e.focus_hint().as_deref(), Some("Unlock door"));
+    e.key("f");
+    assert!(!e.passable([6, 0]));
+    e.key("h");
+    assert_eq!(e.playing.as_ref().unwrap().player.mp, 10);
+    face(&mut e, [2, -1], 0);
+    e.key("f");
+    e.key("f");
+    assert_eq!(e.playing.as_ref().unwrap().player.inventory[&1], 1);
+    face(&mut e, [5, 0], 1);
+    e.key("f");
+    assert!(e.passable([6, 0]));
+    e.key("f");
+    assert!(!e.passable([6, 0]));
+    e.key("f");
+    assert!(e.passable([6, 0]));
+    face(&mut e, [0, -6], 0);
+    e.key("f");
+    assert_eq!(e.playing.as_ref().unwrap().player.hp, 14);
+    e.key("h");
+    let p = &e.playing.as_ref().unwrap().player;
+    assert_eq!((p.hp, p.mp), (20, 6));
+    e.play();
+    assert_eq!(original, e.encode());
+    e.play();
+    assert!(e.playing.as_ref().unwrap().player.inventory.is_empty());
+    assert!(!e.passable([6, 0]));
+}
+
+#[test]
+fn authored_bindings_are_undoable_and_survive_project_serialization() {
+    let mut e = Editor::crypt_fixture();
+    e.select([10, 6]);
+    let before = e.encode();
+    e.compose([1152, 740], 1., [0.; 3]);
+    let arrow = e
+        .hits
+        .iter()
+        .find(|h| h.action == Action::Behavior(1))
+        .unwrap()
+        .rect;
+    e.motion([arrow.cx(), arrow.cy()]);
+    e.press(false);
+    e.release();
+    let binding = e.cells()[&[10, 6]].binding.unwrap();
+    assert_eq!(binding.behavior, 1);
+    let changed = e.encode();
+    e.history(false);
+    assert_eq!(e.encode(), before);
+    e.load(&changed).unwrap();
+    e.switch_map(1);
+    assert_eq!(e.cells()[&[10, 6]].binding, Some(binding));
+    e.choose(469);
+    e.tool = Tool::Paint;
+    e.paint([10, 6]);
+    assert!(e.cells()[&[10, 6]].binding.is_none());
+    let mut duplicate = e.state.project.clone();
+    duplicate.maps[1].cells.get_mut(&[10, 6]).unwrap().binding =
+        duplicate.maps[1].cells[&[2, -2]].binding;
+    assert!(e.load(&serde_json::to_vec(&duplicate).unwrap()).is_err());
+}
+
+#[test]
+fn shared_crypt_claims_survive_restore_and_unlock_for_both_players() {
+    use crate::rpg_rules::encounter::{Fixtures, Outcome, Player, Step};
+    let project = Project::starter();
+    let rules = &project.rules;
+    let bind = |p| project.maps[1].cells[&p].binding.unwrap();
+    let (a, b, door) = (bind([2, -2]), bind([8, -4]), bind([6, 0]));
+    let mut world = Fixtures::default();
+    let mut one = rules.spawn().unwrap();
+    let mut two = one.clone();
+    rules.interact(a, &mut world, &mut one).unwrap();
+    assert_eq!(rules.interact(a, &mut world, &mut two), Ok(Outcome::Empty));
+    assert!(two.inventory.is_empty());
+    assert_ne!(
+        rules.interact(door, &mut world, &mut two),
+        Ok(Outcome::Unlock)
+    );
+    assert_eq!(
+        rules.interact(door, &mut world, &mut one),
+        Ok(Outcome::Unlock)
+    );
+    let bytes = serde_json::to_vec(&(world, one, two)).unwrap();
+    let (mut world, one, mut two): (Fixtures, Player, Player) =
+        serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        rules.interact(door, &mut world, &mut two),
+        Ok(Outcome::Unlock)
+    );
+    assert_eq!(rules.interact(a, &mut world, &mut two), Ok(Outcome::Empty));
+    let mut invalid = rules.clone();
+    use crate::rpg_rules::behavior::{Output, OutputPort, Wire};
+    let event = invalid.behaviors.get_mut(&b.behavior).unwrap();
+    let event = event.events.get_mut(&Interact).unwrap();
+    event.nodes.insert(1, Step::GiveItem { item: 1, count: 3 });
+    event.wires.push(Wire {
+        from: OutputPort {
+            node: 1,
+            output: Output::Next,
+        },
+        to: 1,
+    });
+    assert!(!invalid.valid());
+    assert!(invalid.interact(b, &mut world, &mut two).is_err());
+    assert!(two.inventory.is_empty() && !world.claimed.contains(&b.placement));
+    rules.interact(b, &mut world, &mut two).unwrap();
+    assert_eq!(one.inventory, two.inventory);
+}
+
+#[test]
+#[ignore = "Requires a GPU. Captures the starter encounter."]
+fn render_crypt_encounter() {
+    let mut gpu = gpu::Gpu::new(
+        gpu::Gpu::adapter(&wgpu::Instance::default(), None).unwrap(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    )
+    .unwrap();
+    let mut e = Editor::crypt_fixture();
+    e.mode = Mode::Three;
+    e.set_tool(Tool::Select);
+    e.select([0, -7]);
+    e.camera.y = -5.;
+    e.compose([1152, 740], 1., [0.; 3]);
+    RgbaImage::from_raw(1152, 740, read_frame(&mut gpu, &mut e.canvas, 1152, 740))
+        .unwrap()
+        .save("target/crypt-rules.png")
+        .unwrap();
+    e.play();
+    e.camera = Arrival {
+        level: 0,
+        point: [2, -1],
+        facing: 0,
+    }
+    .camera();
+    e.interact();
+    e.camera = Arrival {
+        level: 0,
+        point: [0, -5],
+        facing: 0,
+    }
+    .camera();
+    e.interact();
+    e.compose([1152, 740], 1., [0.; 3]);
+    RgbaImage::from_raw(1152, 740, read_frame(&mut gpu, &mut e.canvas, 1152, 740))
+        .unwrap()
+        .save("target/crypt-encounter.png")
+        .unwrap();
+}
+
+#[test]
+fn shared_rule_fields_are_undoable_and_drive_play() {
+    use encounter::Field;
+    let mut e = Editor::crypt_fixture();
+    e.select([0, -7]);
+    e.art_panel = false;
+    e.compose([1024, 700], 1., [0.; 3]);
+    let input = e
+        .hits
+        .iter()
+        .find(|h| h.action == Action::Rule(Field::Dialogue(3, Interact, 2), 0))
+        .unwrap()
+        .rect;
+    e.motion([input.cx(), input.cy()]);
+    e.press(false);
+    e.release();
+    e.key("Find my key");
+    e.key("Enter");
+    use library::{Cmd as B, Prop, Tab};
+    click_action(&mut e, Action::Book(B::Tab(Tab::Spells)));
+    click_action(&mut e, Action::Book(B::Select(1)));
+    click_action(&mut e, Action::Book(B::Adjust(Prop::Mana, -1)));
+    click_action(&mut e, Action::Book(B::Adjust(Prop::Power, -1)));
+    e.history(false);
+    assert_eq!(e.state.project.rules.spells[&1].power, 8);
+    e.edit_rule(Field::Drain(3, Interact, 1), -1);
+    let bytes = e.encode();
+    e.load(&bytes).unwrap();
+    e.switch_map(1);
+    e.play();
+    e.camera = Arrival {
+        point: [0, -6],
+        facing: 0,
+        level: 0,
+    }
+    .camera();
+    e.key("f");
+    assert!(e.notice.as_ref().unwrap().1.contains("Find my key"));
+    assert_eq!(e.playing.as_ref().unwrap().player.hp, 15);
+    e.key("h");
+    assert_eq!(e.playing.as_ref().unwrap().player.mp, 7);
+    assert_eq!(bytes, e.encode());
+}
+
+fn graph_target(e: &mut Editor, cmd: graph::Command) -> [f32; 2] {
+    e.compose([1152, 740], 1., [0.; 3]);
+    let r = e
+        .hits
+        .iter()
+        .find(|h| h.action == Action::Graph(cmd))
+        .unwrap_or_else(|| panic!("missing {cmd:?}"))
+        .rect;
+    [r.cx(), r.cy()]
+}
+fn graph_click(e: &mut Editor, cmd: graph::Command) {
+    let p = graph_target(e, cmd);
+    e.motion(p);
+    assert_eq!(e.hit().unwrap().action, Action::Graph(cmd));
+    e.press(false);
+    e.release();
+}
+
+#[test]
+fn graph_rewires_both_branches_with_tap_and_drag_and_commits_once() {
+    use super::graph::Command as G;
+    use crate::rpg_rules::behavior::{Output, OutputPort};
+    let mut e = Editor::crypt_fixture();
+    e.select([6, 0]);
+    let original = e.encode();
+    graph_click(&mut e, G::Open(Interact, 0));
+    let yes = G::Port(OutputPort {
+        node: 1,
+        output: Output::Yes,
+    });
+    let no = G::Port(OutputPort {
+        node: 1,
+        output: Output::No,
+    });
+    graph_click(&mut e, yes);
+    graph_click(&mut e, G::Disconnect);
+    graph_click(&mut e, G::Apply);
+    assert!(e.graph.as_ref().unwrap().issue.is_some());
+    assert_eq!(original, e.encode());
+    graph_click(&mut e, yes);
+    graph_click(&mut e, G::Node(3));
+    let end = graph_target(&mut e, G::Node(2));
+    let start = graph_target(&mut e, no);
+    e.motion(start);
+    e.press(false);
+    e.motion(end);
+    e.release();
+    graph_click(&mut e, G::Apply);
+    assert!(e.graph.is_none());
+    let changed = e.encode();
+    assert_ne!(original, changed);
+    e.history(false);
+    assert_eq!(original, e.encode());
+    e.load(&changed).unwrap();
+    e.switch_map(1);
+    e.play();
+    e.camera = Arrival {
+        point: [5, 0],
+        facing: 1,
+        level: 0,
+    }
+    .camera();
+    e.key("f");
+    assert!(e.passable([6, 0]));
+}
+
+#[test]
+fn graph_editing_forks_only_the_selected_placement_and_cancels_cleanly() {
+    use super::graph::{Command as G, Kind};
+    use crate::rpg_rules::behavior::{Output, OutputPort};
+    let mut e = Editor::crypt_fixture();
+    e.select([2, -2]);
+    let original = e.encode();
+    graph_click(&mut e, G::Open(Interact, 0));
+    graph_click(&mut e, G::Add(Kind::Say));
+    graph_click(&mut e, G::Cancel);
+    assert_eq!(original, e.encode());
+    graph_click(&mut e, G::Open(Interact, 0));
+    graph_click(&mut e, G::Fork);
+    graph_click(
+        &mut e,
+        G::Port(OutputPort {
+            node: 1,
+            output: Output::Next,
+        }),
+    );
+    graph_click(&mut e, G::Add(Kind::Say));
+    let node = e.graph.as_ref().unwrap().focus;
+    let pos = graph_target(&mut e, G::Node(node));
+    e.motion(pos);
+    e.press(false);
+    e.motion([pos[0], pos[1] + 48.]);
+    e.release();
+    let before = e.graph.as_ref().unwrap().event().positions[&node];
+    graph_click(&mut e, G::Undo);
+    assert_ne!(before, e.graph.as_ref().unwrap().event().positions[&node]);
+    graph_click(&mut e, G::Redo);
+    let f = encounter::Field::Dialogue(e.graph.as_ref().unwrap().id(), Interact, node);
+    e.edit_rule(f, 0);
+    e.key("In the chest");
+    e.key("Enter");
+    graph_click(&mut e, G::Apply);
+    let a = e.cells()[&[2, -2]].binding.unwrap();
+    let b = e.cells()[&[8, -4]].binding.unwrap();
+    assert_ne!(a.behavior, b.behavior);
+    assert_eq!(
+        e.state.project.rules.behaviors[&a.behavior].events[&Interact].positions[&node],
+        before
+    );
+    e.play();
+    e.camera = Arrival {
+        point: [2, -1],
+        facing: 0,
+        level: 0,
+    }
+    .camera();
+    e.key("f");
+    assert_eq!(e.notice.as_ref().unwrap().1, "In the chest");
+    assert_eq!(e.playing.as_ref().unwrap().player.inventory[&1], 1);
+}
+
+#[test]
+#[ignore = "Requires a GPU. Captures First Light's editable event graph."]
+fn render_event_graph() {
+    let mut gpu = gpu::Gpu::new(
+        gpu::Gpu::adapter(&wgpu::Instance::default(), None).unwrap(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    )
+    .unwrap();
+    let mut e = Editor::crypt_fixture();
+    e.select([6, 0]);
+    graph_click(&mut e, graph::Command::Open(Interact, 0));
+    graph_click(&mut e, graph::Command::Node(3));
+    e.motion([0., 0.]);
+    e.compose([1152, 740], 1., [0.; 3]);
+    RgbaImage::from_raw(1152, 740, read_frame(&mut gpu, &mut e.canvas, 1152, 740))
+        .unwrap()
+        .save("target/event-graph.png")
+        .unwrap();
+    e.graph_command(graph::Command::Cancel);
+    use crate::rpg_rules::{
+        behavior::{Output::*, OutputPort, Wire},
+        encounter::{EventGraph, Kind, Operation, Step, Trigger},
+    };
+    let lock = e.state.project.rules.behaviors.get_mut(&2).unwrap();
+    lock.prompt = "Side vault door".into();
+    lock.events.insert(
+        Trigger::Pick,
+        EventGraph {
+            nodes: BTreeMap::from([
+                (
+                    1,
+                    Step::Op(Operation {
+                        kind: Kind::Attribute,
+                        key: String::new(),
+                        value: 10,
+                        extra: 1,
+                    }),
+                ),
+                (
+                    2,
+                    Step::Op(Operation {
+                        kind: Kind::Open,
+                        key: String::new(),
+                        value: 0,
+                        extra: 0,
+                    }),
+                ),
+                (
+                    3,
+                    Step::Say("This lock needs at least 10 Dexterity.".into()),
+                ),
+                (
+                    4,
+                    Step::Say("The lock clicks. The door swings open without a sound.".into()),
+                ),
+            ]),
+            wires: [(0, Next, 1), (1, Yes, 2), (1, No, 3), (2, Next, 4)]
+                .map(|(node, output, to)| Wire {
+                    from: OutputPort { node, output },
+                    to,
+                })
+                .to_vec(),
+            ..Default::default()
+        },
+    );
+    e.compose([1664, 960], 1., [0.; 3]);
+    e.graph_command(graph::Command::Open(Trigger::Pick, 4));
+    e.compose([1664, 960], 1., [0.; 3]);
+    RgbaImage::from_raw(1664, 960, read_frame(&mut gpu, &mut e.canvas, 1664, 960))
+        .unwrap()
+        .save("target/vault-graph.png")
+        .unwrap();
+}
+
+#[test]
+fn graph_cast_rolls_back_the_whole_path_when_payment_fails() {
+    use graph::{Command as G, Kind};
+    let mut e = Editor::crypt_fixture();
+    e.select([2, -2]);
+    graph_click(&mut e, G::Open(Interact, 0));
+    graph_click(&mut e, G::Node(1));
+    graph_click(&mut e, G::Add(Kind::Take));
+    graph_click(&mut e, G::Add(Kind::Cast));
+    graph_click(&mut e, G::Apply);
+    assert!(e.graph.is_none());
+    e.play();
+    e.camera = Arrival {
+        point: [2, -1],
+        facing: 0,
+        level: 0,
+    }
+    .camera();
+    e.key("f");
+    let s = e.playing.as_mut().unwrap();
+    assert!(s.fixtures.claimed.is_empty() && s.player.inventory.is_empty());
+    assert_eq!(s.player.mp, 10);
+    s.player.hp = 8;
+    e.key("f");
+    let s = e.playing.as_ref().unwrap();
+    assert_eq!((s.player.hp, s.player.mp), (16, 6));
+    assert!(s.fixtures.claimed.contains(&1) && s.player.inventory.is_empty());
+}
+
+fn click_action(e: &mut Editor, action: Action) {
+    e.compose([1152, 740], 1., [0.; 3]);
+    let b = e
+        .hits
+        .iter()
+        .find(|h| h.action == action)
+        .unwrap_or_else(|| panic!("missing {action:?}"))
+        .rect;
+    e.motion([b.cx(), b.cy()]);
+    e.press(false);
+    e.release();
+}
+
+fn click_plan_tile(e: &mut Editor, point: Point) {
+    e.compose([1152, 740], 1., [0.; 3]);
+    e.motion(e.plan.xy(point[0] as f32, point[1] as f32));
+    assert_eq!(e.hit().unwrap().action, Action::Plan);
+    e.press(false);
+    e.release();
+}
+
+#[test]
+fn library_edits_place_equips_and_pays_reagents_by_id() {
+    use adventure::Cmd as A;
+    use library::{Cmd::*, Prop, Tab::*};
+    let mut e = Editor::crypt_fixture();
+    let click = |e: &mut Editor, c| click_action(e, Action::Book(c));
+    click(&mut e, Tab(Actors));
+    click(&mut e, Adjust(Prop::Stat(0), 1));
+    click_action(
+        &mut e,
+        Action::Rule(encounter::Field::Amount(Prop::Gold, 25), 0),
+    );
+    e.key("175");
+    e.key("Enter");
+    assert_eq!(e.state.project.rules.actors[&1].gold, 175);
+    click(&mut e, Section(library::Section::Gear));
+    click(&mut e, SpellPage(1));
+    click(&mut e, Toggle(7));
+    for _ in 0..7 {
+        click(&mut e, Link(1));
+    }
+    click(&mut e, Adjust(Prop::Count, 1));
+    click(&mut e, Tab(Items));
+    // The grouped catalog now spans several screens. Scroll to the rune stone.
+    let scroll_to = |e: &mut Editor, id| {
+        let row = library::Tab::Items
+            .ids(&e.state.project.rules)
+            .iter()
+            .position(|&n| n == id)
+            .unwrap();
+        e.book.as_mut().unwrap().scroll = row as f32 * 54.;
+    };
+    scroll_to(&mut e, 8);
+    click(&mut e, Select(8));
+    click(&mut e, Delete);
+    assert!(e.state.project.rules.items.contains_key(&8));
+    click(&mut e, Copy);
+    let new = e.book.unwrap().id;
+    assert_ne!(new, 8);
+    click(&mut e, Delete);
+    assert!(!e.state.project.rules.items.contains_key(&new));
+    e.history(false);
+    assert!(e.state.project.rules.items.contains_key(&new));
+    e.history(true);
+    assert!(!e.state.project.rules.items.contains_key(&new));
+    click(&mut e, Close);
+    let point = [0, -2];
+    e.select(point);
+    click(&mut e, Tab(Actors));
+    click(&mut e, Tab(Items));
+    scroll_to(&mut e, 2);
+    click(&mut e, Select(2));
+    click_plan_tile(&mut e, point);
+    assert_eq!(e.book.unwrap().tab, Items);
+    assert_eq!(e.cells()[&point].object, Some(353));
+    let saved = e.encode();
+    e.load(&saved).unwrap();
+    e.switch_map(1);
+    e.play();
+    e.camera = Arrival {
+        level: 0,
+        point: [0, -1],
+        facing: 0,
+    }
+    .camera();
+    e.key("f");
+    assert_eq!(e.cells()[&point].object, None);
+    click_action(&mut e, Action::Game(A::Bag));
+    click_action(&mut e, Action::Game(A::Use(2)));
+    assert_eq!(e.playing.as_ref().unwrap().player.weapon, Some(2));
+    e.playing.as_mut().unwrap().player.mp = 0;
+    e.key("b");
+    click_action(&mut e, Action::Game(A::Spell(7)));
+    let player = &e.playing.as_ref().unwrap().player;
+    assert_eq!(player.mp, 6);
+    assert!(!player.inventory.contains_key(&8));
+    assert_eq!(e.encode(), saved);
+    e.play();
+    assert_eq!(e.cells()[&point].object, Some(353));
+}
+
+fn face_keeper(e: &mut Editor) {
+    e.switch_map(4);
+    e.play();
+    e.camera = Arrival {
+        level: 0,
+        point: [1, -1],
+        facing: 0,
+    }
+    .camera();
+    e.key("f");
+}
+#[test]
+fn tavern_choices_hold_payment_until_confirmed() {
+    use adventure::Cmd as A;
+    let mut e = Editor::crypt_fixture();
+    face_keeper(&mut e);
+    assert!(e.playing.as_ref().unwrap().adventure.question.is_some());
+    click_action(&mut e, Action::Game(A::Answer(true)));
+    assert_eq!(e.playing.as_ref().unwrap().player.gold, 25);
+    e.key("Escape");
+    assert_eq!(e.playing.as_ref().unwrap().player.gold, 25);
+    e.key("f");
+    e.key("y");
+    e.key("y");
+    let p = &e.playing.as_ref().unwrap().player;
+    assert_eq!(p.gold, 17);
+    assert_eq!(p.inventory[&6], 1);
+    e.key("i");
+    click_action(&mut e, Action::Game(A::Use(6)));
+    assert_eq!(e.playing.as_ref().unwrap().player.light, 80);
+    e.playing.as_mut().unwrap().player.hp = 4;
+    e.key("f");
+    e.key("n");
+    e.key("y");
+    let p = &e.playing.as_ref().unwrap().player;
+    assert_eq!((p.hp, p.gold), (20, 14));
+}
+#[test]
+fn separate_start_graph_and_quest_steps_drive_play() {
+    use crate::rpg_rules::encounter::{Kind, Trigger};
+    use graph::{Command as G, Kind as K};
+    let mut e = Editor::crypt_fixture();
+    e.select([0, -7]);
+    click_action(&mut e, Action::Event(events::Command::Picker));
+    click_action(&mut e, Action::Event(events::Command::Add(Trigger::Start)));
+    graph_click(&mut e, G::Open(Trigger::Start, 0));
+    graph_click(&mut e, G::Group(1));
+    graph_click(&mut e, G::Group(1));
+    for op in [Kind::Start, Kind::Update, Kind::Modify, Kind::Set] {
+        graph_click(&mut e, G::Add(K::Op(op)))
+    }
+    graph_click(&mut e, G::Group(1));
+    graph_click(&mut e, G::Add(K::Op(Kind::Teach)));
+    graph_click(&mut e, G::Operand(false, 1));
+    graph_click(&mut e, G::Apply);
+    assert!(e.graph.is_none());
+    let bytes = e.encode();
+    e.load(&bytes).unwrap();
+    e.switch_map(1);
+    e.play();
+    let p = &e.playing.as_ref().unwrap().player;
+    assert_eq!(p.quests["Lost key"], 1);
+    assert_eq!(p.properties["Trust"], 1);
+    assert!(p.flags.contains("Met"));
+    assert!(p.spells.contains(&2));
+    e.camera = Arrival {
+        level: 0,
+        point: [0, -6],
+        facing: 0,
+    }
+    .camera();
+    e.play_cmd(adventure::Cmd::Spell(2));
+    assert_eq!(e.playing.as_ref().unwrap().fixtures.hp[&4], 9);
+    e.play_cmd(adventure::Cmd::Spell(2));
+    assert!(e.cells()[&[0, -7]].object.is_none());
+    assert_eq!(e.playing.as_ref().unwrap().player.xp, 50);
+    e.play();
+    assert_eq!(bytes, e.encode());
+}
+#[test]
+#[ignore = "Requires a GPU. Captures the project libraries and a tavern trade."]
+fn render_libraries() {
+    let mut gpu = gpu::Gpu::new(
+        gpu::Gpu::adapter(&wgpu::Instance::default(), None).unwrap(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    )
+    .unwrap();
+    let mut e = Editor::crypt_fixture();
+    let mut capture = |e: &mut Editor, name: &str| {
+        e.motion([0., 0.]);
+        e.compose([1152, 740], 1., [0.; 3]);
+        RgbaImage::from_raw(1152, 740, read_frame(&mut gpu, &mut e.canvas, 1152, 740))
+            .unwrap()
+            .save(format!("target/{name}.png"))
+            .unwrap();
+    };
+    e.mode = Mode::Mixed;
+    e.selected = None;
+    for (tab, id, name) in [
+        (library::Tab::Actors, 2, "actors"),
+        (library::Tab::Items, 1, "items"),
+        (library::Tab::Spells, 7, "spells"),
+    ] {
+        e.book_cmd(library::Cmd::Tab(tab));
+        e.book_cmd(library::Cmd::Select(id));
+        capture(&mut e, name);
+        if tab == library::Tab::Actors {
+            e.book_cmd(library::Cmd::Section(library::Section::Art));
+            capture(&mut e, "actor-art");
+            e.set_tool(Tool::Select);
+            e.inspect_tile([0, -7]);
+            capture(&mut e, "actor-events");
+            gameplay::watchers(&mut e);
+            e.graph_command(graph::Command::Open(
+                crate::rpg_rules::encounter::Trigger::Change,
+                0,
+            ));
+            capture(&mut e, "watch-graph");
+            e.graph_command(graph::Command::Cancel);
+        }
+    }
+    e.book_cmd(library::Cmd::Close);
+    face_keeper(&mut e);
+    capture(&mut e, "tavern-trade");
+    let mut test = Editor::crypt_fixture();
+    test.play();
+    test.camera = Arrival {
+        level: 0,
+        point: [0, -4],
+        facing: 0,
+    }
+    .camera();
+    test.playing.as_mut().unwrap().player.spells.insert(100);
+    test.play_cmd(adventure::Cmd::Aim(100));
+    assert!(test.playing.as_ref().unwrap().adventure.aim.is_some());
+    capture(&mut test, "spell-aim");
+}
+#[test]
+fn library_graph_reuse_duplicate_and_cancel() {
+    use graph::{Command as G, Kind};
+    use library::{Cmd as B, Tab};
+    let mut e = Editor::crypt_fixture();
+    let click = |e: &mut Editor, cmd| click_action(e, Action::Book(cmd));
+    click(&mut e, B::Tab(Tab::Actors));
+    click(&mut e, B::New);
+    click(&mut e, B::Section(library::Section::Events));
+    let before = e.encode();
+    graph_click(&mut e, G::Open(Interact, 0));
+    graph_click(&mut e, G::Cancel);
+    assert_eq!(e.encode(), before);
+    graph_click(&mut e, G::Open(Interact, 0));
+    graph_click(&mut e, G::Node(1));
+    graph_click(&mut e, G::Add(Kind::Drain));
+    graph_click(&mut e, G::Apply);
+    assert!(e.book.is_some());
+    click(&mut e, B::Copy);
+    let actor = e.book.unwrap().id;
+    click(&mut e, B::Close);
+    for p in [[0, -2], [0, -3]] {
+        e.select(p);
+        click(&mut e, B::Tab(Tab::Actors));
+        click(&mut e, B::Select(actor));
+        click_plan_tile(&mut e, p);
+    }
+    let first = e.cells()[&[0, -2]].binding.unwrap();
+    let other = e.cells()[&[0, -3]].binding.unwrap();
+    assert_eq!(first.behavior, other.behavior);
+    assert_ne!(first.placement, other.placement);
+    let event = &e.state.project.rules.behaviors[&first.behavior];
+    assert_eq!(event.events[&Interact].nodes.len(), 2);
+    assert_eq!(event.speaker, Some(actor));
+    click(&mut e, B::Tab(Tab::Actors));
+    click(&mut e, B::Select(actor));
+    click(&mut e, B::Section(library::Section::Art));
+    click(&mut e, B::Icon(726));
+    assert_eq!(e.cells()[&[0, -3]].object, Some(726));
+    click(&mut e, B::Delete);
+    assert!(e.state.project.rules.actors.contains_key(&actor));
+    e.load(&e.encode()).unwrap();
+}
+
+#[test]
+fn graph_catalog_covers_all_actions_and_events() {
+    use crate::rpg_rules::encounter::{Kind, Trigger};
+    use graph::Kind as K;
+    let list = (0..graph::GROUPS.len())
+        .flat_map(graph::choices)
+        .collect::<Vec<_>>();
+    for &op in Kind::ALL {
+        assert!(list.contains(&K::Op(op)), "{op:?}")
+    }
+    let mut e = Editor::crypt_fixture();
+    e.select([2, -2]);
+    click_action(&mut e, Action::Event(events::Command::Picker));
+    let mut shown = BTreeSet::new();
+    for _ in 0..10 {
+        e.compose([1152, 740], 1., [0.; 3]);
+        for hit in &e.hits {
+            if let Action::Event(events::Command::Add(t)) = hit.action {
+                shown.insert(t);
+            }
+        }
+        e.events.scroll(-100.);
+    }
+    assert_eq!(shown, Trigger::ALL[1..].iter().copied().collect());
+}
+#[test]
+fn play_moves_npcs_and_travels_without_editing_authoring_state() {
+    use crate::rpg_rules::encounter::{Kind, Operation, Step};
+    let mut e = Editor::crypt_fixture();
+    let op = |kind, value, extra| {
+        Step::Op(Operation {
+            kind,
+            value,
+            extra,
+            key: String::new(),
+        })
+    };
+    let event = e.state.project.rules.behaviors.get_mut(&3).unwrap();
+    let event = event.events.get_mut(&Interact).unwrap();
+    event.nodes.insert(1, op(Kind::Walk, 0, -6));
+    event.nodes.insert(2, op(Kind::Tint, 2, 0));
+    let saved = e.encode();
+    e.play();
+    let b = e.cells()[&[0, -7]].binding.unwrap();
+    e.run_behavior([0, -7], b);
+    assert_eq!(e.playing.as_ref().unwrap().player.tint, Some(2));
+    e.world_step();
+    assert_eq!(e.cells()[&[0, -6]].binding, Some(b));
+    assert_eq!(e.encode(), saved);
+    e.play();
+    assert_eq!(e.cells()[&[0, -7]].binding, Some(b));
+    e.state
+        .project
+        .rules
+        .behaviors
+        .get_mut(&3)
+        .unwrap()
+        .events
+        .get_mut(&Interact)
+        .unwrap()
+        .nodes
+        .insert(2, op(Kind::Travel, 5, 0));
+    e.play();
+    e.run_behavior([0, -7], b);
+    assert_eq!(e.map().id, 5);
+}
+
+#[test]
+fn library_sidebar_keeps_the_canvas_and_shortcuts_active() {
+    use library::{Cmd as B, Section, Tab};
+    let mut e = Editor::crypt_fixture();
+    let click = |e: &mut Editor, cmd| click_action(e, Action::Book(cmd));
+    click(&mut e, B::Tab(Tab::Actors));
+    click(&mut e, B::Select(2));
+    let original = e.encode();
+    click_plan_tile(&mut e, [2, -2]);
+    assert_eq!(original, e.encode(), "don't overwrite a chest");
+    click_plan_tile(&mut e, [0, -2]);
+    click_plan_tile(&mut e, [0, -3]);
+    assert_eq!(e.cells()[&[0, -3]].object, Some(SKELETON));
+    assert_eq!(e.cells()[&[0, -2]].object, Some(SKELETON));
+    assert_eq!(e.shortcut('z', false), Some(Command::Undo));
+    e.history(false);
+    assert!(e.cells()[&[0, -3]].object.is_none());
+    assert_eq!(e.book.unwrap().id, 2);
+    e.motion(e.plan.xy(0., -3.));
+    let zoom = e.zoom;
+    e.magnify(1.4);
+    assert!(e.zoom > zoom);
+    assert_eq!(e.shortcut('s', false), Some(Command::Save));
+    click(&mut e, B::Select(1));
+    e.key("v");
+    click_plan_tile(&mut e, [0, -2]);
+    assert_eq!(e.book.unwrap().id, 2);
+    assert_eq!(e.tool, Tool::Select);
+    click(&mut e, B::Section(Section::Gear));
+    click(&mut e, B::Tab(Tab::Spells));
+    click(&mut e, B::Select(2));
+    let saved = e.encode();
+    click_plan_tile(&mut e, [0, -3]);
+    assert_eq!(e.encode(), saved);
+    click(&mut e, B::Tab(Tab::Actors));
+    assert_eq!(e.book.unwrap().section, Section::Gear);
+    assert_eq!(e.book.unwrap().id, 2);
+    click_action(&mut e, Action::Play);
+    assert!(e.playing.is_some());
+    e.key("Escape");
+    assert!(e.playing.is_none());
+    assert_eq!(e.book.unwrap().id, 2);
+    e.key("/");
+    assert!(e.searching() && e.book.is_none());
+}
+
+#[test]
+fn sidebar_controls_fit_with_the_map_in_every_view() {
+    use library::{Cmd as B, Section as S, Tab};
+    let mut e = Editor::crypt_fixture();
+    e.desktop_bar = true;
+    for size in [[830, 580], [1200, 810], [1024, 1366], [1920, 1080]] {
+        for mode in [Mode::Plan, Mode::Mixed, Mode::Three] {
+            e.mode = mode;
+            for tab in [Tab::Actors, Tab::Items, Tab::Spells] {
+                e.book_cmd(B::Tab(tab));
+                for section in [S::Details, S::Art, S::Gear] {
+                    if tab != Tab::Actors && section == S::Gear {
+                        continue;
+                    }
+                    e.book_cmd(B::Section(section));
+                    e.compose(size, 1., [0.; 3]);
+                    let get = |a| e.hits.iter().find(|h| h.action == a).unwrap().rect;
+                    let world = get(if mode == Mode::Plan {
+                        Action::Plan
+                    } else {
+                        Action::Look
+                    });
+                    for cmd in [
+                        B::Close,
+                        B::Tab(Tab::Actors),
+                        B::Tab(Tab::Items),
+                        B::Tab(Tab::Spells),
+                    ] {
+                        let b = get(Action::Book(cmd));
+                        assert!(b.right() <= world.x && b.bottom() <= e.palette.y);
+                    }
+                    for h in &e.hits {
+                        if !matches!(h.action, Action::Book(_) | Action::Rule(..)) {
+                            continue;
+                        }
+                        assert!(h.rect.right() <= world.x || h.rect.x >= world.right());
+                        if h.rect.x >= world.right() {
+                            assert!(h.rect.bottom() <= world.bottom())
+                        }
+                        let center = [h.rect.cx(), h.rect.cy()];
+                        assert_eq!(
+                            e.hits
+                                .iter()
+                                .rev()
+                                .find(|other| other.rect.has(center))
+                                .unwrap()
+                                .action,
+                            h.action
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+#[test]
+fn sidebar_event_is_independent_through_undo_save_and_play() {
+    use crate::rpg_rules::{
+        behavior::{Output, OutputPort},
+        encounter::Trigger::*,
+    };
+    use events::Command as E;
+    use graph::Command as G;
+    let mut e = Editor::crypt_fixture();
+    e.select([0, -7]);
+    let before = e.state.project.rules.behaviors[&3].clone();
+    let click = |e: &mut Editor, cmd| click_action(e, Action::Event(cmd));
+    click(&mut e, E::Picker);
+    click(&mut e, E::Add(Talk));
+    let append = E::Append(
+        Talk,
+        OutputPort {
+            node: 0,
+            output: Output::Next,
+        },
+    );
+    click(&mut e, append);
+    click(&mut e, E::Picker);
+    click(&mut e, append);
+    click(&mut e, E::Insert(graph::Kind::Say));
+    click_action(
+        &mut e,
+        Action::Rule(encounter::Field::Dialogue(3, Talk, 1), 0),
+    );
+    e.key("Speak softly");
+    e.key("Enter");
+    graph_click(&mut e, G::Open(Talk, 0));
+    assert_eq!(e.graph.as_ref().unwrap().trigger, Talk);
+    assert_eq!(e.graph.as_ref().unwrap().event().nodes.len(), 1);
+    graph_click(&mut e, G::Cancel);
+    let saved = e.encode();
+    for (t, graph) in &before.events {
+        assert_eq!(&e.state.project.rules.behaviors[&3].events[t], graph);
+    }
+    click(&mut e, E::Remove(Talk));
+    assert_eq!(&e.state.project.rules.behaviors[&3], &before);
+    e.history(false);
+    assert_eq!(saved, e.encode());
+    e.history(true);
+    assert_eq!(&e.state.project.rules.behaviors[&3], &before);
+    e.load(&saved).unwrap();
+    e.switch_map(1);
+    e.play();
+    e.camera = Arrival {
+        level: 0,
+        point: [0, -6],
+        facing: 0,
+    }
+    .camera();
+    e.key("t");
+    assert!(e.notice.as_ref().unwrap().1.contains("Speak softly"));
+    e.key("o");
+    assert!(e.notice.as_ref().unwrap().1.contains("sword cuts"));
+    e.key("f");
+    assert!(e.notice.as_ref().unwrap().1.contains("brass key"));
+    assert_eq!(e.playing.as_ref().unwrap().player.hp, 14);
+}
+
+#[test]
+fn map_tools_match_library_placement_pick_and_selection() {
+    use library::{Cmd as B, Section, Tab};
+    let mut e = Editor::crypt_fixture();
+    e.mode = Mode::Plan;
+    e.compose([1152, 740], 1., [0.; 3]);
+    let tools = [
+        Tool::Paint,
+        Tool::Erase,
+        Tool::Pick,
+        Tool::Room,
+        Tool::Select,
+    ];
+    let rects = tools.map(|tool| {
+        e.hits
+            .iter()
+            .find(|h| h.action == Action::Tool(tool))
+            .unwrap()
+            .rect
+    });
+    assert!(
+        rects
+            .windows(2)
+            .all(|w| w[0].right() < w[1].x && w[0].y == w[1].y)
+    );
+    for (key, tool) in ["b", "e", "i", "r", "v"].into_iter().zip(tools) {
+        e.key(key);
+        assert_eq!(e.tool, tool);
+    }
+    click_action(&mut e, Action::Book(B::Tab(Tab::Actors)));
+    e.compose([1152, 740], 1., [0.; 3]);
+    let r = e
+        .hits
+        .iter()
+        .find(|h| h.action == Action::Book(B::Select(2)))
+        .unwrap()
+        .rect;
+    e.motion([r.cx(), r.cy()]);
+    e.press(false);
+    e.motion(e.plan.xy(0., -2.));
+    e.release();
+    let binding = e.cells()[&[0, -2]].binding.unwrap();
+    click_action(&mut e, Action::Tool(Tool::Select));
+    e.motion(e.plan.xy(0., -2.));
+    e.press(false);
+    assert_eq!(e.book.unwrap().section, Section::Events);
+    e.motion(e.plan.xy(0., -3.));
+    e.release();
+    assert_eq!(e.cells()[&[0, -3]].binding, Some(binding));
+    assert_eq!(e.cells()[&[0, -2]].object, None);
+    assert_eq!(e.selected, Some([0, -3]));
+    e.history(false);
+    assert_eq!(e.cells()[&[0, -2]].binding, Some(binding));
+    click_action(&mut e, Action::Tool(Tool::Pick));
+    e.query = "torch".into();
+    for group in &mut e.lib.groups {
+        group.open = false;
+    }
+    let saved = e.encode();
+    click_plan_tile(&mut e, [0, -2]);
+    assert_eq!(e.encode(), saved);
+    assert_eq!(e.tool, Tool::Paint);
+    assert_eq!(e.brush, SKELETON);
+    assert!(e.selected.is_none() && e.art_panel && e.query.is_empty());
+    e.compose([1152, 740], 1., [0.; 3]);
+    assert!(e.hits.iter().any(|h| h.action == Action::Brush(SKELETON)));
+    click_action(&mut e, Action::Tool(Tool::Erase));
+    click_action(&mut e, Action::Brush(SKELETON));
+    assert_eq!(e.tool, Tool::Erase);
+    click_plan_tile(&mut e, [0, -2]);
+    assert!(e.cells()[&[0, -2]].binding.is_none());
+    click_action(&mut e, Action::Book(B::Tab(Tab::Items)));
+    click_action(&mut e, Action::Book(B::Select(1)));
+    click_plan_tile(&mut e, [0, -2]);
+    click_action(&mut e, Action::Tool(Tool::Pick));
+    click_plan_tile(&mut e, [0, -2]);
+    assert_eq!(e.book.unwrap().tab, Tab::Items);
+    assert_eq!(e.book.unwrap().id, 1);
+    assert_eq!(e.tool, Tool::Paint);
+}
+
+#[test]
+fn sidebar_edits_step_arguments_and_preserves_door_defaults() {
+    use crate::rpg_rules::encounter::{Step, Trigger::Look};
+    use events::Command as E;
+    let mut e = Editor::crypt_fixture();
+    let click = |e: &mut Editor, cmd| click_action(e, Action::Event(cmd));
+    e.select([6, 0]);
+    let original = e.encode();
+    click(&mut e, E::Adjust(Interact, 1, false, 1));
+    assert_eq!(
+        e.state.project.rules.behaviors[&2].events[&Interact].nodes[&1],
+        Step::HasItem { item: 2 }
+    );
+    e.history(false);
+    assert_eq!(e.encode(), original);
+    e.select([0, -4]);
+    assert!(e.event_target().is_none());
+    click(&mut e, E::Picker);
+    click(&mut e, E::Add(Look));
+    let (id, door) = e.event_target().unwrap();
+    assert!(door);
+    let look_only = e.encode();
+    assert_eq!(e.state.project.rules.behaviors[&id].events.len(), 1);
+    click(&mut e, E::Picker);
+    click(&mut e, E::Add(Interact));
+    assert_eq!(
+        e.state.project.rules.behaviors[&id].events[&Interact].nodes[&1],
+        Step::Unlock
+    );
+    click(&mut e, E::Remove(Interact));
+    assert_eq!(e.encode(), look_only);
+    e.load(&look_only).unwrap();
 }

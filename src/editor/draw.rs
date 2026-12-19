@@ -103,12 +103,13 @@ impl Font {
 }
 
 pub struct Canvas {
+    pub(super) visitors: std::collections::BTreeMap<[i32; 2], u32>,
     pub capture: Option<Box<Canvas>>,
     pub minute: f32,
     pub(super) mapping: Option<super::colors::Mapping>,
     pub(super) mapped_pixels: Option<RgbaImage>,
     pub(super) colors: super::colors::Uniform,
-    pub(super) output_palette: Option<rpg_color::palette::Palette>,
+    pub(super) output_palette: Option<crate::rpg_color::palette::Palette>,
     pub spaces: Vec<u32>,
     pub lighting: Option<super::lighting::Lighting>,
     pub vertices: Vec<Vertex>,
@@ -125,6 +126,7 @@ pub struct Canvas {
 impl Canvas {
     pub fn new() -> Self {
         Self {
+            visitors: Default::default(),
             capture: None,
             minute: 720.,
             vertices: Vec::new(),
@@ -145,7 +147,7 @@ impl Canvas {
             shaper: ShapeContext::new(),
             scaler: ScaleContext::new(),
             glyphs: HashMap::new(),
-            pen: [0, 720, 0],
+            pen: [0, super::ART_HEIGHT + 16, 0],
         }
     }
     pub fn begin(&mut self, size: [u32; 2], scale: f32) {
@@ -157,7 +159,7 @@ impl Canvas {
         self.clip = self.screen;
         if self.pen[1] > 1750 {
             self.glyphs.clear();
-            self.pen = [0, 720, 0];
+            self.pen = [0, super::ART_HEIGHT + 16, 0];
         }
     }
     pub fn pos(&self, x: f32, y: f32) -> [f32; 4] {

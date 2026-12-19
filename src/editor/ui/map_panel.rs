@@ -1,8 +1,8 @@
 use super::*;
+use crate::rpg_visual::TransitionKind::{Blend, Fade, Instant};
 use MapAction::{
     Color, Duration, Edit, Kind, Link, Outdoors, ProjectStyle, Rate, Rename, Replay, Style, Toggle,
 };
-use rpg_visual::TransitionKind::{Blend, Fade, Instant};
 
 impl Panel<'_> {
     fn map_cycle(&mut self, r: Rect, label: &str, action: fn(i32) -> MapAction) {

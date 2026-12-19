@@ -17,17 +17,27 @@ In Plan, choose **Select** and drag the mint-green player marker to a walkable t
 | Zoom at the pointer | Pinch, scroll the wheel or use ⌘-scroll on Mac |
 | Recenter the plan | **Fit** or **F** in Plan |
 | Walk and turn in 3D | **W/S** to walk, **A/D** to turn, **Q/E** to sidestep |
-| Open a nearby door in 3D | **F** or **Use** |
+| Use a nearby door, chest or character | **F** or tap the prompt in Play |
+| Cast the first known spell | **H** or tap the spell in Play |
+| Inventory, craft, spellbook and journal in Play | **I**, **C**, **B** and **V** |
+| Cycle targets, cast or cancel while aiming | **Left / Right**, **Enter**, **Escape** |
+| Cast a pinned spell | **1–8** |
+| Save or restore a desktop checkpoint | **K** saves and **U** restores |
+| Attack a nearby actor | **X** or tap **Attack** |
+
+Use **Tiles**, **Actors**, **Items** and **Spells** at the top of the left sidebar. Click an [actor or item](./libraries.md) to edit the definition and enter Place mode. Click an empty floor tile to place it or drag the row onto the plan. Press **V** and click a placed character to see its [events](./behavior.md) on the right.
 
 ## Work with brushes
 
-Open **More** beside a category for the full set. Press **/** to search by name, role or ID such as `#43`. Select a brush, then click or drag on the plan. One undo reverses one stroke.
+Choose **Tiles**. Open **More** beside a category for the full set. Press **/** to search by name, role or ID such as `#43`. Select a brush, then click or drag on the plan. One undo reverses one stroke.
 
-- **V** selects an object so you can change its properties.
-- **B** paints with the current brush.
-- **I** samples a brush already on the map.
-- **E** in Plan erases the top layer.
-- **R** draws a rectangular room. Interior maps add walls around the floor.
+The tools run from left to right in this order.
+
+- **Place** (**B**) uses the current brush, actor or item.
+- **Erase** (**E** in Plan) removes the top layer. Choosing another tile brush keeps Erase active.
+- **Pick** (**I**) finds a tile in the palette or an item in its library and switches back to Place.
+- **Room** (**R**) draws a rectangular room on the plan. Interior maps add walls around the floor.
+- **Select** (**V**) opens the inspector for a placement. Drag a prop, actor or item on the plan to move it to an empty floor tile.
 
 For a wide patch of ground, use the [terrain brush](./terrain.md).
 
@@ -46,8 +56,12 @@ The menu bar lists the shortcuts beside each command. Use **⌘** in place of **
 | File | **Ctrl+N** New Project · **Ctrl+O** Open · **Ctrl+S** Save · **Ctrl+Shift+S** Save As |
 | Edit | **Ctrl+Z** Undo · **Ctrl+Shift+Z** Redo · **Ctrl+C** Copy Artwork · **Ctrl+V** Paste · **Ctrl+F** Find Brush |
 | View | **Ctrl+1** Plan · **Ctrl+2** 3D · **Ctrl+3** Plan + 3D · **Ctrl+0** Fit Plan |
-| Tools | **Ctrl+Shift** with **V** Select, **B** Paint, **E** Erase, **I** Pick or **R** Room |
+| Tools | **Ctrl+Shift** with **B** Place, **E** Erase, **I** Pick, **R** Room or **V** Select |
 | Play | **Ctrl+P** Start Play · **Ctrl+.** Stop Play |
 | Help | **Ctrl+/** Creator’s Guide |
 
 On Windows and Linux, use **Ctrl+U** for [Check for Updates](./updates.md) and **Ctrl+Q** to quit. On Mac, use **⌘Q** to quit.
+
+## Save a play session
+
+In desktop Play open **Journal** and choose **Save** or **Restore**. Finish any conversation first. There is one local checkpoint per version of the authored project. Saving again replaces it. The checkpoint keeps the live maps, positions, door states, clock, inventory, conditions and journal. Stop returns you to your original project. Enter Play and restore to continue testing. Changing the authored project starts a different checkpoint slot.

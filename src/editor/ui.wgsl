@@ -14,7 +14,8 @@ struct Vertex {
 @group(0) @binding(0) var atlas: texture_2d<f32>;
 @group(0) @binding(2) var chrome: texture_2d<f32>;
 struct Colors {
-    grade: array<vec4f, 8>,
+    grade: array<array<vec4f,8>,17>,
+    bounds: array<vec4f,16>,
     flags: vec4u,
     output_params: vec4u,
     output_table: array<vec4f,256>,
@@ -24,9 +25,9 @@ struct Colors {
 @group(1) @binding(0) var previous: texture_2d<f32>;
 const SRGB = false;
 
-// First Light currently uses a single project grade.
+// Row zero is the style. Subsequent rows are event effects.
 fn fx_param(row: i32, col: i32) -> vec4f {
-    return colors.grade[col];
+    return colors.grade[row][col];
 }
 // RPG_COLOR_GRADES
 
@@ -42,6 +43,18 @@ fn artwork(uv: vec2i, source: vec3f) -> vec3f {
     if colors.flags.x != 0u { art = textureLoad(mapped, uv, 0).rgb; }
     if colors.flags.y != 0u { art = grade_pixels(art, 1u); }
     return art;
+}
+
+fn event_color(base:vec3f, p:vec2f,sky:bool,kind:u32)->vec3f {
+    var rgb=base;
+    for(var i=0u;i<colors.flags.w;i++){
+        let bounds=colors.bounds[i];
+        let d=abs(p-bounds.xy);
+        if bounds.z<0. || (!sky && max(d.x,d.y)<=bounds.z && (bounds.w==0. || kind>WALL_Z)) {
+            rgb=grade_pixels(rgb,i+2u);
+        }
+    }
+    return rgb;
 }
 
 @fragment fn fragment(v: Vertex) -> @location(0) vec4f {
@@ -60,7 +73,7 @@ fn artwork(uv: vec2i, source: vec3f) -> vec3f {
         c *= textureLoad(chrome, tile + vec2i(0, 96), 0);
     } else if v.mode == 19u {
         if scene.sky.x>0. {c=vec4f(sky_color(v.uv,v.pos.xy),1.);}
-        c = scene_output(c.rgb, v.pos.xy);
+        c = scene_output(event_color(c.rgb,vec2f(0.),true,v.mode), v.pos.xy);
     } else if v.mode >= FLOOR {
         let uv = vec2i(floor(v.uv));
         let raw = textureLoad(atlas, uv, 0);
@@ -69,7 +82,7 @@ fn artwork(uv: vec2i, source: vec3f) -> vec3f {
             c *= vec4f(art, raw.a);
         } else {
             if raw.a < 0.5 { discard; }
-            c = scene_output(shade(v.color.xyz, v.mode, art, raw.rgb, v.color.w, v.pos.xy,v.base,normal), v.pos.xy);
+            c = scene_output(event_color(shade(v.color.xyz, v.mode, art, raw.rgb, v.color.w, v.pos.xy,v.base,normal),v.color.xz,false,v.mode), v.pos.xy);
         }
     } else if v.mode == 1u {
         c *= textureLoad(atlas, vec2i(floor(v.uv)), 0);

@@ -1,5 +1,5 @@
 use super::*;
-use rpg_color::{fx, palette};
+use crate::rpg_color::{fx, palette};
 use styles::{Asset, Control, StyleBook};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -19,7 +19,7 @@ pub(super) enum OutputField {
     Scale,
 }
 impl OutputField {
-    pub fn spec(self, cfg: &rpg_color::output::Output) -> (&'static str, i16, i16, i16) {
+    pub fn spec(self, cfg: &crate::rpg_color::output::Output) -> (&'static str, i16, i16, i16) {
         match self {
             Self::Strength => ("Strength", 0, 100, cfg.strength.into()),
             Self::Amount => ("Amount", 0, 100, cfg.amount.into()),
@@ -155,9 +155,17 @@ impl Editor {
         }
     }
     pub fn renaming(&self) -> bool {
-        self.map_name.is_some() || self.draft.as_ref().is_some_and(|d| d.rename.is_some())
+        self.rule_text.is_some()
+            || self.map_name.is_some()
+            || self.draft.as_ref().is_some_and(|d| d.rename.is_some())
     }
     pub(super) fn finish_name(&mut self, accept: bool) {
+        if let Some((field, text)) = self.rule_text.take() {
+            if accept {
+                self.commit_rule_text(field, &text);
+            }
+            return;
+        }
         if let Some(text) = self.map_name.take() {
             let name = text.trim();
             if accept && !name.is_empty() && name != self.map().name {
@@ -296,7 +304,7 @@ impl Editor {
                 if let Some(search) = &mut d.lospec
                     && let Some(p) = search.entries.get(i).cloned()
                 {
-                    if p.colors.len() > rpg_color::output::MAX_COLORS {
+                    if p.colors.len() > crate::rpg_color::output::MAX_COLORS {
                         self.message("Use a palette with up to 256 colors");
                         return;
                     }
@@ -311,7 +319,7 @@ impl Editor {
             }
             Pattern(step) => {
                 let output = &mut d.book.edit().colors.output;
-                let modes = rpg_color::output::Dither::ALL;
+                let modes = crate::rpg_color::output::Dither::ALL;
                 let index = modes.iter().position(|&v| v == output.dither).unwrap();
                 output.dither =
                     modes[(index as i32 + step).rem_euclid(modes.len() as i32) as usize];

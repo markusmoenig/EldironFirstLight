@@ -20,6 +20,46 @@
     "alt": "Torches mark the path across the bridge in the evening light"
   },
   {
+    "file": "actors",
+    "title": "The Warden’s character sheet",
+    "alt": "The Warden in the Actors sidebar with the Crypt in the middle and the Stats inspector on the right"
+  },
+  {
+    "file": "items",
+    "title": "Who uses the brass key?",
+    "alt": "The Items library shows the Crypt chest and lock that use the brass key"
+  },
+  {
+    "file": "spells",
+    "title": "Choosing spell reagents",
+    "alt": "The Draw mana spell costs one rune stone"
+  },
+  {
+    "file": "spell-aim",
+    "title": "Aiming a fireball",
+    "alt": "A gold reticle marks the Warden and small markers show the blast radius in the Crypt."
+  },
+  {
+    "file": "vault-graph",
+    "title": "Picking the vault lock",
+    "alt": "A Dexterity check opens the vault door or explains what the player needs"
+  },
+  {
+    "file": "watch-graph",
+    "title": "Watching for low health",
+    "alt": "An On Change event sets a flag when the player falls below 15 HP"
+  },
+  {
+    "file": "event-graph",
+    "title": "Wiring the Crypt door",
+    "alt": "The On Interact graph checks the player’s inventory before unlocking an oak door"
+  },
+  {
+    "file": "crypt-rules",
+    "title": "The Warden’s events",
+    "alt": "The Warden with a separate graph for each event and editable dialogue and health cost under On Interact"
+  },
+  {
     "file": "skeleton",
     "title": "Editing a skeleton’s animation",
     "alt": "The skeleton selected in the Crypt with its animation frames in the inspector"

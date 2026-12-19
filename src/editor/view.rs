@@ -7,17 +7,43 @@ impl Editor {
         self.passable_at(self.camera.level, p)
     }
     pub(super) fn interact(&mut self) {
-        if let Some(p) = self.door_ahead() {
-            if let Some(g) = self.cells()[&p].gate {
+        if let Some(p) = self.interaction_ahead() {
+            let cell = self.cells()[&p];
+            if let Some(loose) = cell.loose
+                && self.playing.is_some()
+            {
+                self.pickup(p, loose);
+                return;
+            }
+            if cell.fixture.sealed {
+                self.message("Sealed");
+                return;
+            }
+            if self.fixture_action(p, false, false) {
+                return;
+            }
+            if let Some(g) = cell.gate {
                 self.travel(g);
-            } else if p != self.camera.point() && !self.opened.insert((self.camera.level, p)) {
-                self.opened.remove(&(self.camera.level, p));
+            } else if let Some(b) = cell.binding
+                && self.playing.is_some()
+            {
+                self.run_behavior(p, b);
+            } else {
+                self.toggle_door(p);
             }
         }
     }
-    pub(super) fn door_ahead(&self) -> Option<Point> {
+    pub(super) fn toggle_door(&mut self, p: Point) {
+        if p != self.camera.point() && !self.opened.insert((self.camera.level, p)) {
+            self.opened.remove(&(self.camera.level, p));
+        }
+    }
+    pub(super) fn interaction_ahead(&self) -> Option<Point> {
+        self.ray_target(2)
+    }
+    pub(super) fn ray_target(&self, range: u32) -> Option<Point> {
         let [dx, dy] = self.camera.forward();
-        for i in 1..=8 {
+        for i in 1..=range.clamp(1, 32) * 4 {
             let r = i as f32 / 4.;
             let p = [
                 (self.camera.x + r * dx).round() as i32,
@@ -33,9 +59,18 @@ impl Editor {
             {
                 break;
             }
-            if self.cells()[&p]
-                .object
-                .is_some_and(|id| self.lib.is_door(id))
+            let cell = self.cells()[&p];
+            if self.playing.is_some()
+                && p != self.camera.point()
+                && (cell.fixture.kind != setup::Type::None || cell.loose.is_some())
+            {
+                return Some(p);
+            }
+            if cell.wall.is_some() {
+                break;
+            }
+            if (cell.binding.is_some() && self.playing.is_some() && p != self.camera.point())
+                || cell.object.is_some_and(|id| self.lib.is_door(id))
             {
                 return Some(p);
             }
@@ -49,8 +84,29 @@ impl Editor {
         let now = Instant::now();
         let dt = (now - self.last).as_secs_f32().min(0.06);
         self.last = now;
-        if self.searching() {
+        if self.searching() || self.playing.as_ref().is_some_and(Session::modal) {
             return;
+        }
+        if let Some(session) = self.playing.as_ref() {
+            let minute = session.clock.minute_at(self.now_ms()) as u16;
+            if session.adventure.minute != Some(minute) {
+                let elapsed = self
+                    .now_ms()
+                    .saturating_sub(session.clock.start_ms)
+                    .checked_div(session.clock.ms_per_minute as u64)
+                    .unwrap_or(0) as u32;
+                let a = &mut self.playing.as_mut().unwrap().adventure;
+                a.elapsed_minutes = a
+                    .elapsed_minutes
+                    .saturating_add(elapsed.saturating_sub(a.clock_elapsed));
+                a.clock_elapsed = elapsed;
+                self.refresh_crops();
+                self.playing.as_mut().unwrap().adventure.minute = Some(minute);
+                self.process_events();
+                if self.playing.as_ref().is_some_and(Session::modal) {
+                    return;
+                }
+            }
         }
         if !self.walking() {
             self.center[0] += s * dt * 10.;
@@ -64,7 +120,7 @@ impl Editor {
         let y = self.camera.y + (dy * f + dx * s) * d;
         let map = self.state.map;
         self.walk_to(x, self.camera.y);
-        if map == self.state.map {
+        if map == self.state.map && !self.playing.as_ref().is_some_and(Session::modal) {
             self.walk_to(self.camera.x, y);
         }
     }
@@ -135,6 +191,7 @@ fn floor_tint(id: BrushId) -> Color {
 pub(super) struct View<'a> {
     pub lib: &'a Library,
     pub map: &'a Map,
+    pub rules: &'a crate::rpg_rules::encounter::Rules,
     pub camera: Camera,
     pub time: f32,
     pub opened: &'a Doors,
@@ -147,6 +204,21 @@ impl View<'_> {
             && brush == id
         {
             return self.lib.uv(id, frame);
+        }
+        if let Some(c) = self.map.layer(self.camera.level).get(&point)
+            && c.object == Some(id)
+        {
+            let item = c.loose.map(|l| l.item).or_else(|| {
+                match self.rules.behaviors.get(&c.binding?.behavior)?.owner {
+                    Some(crate::rpg_rules::encounter::Owner::Item(i)) => Some(i),
+                    _ => None,
+                }
+            });
+            if let Some(i) = item.and_then(|i| self.rules.items.get(&i))
+                && !i.goods.animated
+            {
+                return self.lib.uv(id, 0);
+            }
         }
         self.lib.animated(id, self.time)
     }
@@ -577,7 +649,7 @@ impl View<'_> {
         ));
         let outdoors = self.map.visual.outdoors;
         if outdoors {
-            let sun = rpg_visual::daylight(c.minute);
+            let sun = crate::rpg_visual::daylight(c.minute);
             c.lighting.as_mut().unwrap().sky = [
                 1.,
                 sun,
@@ -664,7 +736,18 @@ impl View<'_> {
                     }
                     emit(quad, self.lib.uv(id, 0), mat, f, base)
                 };
-                let Some(id) = cell.object else { continue };
+                let visitor = (level == camera.level)
+                    .then(|| c.visitors.get(&p).copied())
+                    .flatten();
+                let Some(id) = visitor.or(cell.object).or_else(|| {
+                    cell.field.map(|m| match m {
+                        crate::rpg_rules::encounter::Magic::Fire => 610,
+                        crate::rpg_rules::encounter::Magic::Barrier => 171,
+                        _ => 503,
+                    })
+                }) else {
+                    continue;
+                };
                 let door = self.lib.is_door(id);
                 if outdoors && id == TORCH {
                     // Outdoor torches have a wooden stake below the flame.
@@ -682,7 +765,9 @@ impl View<'_> {
                     );
                 }
                 let actor = self.lib.brush(id).sheet == "actors";
-                let (bottom, h) = if door {
+                let (bottom, h) = if id == 813 {
+                    (-1., 0.34)
+                } else if door {
                     (-1., 2.)
                 } else if matches!(id, 25..=27) {
                     (-1., 3.4 + ((i * 7 + j * 3).rem_euclid(10) as f32) * 0.18)

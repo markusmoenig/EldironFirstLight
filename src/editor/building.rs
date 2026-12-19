@@ -131,20 +131,30 @@ impl Editor {
     pub(super) fn passable_at(&self, level: Level, p: Point) -> bool {
         self.map().layer(level).get(&p).is_some_and(|c| {
             c.wall.is_none()
+                && c.field != Some(crate::rpg_rules::encounter::Magic::Barrier)
                 && c.gate.is_none()
                 && !matches!(c.object, Some(25..=27))
                 && self.map().ground(level, p).walkable()
                 && self.map().cap(level, p, *c) - self.map().high(level, p, *c) >= HEADROOM
-                && c.object.is_none_or(|id| {
-                    if self.lib.is_door(id) {
-                        self.opened.contains(&(level, p))
-                    } else {
-                        !matches!(
-                            self.lib.rules.get(&id),
-                            Some(Placement::SolidProp | Placement::Chest)
-                        )
-                    }
-                })
+                && [c.tile, c.binding, c.ground]
+                    .into_iter()
+                    .flatten()
+                    .find_map(|b| self.playing.as_ref()?.fixtures.blocking.get(&b.placement))
+                    .map_or_else(
+                        || {
+                            c.object.is_none_or(|id| {
+                                if self.lib.is_door(id) {
+                                    self.opened.contains(&(level, p))
+                                } else {
+                                    !matches!(
+                                        self.lib.rules.get(&id),
+                                        Some(Placement::SolidProp | Placement::Chest)
+                                    )
+                                }
+                            })
+                        },
+                        |blocked| !*blocked,
+                    )
         })
     }
     // Match the supporting floor at the new centre, then check the footprint
@@ -194,9 +204,14 @@ impl Editor {
             }
             self.selected = None;
         }
+        let stepped = self.camera.level != next.level
+            || self.camera.point() != [x.round() as i32, z.round() as i32];
         self.camera.level = next.level;
         self.camera.x = x;
         self.camera.y = z;
+        if stepped && self.playing.is_some() {
+            self.world_step();
+        }
     }
 }
 

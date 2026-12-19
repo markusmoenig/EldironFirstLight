@@ -99,8 +99,8 @@ impl Gpu {
             "\n",
             include_str!("ui.wgsl")
         )
-        .replace("// RPG_COLOR_GRADES", rpg_color::GRADE_WGSL)
-        .replace("// RPG_OUTPUT", rpg_color::OUTPUT_WGSL)
+        .replace("// RPG_COLOR_GRADES", crate::rpg_color::GRADE_WGSL)
+        .replace("// RPG_OUTPUT", crate::rpg_color::OUTPUT_WGSL)
         .replace("SRGB = false", &format!("SRGB = {}", format.is_srgb()));
         let module = device.create_shader_module(ShaderModuleDescriptor {
             label: Some("First Light"),

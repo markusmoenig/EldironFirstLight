@@ -31,6 +31,15 @@ struct Lamp {
 }
 
 impl Lighting {
+    pub(super) fn lantern(&mut self, reach: f32) {
+        self.lights.rotate_right(1);
+        let [x, y, z, n] = self.eye_count;
+        self.lights[0] = Lamp {
+            position_radius: [x, y, z, reach],
+            color_power: [1., 0.72, 0.4, 1.45],
+        };
+        self.eye_count[3] = (n + 1.).min(MAX_LIGHTS as f32);
+    }
     pub(super) fn new(
         view: &View<'_>,
         style: Style,
@@ -125,6 +134,7 @@ mod tests {
         Lighting::new(
             &View {
                 lib: &editor.lib,
+                rules: &editor.state.project.rules,
                 map: editor.map(),
                 camera: editor.camera,
                 time: 0.,

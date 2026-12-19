@@ -67,11 +67,11 @@ pub const GROUPS: &[(&str, &[Item])] = &[
     (
         "Tools",
         &[
-            shifted("Select", 'v', Action::Tool(Tool::Select)),
-            shifted("Paint", 'b', Action::Tool(Tool::Paint)),
+            shifted("Place", 'b', Action::Tool(Tool::Paint)),
             shifted("Erase", 'e', Action::Tool(Tool::Erase)),
             shifted("Pick", 'i', Action::Tool(Tool::Pick)),
             shifted("Room", 'r', Action::Tool(Tool::Room)),
+            shifted("Select", 'v', Action::Tool(Tool::Select)),
         ],
     ),
     (
@@ -119,6 +119,21 @@ impl Item {
 impl Editor {
     pub fn shortcut(&mut self, key: char, shift: bool) -> Option<Command> {
         let item = Item::binding(key, shift)?;
+        if self.graph.is_some() {
+            self.release();
+            self.finish_name(true);
+            if let Action::Host(Command::Copy | Command::Paste) = item.action {
+                self.graph_command(if key.eq_ignore_ascii_case(&'c') {
+                    graph::Command::CopyEvent
+                } else {
+                    graph::Command::PasteEvent
+                });
+            }
+            if let Action::Host(cmd @ (Command::Undo | Command::Redo)) = item.action {
+                self.history(cmd == Command::Redo);
+            }
+            return None;
+        }
         #[cfg(feature = "desktop")]
         {
             if self.update_open() {
@@ -134,6 +149,7 @@ impl Editor {
         self.finish_name(true);
         self.search = false;
         if item.action == Action::Search {
+            self.show_tiles();
             if let Some(draft) = &mut self.draft {
                 draft.lospec = None;
             }

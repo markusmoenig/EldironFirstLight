@@ -6,6 +6,9 @@ import {execFileSync} from 'node:child_process';
 const project = new URL('../', import.meta.url);
 const captures = {
   render_desktop_menu: ['desktop-menu'],
+  render_libraries: ['actors', 'actor-art', 'actor-events', 'watch-graph', 'items', 'spells', 'tavern-trade','spell-aim'],
+  render_event_graph: ['event-graph', 'vault-graph'],
+  render_crypt_encounter: ['crypt-encounter', 'crypt-rules'],
   terrain_previews: ['valley', 'terrain-paint', 'under-bridge'],
   render_tavern: ['tavern', 'gallery', 'tavern-plan'],
   render_overland: ['map-settings', 'overland-dusk'],

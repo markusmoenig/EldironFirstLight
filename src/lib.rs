@@ -1,5 +1,9 @@
 //! Eldiron: First Light's first built-in brush catalog. No host or GPU is required.
 pub mod architecture;
+#[cfg(feature = "editor")]
+pub mod rpg_color;
+pub mod rpg_rules;
+pub mod rpg_visual;
 pub mod terrain;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

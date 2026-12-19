@@ -4,6 +4,8 @@ export default {
     'updates',
     'first-walk',
     'editor',
+    'libraries',
+    'behavior',
     {
       type: 'category',
       label: 'Build a world',

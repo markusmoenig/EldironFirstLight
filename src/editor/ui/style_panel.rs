@@ -1,8 +1,8 @@
 use super::Section as Tab;
 use super::*;
+use crate::rpg_color::fx::FIELDS;
 use StyleAction::*;
 use colors::NATIVE;
-use rpg_color::fx::FIELDS;
 use style_editor::OutputField;
 
 impl Panel<'_> {
@@ -165,7 +165,7 @@ impl Panel<'_> {
             );
         }
     }
-    fn output_panel(&mut self, r: Rect, output: &rpg_color::output::Output) {
+    fn output_panel(&mut self, r: Rect, output: &crate::rpg_color::output::Output) {
         let row = |y, h| rect(r.x, r.y + y, r.w, h);
         self.c.text(
             "Output palette",

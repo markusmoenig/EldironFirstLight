@@ -316,6 +316,9 @@ impl Map {
             if self.paintable_ground(p)
                 && let Some(cell) = self.cells.get_mut(&p)
             {
+                if cell.floor != id {
+                    cell.ground = None;
+                }
                 cell.floor = id;
                 cell.painted_floor = true;
             }

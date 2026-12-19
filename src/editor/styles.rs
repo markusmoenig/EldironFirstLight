@@ -2,7 +2,7 @@ use super::*;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
-pub(super) use rpg_visual::StyleId;
+pub(super) use crate::rpg_visual::StyleId;
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct Asset {
@@ -38,7 +38,7 @@ pub(super) struct StyleBook {
     pub active: StyleId,
     pub custom: BTreeMap<StyleId, Asset>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub imports: Vec<rpg_color::palette::Palette>,
+    pub imports: Vec<crate::rpg_color::palette::Palette>,
 }
 
 impl StyleBook {
@@ -61,7 +61,7 @@ impl StyleBook {
             && self
                 .imports
                 .iter()
-                .all(|p| p.valid() && p.colors.len() <= rpg_color::output::MAX_COLORS)
+                .all(|p| p.valid() && p.colors.len() <= crate::rpg_color::output::MAX_COLORS)
             && self.custom.iter().all(|(&id, a)| {
                 (id as usize) >= FACTORY.len()
                     && !a.name.trim().is_empty()

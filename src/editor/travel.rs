@@ -1,5 +1,5 @@
 use super::*;
-use rpg_visual::{Timeline, TransitionKind, WorldClock};
+use crate::rpg_visual::{Timeline, TransitionKind, WorldClock};
 
 const CLOCK_STEP: u16 = 5;
 pub(super) const LAST_MINUTE: u16 = 1440 - CLOCK_STEP;
@@ -17,6 +17,10 @@ pub(super) struct Scene {
 }
 
 pub(super) struct Session {
+    pub original: Project,
+    pub adventure: adventure::Adventure,
+    pub player: crate::rpg_rules::encounter::Player,
+    pub fixtures: crate::rpg_rules::encounter::Fixtures,
     pub editor: Scene,
     pub clock: WorldClock,
     pub doors: BTreeMap<usize, Doors>,
@@ -66,7 +70,9 @@ impl Editor {
     }
     pub(super) fn play(&mut self) {
         self.clear_entry();
+        self.notice = None;
         if let Some(session) = self.playing.take() {
+            self.state.project = session.original;
             let s = session.editor;
             self.state.map = s.map;
             self.camera = s.camera;
@@ -76,12 +82,17 @@ impl Editor {
             let mut clock = self.state.project.clock;
             clock.start_ms = self.now_ms();
             self.playing = Some(Session {
+                original: self.state.project.clone(),
+                adventure: Default::default(),
+                player: self.state.project.rules.spawn().expect("validated player"),
+                fixtures: Default::default(),
                 editor: self.scene_state(),
                 clock,
                 doors: BTreeMap::new(),
             });
             self.opened.clear();
             self.relocate();
+            self.start_events();
         }
     }
     pub(super) fn clear_entry(&mut self) {
@@ -136,6 +147,7 @@ impl Editor {
         }
         self.preview = self.resolved();
         self.start_entry(source);
+        self.start_events();
     }
     pub(super) fn resolved(&self) -> styles::StyleId {
         self.map().visual.resolve(self.state.project.styles.active)
@@ -295,7 +307,11 @@ impl Editor {
                         .position(|&id| id == cell.gate.map(|g| g.map))
                         .unwrap_or(0);
                     let next = ids[(at as i32 + delta).rem_euclid(ids.len() as i32) as usize];
-                    self.cells_mut().get_mut(&p).unwrap().gate = next.map(|map| Gate {
+                    let target = self.cells_mut().get_mut(&p).unwrap();
+                    if next.is_some() {
+                        target.binding = None;
+                    }
+                    target.gate = next.map(|map| Gate {
                         map,
                         arrival: None,
                         walk_in: false,

@@ -1,6 +1,6 @@
 //! An explicit search is the only network operation. Closing the picker drops
 //! its receiver, so late responses can't change a different style or project.
-use rpg_color::palette::{Palette, parse_lospec_palette, parse_suggestions};
+use crate::rpg_color::palette::{Palette, parse_lospec_palette, parse_suggestions};
 use std::{
     sync::mpsc::{self, Receiver, TryRecvError},
     time::Duration,

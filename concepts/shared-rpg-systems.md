@@ -4,7 +4,17 @@
 
 **Recommendation.** Share the parts that should produce the same answer in both games. Give each maker its own world, controls, presentation and rules for space and time. Use URPG's existing multiplayer prototype to test the shared rules. Keep both applications independently buildable and releasable.
 
-**Status.** Both products now use [RPGCore](https://github.com/markusmoenig/RPGCore) for artwork colors and grading. First Light uses the shared visual timing library for map styles, entry transitions and daylight. The shared gameplay and multiplayer design remains a proposal. The review covers the local URPG 0.6.7 working tree, including changes beyond commit `cba0444`. Paths prefixed with URPG refer to the sibling checkout.
+**Status.** Both products now use [RPGCore](https://github.com/markusmoenig/RPGCore) for artwork colors and grading. First Light uses the shared visual timing library for map styles, entry transitions and daylight. First Light bundles a synchronized source snapshot of the gameplay rules. URPG pins its tested Git revision independently. The design below records the original review and the remaining work. The review covers the local URPG 0.6.7 working tree, including changes beyond commit `cba0444`. Paths prefixed with URPG refer to the sibling checkout.
+
+## Working implementation
+
+The `rpg-rules` crate shares graph traversal, branch numbers, progression, bounded healing, stack changes and reagent payments. URPG retains existing script nodes and the saved character format. First Light’s [encounter adapter](../src/editor/encounter.rs) supplies starter actors, a reusable brass key, a healing spell, two reward chests, a lock and a conversation. The inspector edits the existing events. The player chooses targets in first person. Stopping Play resets the simulation.
+
+URPG keeps its existing solo and private online features. Its project format, editor, network protocol and hosted world state stay in URPG. A change to the shared rules should preserve the existing tests and the rendered behavior inspector and graph views in both desktop menu modes.
+
+First Light uses placement IDs and tests two players against one serialized fixture state. The private URPG host currently uses map and coordinate within a fixed revision. First Light now has a two-seat loopback development room. Native Play remains local. [Actors, items and spells](../docs/how-to/libraries.md) are editable. First Light’s [event reference](../docs/how-to/behavior.md) lists the supported actions. The local host adapts URPG’s turn to a tile crossing. First Light has no two-moon calendar, ship navigation or party recruitment, so the two moon tests, Board Ship and Offer to Join remain specific to URPG. Dialogue choices use yes/no branches. Color FX uses four view tints. Sound uses three synthesized cues. NPC movement currently follows clear paths on the current storey.
+
+The rules engine stages a path before changing player or fixture state. Questions and stock selections replay the path with its original time and random seed. Each purchase must still be offered and affordable. Award milestones are private to a player. Creature HP, reactions, visibility and fixture claims belong to the world. The editor restores its authored map snapshot on Stop. A live host still needs command authorization, position synchronization, durable transactions and world migrations.
 
 ## One encounter in two makers
 
@@ -30,7 +40,7 @@ Most modules are internal to one URPG crate. Its `tileset-generation` feature al
 
 ### Sharing and releasing code
 
-The public Rust workspace contains `rpg-color` and `rpg-visual`. First Light pins [both at the visual timing revision](https://github.com/markusmoenig/RPGCore/commit/d8aaed8af9039a85c55fcce0c663e8ada82167e8). URPG still pins [the first library revision](https://github.com/markusmoenig/RPGCore/commit/6eb330ae0e7cb569a8604cd075c9c9db08f7f2db) directly. Neither app needs a sibling checkout. Test changes in RPGCore first, update each maker’s revision and lockfiles independently, and verify project compatibility before release. URPG also has a separate lockfile for its tileset generator. Library tests run without an editor or GPU.
+RPGCore contains `rpg-color`, `rpg-visual` and `rpg-rules`. Ultimate RPG Creator pins the tested [shared backend revision](https://github.com/markusmoenig/RPGCore/commit/64993223fb1fde686ae259aadfe8d2ea75341124). First Light imports the three modules into one package. See [the synchronization workflow](../DEVELOPMENT.md) and [gameplay coverage](gameplay.md).
 
 For the first extraction, URPG passed the same 278 release tests before and after. Each built-in palette produced identical RGBA bytes across the 1728 × 600 tilesheet. The assembled shader, grade rows and sample serialized FX library matched. First Light's five fixed Crypt renders matched at default settings.
 
@@ -84,13 +94,13 @@ First Light applies this to the shaded 3D scene and its background. Plan, select
 
 [First Light travel](../src/editor/travel.rs) resolves a gate to a stable destination ID, restores local doors and starts its entry timeline. Rendering uses a snapshot of the departing view and live destination pixels. A fade or blend is visual feedback. The simulation changes maps once, independently of animation length.
 
-**Proposed online contract.** The server owns the world clock anchor, rate, map membership, gate checks and arrival. A successful transfer gives the travelling client source and destination IDs, the effective tick and transition settings for the published revision. Other players see the departure or arrival in their own map. Each client samples the timeline against synchronized world time. Late events start at their current progress. A reconnect without a source image can show the destination immediately. Never replay movement, unlocks or rewards to reconstruct a fade. Shared weather and private player effects need explicit scopes and separate events. No network transport or multiplayer authority runs in First Light yet.
+**Proposed online contract.** The server owns the world clock anchor, rate, map membership, gate checks and arrival. A successful transfer gives the travelling client source and destination IDs, the effective tick and transition settings for the published revision. Other players see the departure or arrival in their own map. Each client samples the timeline against synchronized world time. Late events start at their current progress. A reconnect without a source image can show the destination immediately. Never replay movement, unlocks or rewards to reconstruct a fade. Shared weather and private player effects need explicit scopes and separate events. The local room exercises gameplay authority. Synchronized transition playback remains a client task.
 
 ## Behavior and RPG rules
 
 ### Share the graph and the meaning of a step
 
-URPG already lets the creator edit one event through a step list or a graph. Keep that experience. First Light could begin with the list in its inspector and add a graph view later without changing authored events.
+In both makers, an event has its own step list and graph. In First Light, a behavior owns one graph per trigger. Each stores its own nodes, wires and positions. The [sidebar](../src/editor/ui/rules.rs) and [graph canvas](../src/editor/ui/graph.rs) edit the same data. Trigger and node ID together identify a step. Copying a behavior for a placement copies every event while preserving the placement ID. Both makers use RPGCore’s node IDs, wires, port types, connection editing and traversal. First Light validates both branches before committing a draft. URPG retains its compiler and direct jumps.
 
 - **Structure.** URPG's `src/behavior.rs` has stable node IDs, wires, Next/Yes/No outputs and a cycle guard in `ScriptGraph::run_path`. The caller supplies the meaning of each node. `src/game/program.rs` validates branches, strips unreachable instructions and keeps IDs when compiling direct jumps. Keep IDs stable because checkpoints can refer to previously awarded milestones.
 - **Properties.** `src/property.rs` already distinguishes a check, a transition and a proportional effect strength. Its bindings can read a live value or an event's previous value, current value or amount of change. `src/play/properties.rs` establishes baselines after loading and prevents a rule firing repeatedly in the same change batch. Preserve these details so reconnecting does not grant a reward or replay a damage flash.
@@ -114,7 +124,7 @@ URPG has **two execution paths**. Solo `PlayServer` owns a world snapshot and a 
 | Current evidence in URPG | Consequence |
 | --- | --- |
 | `src/play/online_protocol.rs` and `src/play/online/transport.rs` use versioned JSON over WebSockets, a revision check, sequenced inputs and acknowledgements. The private test caps connections at 16. | Reuse session mechanics. The current snapshots contain grid positions, brush references, gold, doors and a test pouch. First Light needs continuous movement and its own state updates. |
-| `src/play/online.rs` and `src/play/online/state.rs` implement rejoining, map chat, cooldowns, persistent doors, character position and gold. One player wins the bundled Harbor pouch. | Use the existing tests as a baseline. The pouch is special-case test content. Loading an authored project does not create a reusable loot system. |
+| `src/play/online.rs` and `src/play/online/state.rs` implement rejoining, map chat, cooldowns, persistent doors, character position and gold. One player wins the bundled Harbor pouch. | Use the existing tests as a baseline. The pouch is special-case test content. General authored chest transfers remain future work. |
 | `src/play/online_world.rs` runs door and gate graphs. It checks gold, time, moons and weather. Travel skips Color FX steps. A door with an unsupported action rejects the path. | A graph that works in solo Play can behave differently online. Reuse the same action implementation wherever a mode claims support. Turn visual steps into client cues with explicit recipients. |
 
 Private playtests demonstrate useful mechanics. General online inventory, quest and combat support, public accounts, deployable server packages, managed hosting and scale remain separate work. See URPG's `docs/how-to/multiplayer.md` and `CONCEPT.md` sections 9 and 10.
@@ -135,7 +145,7 @@ Keep local live editing immediate. Treat a published world as a known revision. 
 
 ### Commercial independence and delivery
 
-URPG should benefit directly from every shared gameplay improvement. Preserve its existing projects, solo checkpoints, packaged games and private playtests. Protect both products' release schedules through independent version pins and compatibility tests. Avoid a permanent sibling-folder dependency. RPGCore is public. Library licensing and hosting terms for multiplayer remain open. Keep each product's paid content, licensing and publishing workflow separate.
+URPG should benefit directly from every shared gameplay improvement. Preserve its existing projects, solo checkpoints, packaged games and private playtests. Protect both products' release schedules through independent version pins and compatibility tests. Avoid a permanent sibling-folder dependency. RPGCore is public. The shared code uses MIT OR Apache-2.0. Hosting terms for multiplayer remain open. Keep each product's paid content, licensing and publishing workflow separate.
 
 ## Proposed order of work
 
