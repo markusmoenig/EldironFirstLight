@@ -1,0 +1,7 @@
+Package: eldiron-first-light
+Pin: release o=EldironFirstLight
+Pin-Priority: 500
+
+Package: *
+Pin: release o=EldironFirstLight
+Pin-Priority: -1

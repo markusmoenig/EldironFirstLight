@@ -7,6 +7,11 @@ mod colors;
 mod draw;
 mod gpu;
 mod keyboard;
+pub mod menu;
+#[cfg(feature = "desktop")]
+mod updates;
+#[cfg(feature = "desktop")]
+use updates::UpdateAction;
 mod lighting;
 mod lospec;
 mod style_editor;
@@ -38,6 +43,8 @@ pub enum Command {
     Paste,
     Undo,
     Redo,
+    Quit,
+    Guide,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mode {
@@ -98,6 +105,12 @@ enum Tool {
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Action {
+    #[cfg(feature = "desktop")]
+    Menu(Option<usize>),
+    #[cfg(feature = "desktop")]
+    Shortcut(char, bool),
+    #[cfg(feature = "desktop")]
+    Update(UpdateAction),
     Terrain,
     TerrainSetting(Adjust),
     Floor(FloorAction),
@@ -332,6 +345,11 @@ enum Drag {
     Palette,
 }
 pub struct Editor {
+    desktop_bar: bool,
+    #[cfg(feature = "desktop")]
+    menu: Option<usize>,
+    #[cfg(feature = "desktop")]
+    updates: Option<updates::Updates>,
     canvas: Canvas,
     lib: Library,
     state: Snapshot,
@@ -399,6 +417,11 @@ impl Editor {
         let extent = project.maps[0].bounds();
         let [l, t, r, b] = extent;
         Self {
+            desktop_bar: false,
+            #[cfg(feature = "desktop")]
+            menu: None,
+            #[cfg(feature = "desktop")]
+            updates: None,
             canvas,
             lib,
             state: Snapshot {
@@ -578,7 +601,13 @@ impl Editor {
         Ok(())
     }
     pub fn new_project(&mut self) {
-        *self = Self::new()
+        let mut fresh = Self::new();
+        fresh.desktop_bar = self.desktop_bar;
+        #[cfg(feature = "desktop")]
+        {
+            fresh.updates = self.updates.take();
+        }
+        *self = fresh;
     }
     fn preview_frame(&self, time: f32) -> usize {
         if !self.animate {
@@ -824,6 +853,10 @@ impl Editor {
     /// Deltas in canvas units. Physical wheels and modified scroll zoom,
     /// precise two-axis scrolling moves the plan with the fingers.
     pub fn scroll(&mut self, delta: [f32; 2], zoom: bool) {
+        #[cfg(feature = "desktop")]
+        if self.menu.is_some() || self.update_open() {
+            return;
+        }
         if self.playing.is_some() || self.drag.is_some() {
             return;
         }
@@ -865,6 +898,12 @@ impl Editor {
         let [x, y] = self.mouse;
         self.mouse = p;
         self.hover = Instant::now();
+        #[cfg(feature = "desktop")]
+        if self.menu.is_some()
+            && let Some(Action::Menu(Some(i))) = self.hit().map(|h| h.action)
+        {
+            self.menu = Some(i);
+        }
         let (dx, dy) = (p[0] - x, p[1] - y);
         match self.drag {
             Some(Drag::Sculpt(last, h, b)) => self.terrain_stroke(last, h, b),
@@ -948,11 +987,21 @@ impl Editor {
         }
         self.commit();
     }
+    fn palette_hit_allowed(&self) -> bool {
+        #[cfg(feature = "desktop")]
+        if self.menu.is_some() || self.update_open() {
+            return false;
+        }
+        true
+    }
     pub fn press(&mut self, secondary: bool) -> Option<Command> {
         self.release();
         self.finish_name(true);
         self.search = false;
         let hit = self.hit()?.clone();
+        self.activate(hit, secondary)
+    }
+    fn activate(&mut self, hit: Hit, secondary: bool) -> Option<Command> {
         if let Some(d) = &mut self.draft
             && !matches!(
                 hit.action,
@@ -982,7 +1031,13 @@ impl Editor {
             self.message("Apply or cancel the style first");
             return None;
         }
-        if secondary && self.palette.has(self.mouse) {
+        #[cfg(feature = "desktop")]
+        match hit.action {
+            Action::Menu(_) | Action::Shortcut(_, _) | Action::Update(_) => self.clear_keys(),
+            _ if self.update_open() || self.menu.is_some() => return None,
+            _ => (),
+        }
+        if secondary && self.palette.has(self.mouse) && self.palette_hit_allowed() {
             self.drag = Some(Drag::Palette);
             return None;
         }
@@ -994,6 +1049,21 @@ impl Editor {
             self.close_floors();
         }
         match hit.action {
+            #[cfg(feature = "desktop")]
+            Action::Menu(group) => self.menu = group,
+            #[cfg(feature = "desktop")]
+            Action::Shortcut(key, shift) => return self.shortcut(key, shift),
+            #[cfg(feature = "desktop")]
+            Action::Update(action) => {
+                self.menu = None;
+                if action == UpdateAction::Check && self.draft.is_some() {
+                    self.message("Apply or cancel the style first");
+                } else if let Some(updates) = &mut self.updates {
+                    updates.action(action);
+                } else {
+                    self.message("Updates are available in Windows and Linux releases");
+                }
+            }
             Action::Terrain => {
                 if matches!(self.tool, Tool::Sculpt(_)) {
                     self.tool = Tool::Select;
@@ -1169,6 +1239,17 @@ impl Editor {
         None
     }
     pub fn key(&mut self, key: &str) {
+        #[cfg(feature = "desktop")]
+        if self.menu.is_some() || self.update_open() {
+            if key == "Escape" {
+                self.menu = None;
+                if let Some(u) = self.updates.as_mut().filter(|u| u.open) {
+                    u.action(UpdateAction::Close);
+                }
+            }
+            self.clear_keys();
+            return;
+        }
         if let Some(d) = &mut self.draft
             && let Some(search) = &mut d.lospec
             && self.playing.is_none()

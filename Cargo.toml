@@ -10,7 +10,7 @@ crate-type = ["rlib", "staticlib"]
 [features]
 default = ["desktop"]
 editor = ["dep:rpg-visual", "dep:rpg-color", "dep:ureq", "dep:percent-encoding", "dep:wgpu", "dep:swash", "dep:image", "dep:bytemuck", "dep:pollster"]
-desktop = ["editor", "dep:winit", "dep:arboard", "dep:rfd", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
+desktop = ["editor", "dep:base64", "dep:ring", "dep:semver", "dep:sha2", "dep:flate2", "dep:tempfile", "dep:webbrowser", "dep:winit", "dep:arboard", "dep:rfd", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
 
 [[bin]]
 name = "eldiron-first-light"
@@ -18,6 +18,13 @@ path = "src/main.rs"
 required-features = ["desktop"]
 
 [dependencies]
+base64 = { version = "0.22", optional = true }
+ring = { version = "0.17.14", optional = true }
+semver = { version = "1", optional = true }
+sha2 = { version = "0.10.9", optional = true }
+flate2 = { version = "1", optional = true }
+tempfile = { version = "3.27", optional = true }
+webbrowser = { version = "1.2.4", optional = true }
 rpg-color = { git = "https://github.com/markusmoenig/RPGCore.git", rev = "d8aaed8af9039a85c55fcce0c663e8ada82167e8", optional = true }
 rpg-visual = { git = "https://github.com/markusmoenig/RPGCore.git", rev = "d8aaed8af9039a85c55fcce0c663e8ada82167e8", optional = true }
 ureq = { version = "3.4.2", default-features = false, features = ["rustls"], optional = true }
@@ -44,8 +51,11 @@ wgpu = { version = "30.0.2", default-features = false, features = ["vulkan", "gl
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6.5", optional = true }
-objc2-app-kit = { version = "0.3.2", optional = true, default-features = false, features = ["NSApplication", "NSImage"] }
-objc2-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["NSData"] }
+objc2-app-kit = { version = "0.3.2", optional = true, default-features = false, features = ["NSApplication", "NSImage", "NSCell", "NSEvent", "NSMenu", "NSMenuItem", "NSResponder"] }
+objc2-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["NSData", "NSString"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = { version = "0.1.31", default-features = false }
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }

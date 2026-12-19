@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Eldiron: First Light
+Exec=eldiron-first-light
+Icon=com.moenig.EldironFirstLight
+Terminal=false
+StartupWMClass=com.moenig.EldironFirstLight
+Categories=Game;

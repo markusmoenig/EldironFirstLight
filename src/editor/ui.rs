@@ -250,7 +250,8 @@ impl Editor {
         let w = r.w;
         let h = r.h;
         let side = (w * 0.199).clamp(242., 328.);
-        let top = 68.;
+        let menu_height = if self.desktop_bar { 32. } else { 0. };
+        let top = menu_height + 68.;
         let bottom = (h * 0.135).clamp(108., 145.);
         let world = rect(side, top, w - side * 2., h - top - bottom);
         let time = self.start.elapsed().as_secs_f32();
@@ -501,12 +502,16 @@ impl Editor {
             self.floor_panel,
             matches!(self.tool, Tool::Sculpt(_)),
         );
-        ui.panel(rect(0., 0., w, top));
-        ui.c.glow(38., 34., 58., [0.94, 0.36, 0.06, 0.24]);
-        ui.c.ornament(rect(14., 5., 48., 58.), rect(0., 64., 20., 24.), WHITE);
+        ui.panel(rect(0., menu_height, w, 68.));
+        ui.c.glow(38., menu_height + 34., 58., [0.94, 0.36, 0.06, 0.24]);
+        ui.c.ornament(
+            rect(14., menu_height + 5., 48., 58.),
+            rect(0., 64., 20., 24.),
+            WHITE,
+        );
         ui.c.text(
             "Eldiron",
-            rect(72., 4., 154., 35.),
+            rect(72., menu_height + 4., 154., 35.),
             30.,
             Face::Title,
             TEXT,
@@ -514,7 +519,7 @@ impl Editor {
         );
         ui.c.text(
             "F I R S T   L I G H T",
-            rect(74., 37., 150., 22.),
+            rect(74., menu_height + 37., 150., 22.),
             14.,
             Face::Body,
             GOLD,
@@ -533,10 +538,10 @@ impl Editor {
         {
             let x = 236. + unit * i as f32 + if i > 2 { 17. } else { 0. };
             if i == 0 || i == 3 {
-                ui.c.fill(rect(x - 9., 18., 1.5, 32.), EDGE);
+                ui.c.fill(rect(x - 9., menu_height + 18., 1.5, 32.), EDGE);
             }
             ui.icon(
-                rect(x, 14., unit - 3., 40.),
+                rect(x, menu_height + 14., unit - 3., 40.),
                 Action::Host(cmd),
                 shape,
                 name,
@@ -556,7 +561,7 @@ impl Editor {
         ];
         let total = modes.iter().map(|m| m.2).sum::<f32>() + 6.;
         let mut x = ((w - total) * 0.5).max(276. + unit * 5.);
-        let y = (top - 38.) * 0.5;
+        let y = menu_height + 15.;
         ui.c.fill(rect(x - 3., y - 3., total + 6., 44.), INK);
         for (mode, name, width, hint) in modes {
             let tab = rect(x, y, width, 38.);
@@ -577,10 +582,15 @@ impl Editor {
             ui.hit(tab, Action::Mode(mode), hint);
             x += width + 3.;
         }
-        let play = rect(w - 147., 14., 127., 40.);
+        let play = rect(w - 147., menu_height + 14., 127., 40.);
         let clock_width = (play.x - x - 34.).min(254.);
         ui.time_slider(
-            rect(play.x - clock_width - 17., 11., clock_width, 46.),
+            rect(
+                play.x - clock_width - 17.,
+                menu_height + 11.,
+                clock_width,
+                46.,
+            ),
             self.state.project.clock.minute,
         );
         ui.c.button(play, false, play.has(self.mouse));
@@ -765,6 +775,8 @@ impl Editor {
             self.canvas.edge(box_r, 1., EDGE);
             self.canvas.label(&msg, box_r.inset(5.), 17., TEXT);
         }
+        #[cfg(feature = "desktop")]
+        self.menu_overlay();
     }
 
     fn palette_ui(&mut self, panel: Rect, time: f32) {

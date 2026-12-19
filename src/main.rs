@@ -1,9 +1,15 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+#[cfg(target_os = "macos")]
+mod desktop_menu;
 use eldiron_first_light::editor::{Command, Display, Editor, TITLE};
 use std::{
     path::PathBuf,
     sync::Arc,
     time::{Duration, Instant},
 };
+#[cfg(target_os = "macos")]
+use winit::platform::macos::ActiveEventLoopExtMacOS;
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -31,13 +37,26 @@ fn set_dock_icon() {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let event_loop = EventLoop::new()?;
-    event_loop.run_app(&mut App::default())?;
+    let event_loop = EventLoop::<(char, bool)>::with_user_event().build()?;
+    let mut app = App {
+        #[cfg(target_os = "macos")]
+        proxy: Some(event_loop.create_proxy()),
+        ..App::default()
+    };
+    if let Some(project) = std::env::args_os().skip(1).find(|arg| arg != "--") {
+        app.open(PathBuf::from(project));
+    }
+    event_loop.run_app(&mut app)?;
     Ok(())
 }
 
 #[derive(Default)]
 struct App {
+    quitting: bool,
+    #[cfg(target_os = "macos")]
+    proxy: Option<winit::event_loop::EventLoopProxy<(char, bool)>>,
+    #[cfg(target_os = "macos")]
+    menu: Option<desktop_menu::EditorMenu>,
     window: Option<Arc<Window>>,
     display: Option<Display>,
     editor: Editor,
@@ -51,6 +70,18 @@ fn picker() -> rfd::FileDialog {
     rfd::FileDialog::new().add_filter("First Light project", &["efl"])
 }
 impl App {
+    fn open(&mut self, path: PathBuf) {
+        match std::fs::read(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| self.editor.load(&bytes))
+        {
+            Ok(()) => {
+                self.file = Some(path);
+                self.editor.message("Project opened");
+            }
+            Err(e) => self.editor.message(format!("Open failed — {e}")),
+        }
+    }
     fn save(&mut self, save_as: bool) -> bool {
         let path = if !save_as { self.file.clone() } else { None }
             .or_else(|| picker().set_file_name("Adventure.efl").save_file());
@@ -126,16 +157,15 @@ impl App {
                 if self.can_leave()
                     && let Some(p) = picker().pick_file()
                 {
-                    match std::fs::read(&p)
-                        .map_err(|e| e.to_string())
-                        .and_then(|bytes| self.editor.load(&bytes))
-                    {
-                        Ok(()) => {
-                            self.file = Some(p);
-                            self.editor.message("Project opened");
-                        }
-                        Err(e) => self.editor.message(format!("Open failed — {e}")),
-                    }
+                    self.open(p);
+                }
+            }
+            Command::Quit => self.quitting = self.can_leave(),
+            Command::Guide => {
+                if webbrowser::open("https://markusmoenig.github.io/EldironFirstLight/guide/")
+                    .is_err()
+                {
+                    self.editor.message("Could not open the guide");
                 }
             }
             Command::Save | Command::SaveAs => {
@@ -155,7 +185,25 @@ impl App {
             }
         }
     }
+    fn shortcut(&mut self, key: char, shift: bool) {
+        if key == 'q' && !shift && cfg!(target_os = "macos") {
+            self.command(Command::Quit);
+        } else if let Some(command) = self.editor.shortcut(key, shift) {
+            self.command(command);
+        }
+    }
     fn keyboard(&mut self, event: winit::event::KeyEvent) {
+        use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
+        if event.state.is_pressed() && (self.modifiers.super_key() || self.modifiers.control_key())
+        {
+            if !event.repeat
+                && let Key::Character(s) = event.key_without_modifiers()
+                && let Some(key) = s.chars().next()
+            {
+                self.shortcut(key, self.modifiers.shift_key());
+            }
+            return;
+        }
         let key = match event.logical_key {
             Key::Character(c) if self.editor.renaming() => c.to_string(),
             Key::Character(c) => c.to_lowercase(),
@@ -174,33 +222,27 @@ impl App {
             if event.repeat && !(self.editor.searching() && key == "Backspace") {
                 return;
             }
-            let shift = self.modifiers.shift_key();
-            if self.modifiers.super_key() || self.modifiers.control_key() {
-                let cmd = match key.as_str() {
-                    "n" => Command::New,
-                    "s" if shift => Command::SaveAs,
-                    "s" => Command::Save,
-                    "o" => Command::Open,
-                    "c" => Command::Copy,
-                    "v" => Command::Paste,
-                    "z" if shift => Command::Redo,
-                    "z" => Command::Undo,
-                    "y" => Command::Redo,
-                    _ => return,
-                };
-                self.command(cmd);
-            } else {
-                self.editor.key_down(&key);
-            }
+            self.editor.key_down(&key);
         } else {
             self.editor.key_up(&key);
         }
     }
 }
-impl ApplicationHandler for App {
+impl ApplicationHandler<(char, bool)> for App {
+    fn user_event(&mut self, _: &ActiveEventLoop, (key, shift): (char, bool)) {
+        self.shortcut(key, shift)
+    }
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() {
             return;
+        }
+        self.editor.start_desktop();
+        #[cfg(target_os = "macos")]
+        {
+            event_loop.set_allows_automatic_window_tabbing(false);
+            if let Some(proxy) = self.proxy.take() {
+                self.menu = desktop_menu::attach(proxy);
+            }
         }
         let attrs = Window::default_attributes()
             .with_title(TITLE)
@@ -283,6 +325,17 @@ impl ApplicationHandler for App {
         }
     }
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if self.editor.poll_updates() {
+            if self.can_leave() {
+                self.quitting = self.editor.finish_update(self.file.as_deref());
+            } else {
+                self.editor.cancel_restart();
+            }
+        }
+        if self.quitting {
+            event_loop.exit();
+            return;
+        }
         let next = self.next_draw.unwrap_or_else(Instant::now);
         if let Some(w) = &self.window
             && Instant::now() >= next

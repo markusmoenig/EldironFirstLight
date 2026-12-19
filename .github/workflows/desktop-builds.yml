@@ -1,0 +1,147 @@
+name: First Light desktop builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_downloads:
+        description: Update the website downloads (main branch only)
+        type: boolean
+        default: true
+  push:
+    tags: ['rust-v*']
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            target: x86_64-pc-windows-msvc
+            binary: eldiron-first-light.exe
+          - runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            binary: eldiron-first-light
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Check release tag against the desktop version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(python -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["package"]["version"])')
+          test "$GITHUB_REF_NAME" = "rust-v$version"
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev libx11-dev dpkg-dev
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal --target "${{ matrix.target }}"
+          rustup override set 1.99.0
+      - name: Test desktop updates and build release
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo test --release --locked --target "${{ matrix.target }}" --lib -- updates::tests menu::tests
+          cargo build --release --locked --bin eldiron-first-light --target "${{ matrix.target }}"
+      - name: Package release
+        run: |
+          python packaging/package.py --target "${{ matrix.target }}" \
+            --binary "target/${{ matrix.target }}/release/${{ matrix.binary }}" ${{ runner.os == 'Linux' && '--deb' || '' }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: eldiron-first-light-${{ matrix.target }}
+          path: target/dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  publish:
+    name: Update website downloads
+    if: startsWith(github.ref, 'refs/tags/rust-v') || (github.ref == 'refs/heads/main' && inputs.publish_downloads)
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+    concurrency:
+      group: website-desktop-downloads
+      cancel-in-progress: false
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: website-desktop-downloads
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: eldiron-first-light-*
+          path: ${{ runner.temp }}/desktop-packages
+          merge-multiple: true
+      - name: Sign desktop updates and the APT index
+        env:
+          FL_UPDATE_SIGNING_KEY: ${{ secrets.FL_UPDATE_SIGNING_KEY }}
+          FL_APT_SIGNING_KEY: ${{ secrets.FL_APT_SIGNING_KEY }}
+        run: python3 packaging/sign_updates.py "$RUNNER_TEMP/desktop-packages"
+      - name: Verify the signed repository with APT
+        run: |
+          dir="$RUNNER_TEMP/desktop-packages"
+          mkdir -p "$RUNNER_TEMP/lists/partial"
+          root="$RUNNER_TEMP/package"
+          dpkg-deb --extract "$dir/eldiron-first-light_amd64.deb" "$root"
+          sed "s|https://markusmoenig.github.io/EldironFirstLight/downloads/desktop/|file:$dir/|;s|/etc/apt/keyrings|$root/etc/apt/keyrings|" \
+            "$root/etc/apt/sources.list.d/eldiron-first-light.sources" > "$RUNNER_TEMP/test.sources"
+          opts=(-o Dir::Etc::sourcelist="$RUNNER_TEMP/test.sources" -o Dir::Etc::sourceparts=- -o Dir::State::lists="$RUNNER_TEMP/lists")
+          apt-get "${opts[@]}" update
+          apt-cache "${opts[@]}" show eldiron-first-light | grep '^Package: eldiron-first-light$'
+      - name: Bundle the Windows and Linux downloads
+        working-directory: ${{ runner.temp }}/desktop-packages
+        run: |
+          packages=(
+            eldiron-first-light-x86_64-pc-windows-msvc.zip
+            eldiron-first-light-x86_64-unknown-linux-gnu.tar.gz
+            eldiron-first-light_amd64.deb
+            manifest.json update.json windows.gz linux.gz Packages Release InRelease
+          )
+          for package in "${packages[@]}"; do
+            test -s "$package"
+          done
+          sha256sum "${packages[@]}" > SHA256SUMS.txt
+          zip -0 "$RUNNER_TEMP/website-desktop.zip" "${packages[@]}" SHA256SUMS.txt
+      - name: Store the current bundle and rebuild the website
+        env:
+          SOURCE_COMMIT: ${{ github.sha }}
+        run: |
+          release="$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == "website-desktop-downloads" and .draft == false) | .tag_name')"
+          if [[ -n "$release" ]]; then
+            gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/website-desktop.zip" --clobber
+          else
+            gh release create "$RELEASE_TAG" "$RUNNER_TEMP/website-desktop.zip" \
+              --target "$SOURCE_COMMIT" --latest=false \
+              --title "Website desktop downloads" \
+              --notes "Rolling Windows and Linux package bundle for Eldiron: First Light."
+          fi
+          gh workflow run docs.yml --ref main
