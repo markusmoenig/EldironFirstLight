@@ -13,8 +13,8 @@ impl Panel<'_> {
         let r = self.c.screen;
         let mut x = 504.;
         for (cmd, icon, label) in [
-            (A::Bag, 443, "Bag"),
-            (A::Spells, 503, "Spells"),
+            (A::Bag, art::ITEMS + 33, "Bag"),
+            (A::Spells, art::SPELLS + 6, "Spells"),
             (A::Journal, 686, "Journal"),
         ] {
             let b = rect(x, 16., 119., 42.);

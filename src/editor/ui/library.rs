@@ -6,7 +6,7 @@ use super::*;
 use crate::rpg_rules::encounter::{ItemKind, Magic, Rules};
 impl Panel<'_> {
     pub(super) fn glyph(&mut self, lib: &Library, id: BrushId, r: Rect) {
-        let uv = lib.uv(id, 0);
+        let uv = lib.symbol(id, lib.uv(id, 0));
         self.c.sprite(r.fit(uv.w, uv.h), uv, WHITE);
     }
     pub(super) fn spell_glyph(&mut self, lib: &Library, id: u32, brush: u32, r: Rect) {
@@ -24,8 +24,8 @@ impl Panel<'_> {
         for (i, (tab, label, icon)) in [
             (None, "Tiles", WALL),
             (Some(Tab::Actors), "Actors", 739),
-            (Some(Tab::Items), "Items", 443),
-            (Some(Tab::Spells), "Spells", 503),
+            (Some(Tab::Items), "Items", art::ITEMS + 33),
+            (Some(Tab::Spells), "Spells", art::SPELLS + 6),
         ]
         .into_iter()
         .enumerate()
@@ -392,7 +392,7 @@ impl Editor {
                 );
                 ui.artwork(
                     b.inset(2.),
-                    lib.uv(a, 0),
+                    lib.symbol(a, lib.uv(a, 0)),
                     icon == a,
                     Action::Book(B::Icon(a)),
                     &lib.brush(a).name,

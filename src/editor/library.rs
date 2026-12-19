@@ -46,8 +46,14 @@ impl Tab {
             .iter()
             .filter(|b| match self {
                 Self::Actors => matches!(b.group.as_str(), "Monsters" | "Characters" | "Animals"),
-                Self::Items => matches!(b.group.as_str(), "Items" | "Food" | "Props" | "Lights"),
-                Self::Spells => matches!(b.group.as_str(), "Effects" | "Lights" | "Items" | "Sky"),
+                Self::Items => matches!(
+                    b.group.as_str(),
+                    "Item icons" | "Items" | "Food" | "Props" | "Lights"
+                ),
+                Self::Spells => matches!(
+                    b.group.as_str(),
+                    "Spell icons" | "Effects" | "Lights" | "Items" | "Sky"
+                ),
             })
             .map(|b| b.brush_index)
             .collect()

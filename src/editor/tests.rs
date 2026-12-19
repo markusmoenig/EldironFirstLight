@@ -1,4 +1,5 @@
 use super::*;
+mod artwork;
 mod gameplay;
 use crate::rpg_rules::encounter::Trigger::Interact;
 
@@ -26,7 +27,7 @@ fn edits_round_trip_and_undo_together() {
     e.history(false);
     assert_eq!(e.encode(), initial);
     e.history(true);
-    let pixels = RgbaImage::from_pixel(16, 16, image::Rgba([48, 250, 120, 255]));
+    let pixels = RgbaImage::from_pixel(32, 32, image::Rgba([48, 250, 120, 255]));
     e.paste(pixels.clone());
     let mut reopened = Editor::new();
     reopened.load(&e.encode()).unwrap();
@@ -322,9 +323,9 @@ fn trial_art(name: &str) -> RgbaImage {
 
 #[test]
 fn trial_colors_match_the_shared_palette() {
-    let original = Library::new().original;
+    let original = art::atlas(true);
     // Exclude the new strips when deriving the source palette.
-    let original = image::imageops::crop_imm(&original, 0, 0, 512 + 576, 704).to_image();
+    let original = image::imageops::crop_imm(original, 0, 0, 512 + 576, 704).to_image();
     let colors: BTreeSet<_> = original
         .pixels()
         .filter(|p| p[3] == 255)
@@ -359,11 +360,12 @@ fn render_art_trial() {
     .unwrap();
     std::fs::create_dir_all("target/art-trial").unwrap();
     let mut editor = Editor::crypt_fixture();
-    editor.lib.strips.clear();
+    editor.state.project.classic = true;
+    editor.lib.apply(&editor.state.project, &mut editor.canvas);
     for version in ["before", "after"] {
         if version == "after" {
             // Isolate the original four-frame experiment from later artwork.
-            let mut x = editor.lib.original.width() - ART_TRIAL.len() as u32 * 32;
+            let mut x = ART_WIDTH - ART_TRIAL.len() as u32 * 32;
             for (id, name, height) in ART_TRIAL {
                 let b = &mut editor.lib.catalog.entries[editor.lib.indices[&id]];
                 let origin = if b.sheet == "actors" { 512 } else { 0 };
@@ -448,12 +450,19 @@ fn render_art_trial() {
 fn native_art_uses_the_shared_palette_and_preserves_approved_frames() {
     let mut editor = Editor::new();
     let palette: BTreeSet<_> = trial_art("palette").pixels().map(|p| p.0).collect();
-    for &(id, _) in art::STRIPS {
+    for &(id, png) in art::STRIPS {
+        let strip = image::load_from_memory(png).unwrap().into_rgba8();
         editor.choose(id);
         let mut unique = BTreeSet::new();
         for frame in 0..editor.lib.brush(id).frames.len() {
             editor.frame = frame;
             let img = editor.copy();
+            assert_eq!(
+                img,
+                image::imageops::crop_imm(&strip, frame as u32 * 32, 0, 32, strip.height())
+                    .to_image(),
+                "Changed approved frame {id}.{frame}"
+            );
             assert_eq!(
                 img.dimensions(),
                 (
@@ -2747,7 +2756,10 @@ fn library_edits_place_equips_and_pays_reagents_by_id() {
     click(&mut e, Select(2));
     click_plan_tile(&mut e, point);
     assert_eq!(e.book.unwrap().tab, Items);
-    assert_eq!(e.cells()[&point].object, Some(353));
+    assert_eq!(
+        e.cells()[&point].object,
+        Some(e.state.project.rules.items[&2].icon)
+    );
     let saved = e.encode();
     e.load(&saved).unwrap();
     e.switch_map(1);
@@ -2771,7 +2783,10 @@ fn library_edits_place_equips_and_pays_reagents_by_id() {
     assert!(!player.inventory.contains_key(&8));
     assert_eq!(e.encode(), saved);
     e.play();
-    assert_eq!(e.cells()[&point].object, Some(353));
+    assert_eq!(
+        e.cells()[&point].object,
+        Some(e.state.project.rules.items[&2].icon)
+    );
 }
 
 fn face_keeper(e: &mut Editor) {

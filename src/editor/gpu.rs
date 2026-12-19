@@ -126,8 +126,8 @@ impl Gpu {
         let atlas = device.create_texture(&TextureDescriptor {
             label: Some("Artwork and glyphs"),
             size: Extent3d {
-                width: 2048,
-                height: 2048,
+                width: super::ART_WIDTH,
+                height: super::ATLAS_HEIGHT,
                 depth_or_array_layers: 1,
             },
             format: TextureFormat::Rgba8Unorm,

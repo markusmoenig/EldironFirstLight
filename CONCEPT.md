@@ -39,6 +39,12 @@ That is the first creative loop to aim for. It should work with the supplied art
 
 Imagine where it could lead. Start in a coastal village, enter the tavern, question the innkeeper, find a passage in the cellar and descend into a flooded crypt. A shared clock could govern shop hours, night encounters and locked gates.
 
+## Pixel art
+
+Keep the original silhouettes, uneven edges and strong patches of local color. The red knight, old iron cask, lantern and potion set the scale. Use the shared 49 colors across the set and a few deliberate highlights on each material. Leave room for the torchlight to do the rest.
+
+First Light and Classic are project-wide artwork choices under **Style → Artwork**. The maps keep their own rendering styles and transitions. Changing artwork never changes a brush identity, event, placement, clock or collision. Small creatures share the same baseline with humanoids in a 32 × 64 cell. The editor trims spare space in the picker and Plan. Copy and Paste use the full frame.
+
 ## First step — give the artwork meaning
 
 The [brush catalog](assets/tileset.json) groups the supplied drawings into named brushes. Follow the [catalog guide](assets/README.md) to inspect the sheets, review provisional assignments and check the [placement defaults](assets/brush-rules.json). A wall torch is one brush with several flame frames. The same brush can provide the Plan icon and the first-person artwork. The placed torch owns its light settings.

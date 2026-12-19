@@ -461,11 +461,28 @@ impl Editor {
                 }
             }
         } else if draft.section == Tab::Artwork {
-            ui.c.fill(body(0., 36.), INK);
-            ui.cycle(body(0., 36.), palette, Palette);
-            ui.strip(rect(x, p.y + 228., w - 78., 17.), swatches);
+            for (i, title) in ["First Light", "Classic"].iter().enumerate() {
+                let classic = i == 1;
+                let width = (w + 4.) / 2.;
+                let button = rect(x + i as f32 * width, body(0., 32.).y, width - 4., 32.);
+                ui.c.button(button, classic == draft.classic, button.has(self.mouse));
+                ui.c.label(
+                    title,
+                    button,
+                    16.,
+                    if classic == draft.classic { INK } else { TEXT },
+                );
+                ui.hit(
+                    button,
+                    Action::Inspect(ArtSet(classic)),
+                    "Artwork for the entire project",
+                );
+            }
+            ui.c.fill(body(37., 34.), INK);
+            ui.cycle(body(37., 34.), palette, Palette);
+            ui.strip(rect(x, p.y + 262., w - 78., 16.), swatches);
             ui.button(
-                rect(x + w - 72., p.y + 221., 72., 32.),
+                rect(x + w - 72., p.y + 255., 72., 30.),
                 Action::Inspect(Lospec),
                 "Lospec",
                 false,
@@ -479,14 +496,14 @@ impl Editor {
             let mapped = source.and_then(|s| look.fx.recolors.get(&self.brush)?.get(&s).copied());
             if brush.frames.len() > 1 {
                 ui.cycle(
-                    body(78., 33.),
+                    body(106., 31.),
                     &format!("{}  {}/{}", brush.name, self.frame + 1, brush.frames.len()),
                     Frame,
                 );
             } else {
-                ui.c.label(&brush.name, body(78., 33.), 17., TEXT);
+                ui.c.label(&brush.name, body(106., 31.), 17., TEXT);
             }
-            let block = body(116., (h * 0.22).min(132.));
+            let block = body(140., (h * 0.20).min(122.));
             let left = rect(x, block.y, w * 0.48, block.h);
             let right = rect(x + w * 0.52, block.y, w * 0.48, block.h);
             for box_r in [left, right] {

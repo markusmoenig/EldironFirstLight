@@ -157,7 +157,7 @@ impl Canvas {
         self.scale = scale;
         self.screen = rect(0., 0., size[0] as f32 / scale, size[1] as f32 / scale);
         self.clip = self.screen;
-        if self.pen[1] > 1750 {
+        if self.pen[1] > super::ATLAS_HEIGHT - 300 {
             self.glyphs.clear();
             self.pen = [0, super::ART_HEIGHT + 16, 0];
         }
@@ -334,11 +334,11 @@ impl Canvas {
                 if w == 0 || h == 0 {
                     continue;
                 }
-                if self.pen[0] + w >= 2048 {
+                if self.pen[0] + w >= super::ART_WIDTH {
                     self.pen = [0, self.pen[1] + self.pen[2] + 1, 0];
                 }
                 let [gx, gy, _] = self.pen;
-                if gy + h >= 2048 {
+                if gy + h >= super::ATLAS_HEIGHT {
                     continue;
                 }
                 self.pen[0] += w + 1;

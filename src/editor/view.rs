@@ -355,6 +355,7 @@ impl View<'_> {
             } else {
                 // One centered symbol per cell. Keep the plan independent
                 // of the height, lighting and billboard size of the 3D art.
+                let uv = self.lib.symbol(id, uv);
                 let bounds = a.fit(uv.w, uv.h);
                 c.world_sprite(bounds, uv, WHITE);
             }
@@ -765,7 +766,9 @@ impl View<'_> {
                     );
                 }
                 let actor = self.lib.brush(id).sheet == "actors";
-                let (bottom, h) = if id == 813 {
+                let (bottom, h) = if !self.lib.classic && id == 760 {
+                    (-1., 2.3)
+                } else if id == 813 && self.lib.classic {
                     (-1., 0.34)
                 } else if door {
                     (-1., 2.)

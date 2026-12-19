@@ -2,6 +2,18 @@ use super::*;
 use crate::rpg_rules::encounter::*;
 
 pub(super) fn starter_rules() -> Rules {
+    let mut rules = templates();
+    for (&id, item) in &mut rules.items {
+        item.icon = art::ITEMS + id;
+    }
+    for (&id, spell) in &mut rules.spells {
+        spell.icon = art::SPELLS + id;
+    }
+    rules
+}
+
+// The original brush of each definition is the Classic version of its icon.
+pub(super) fn templates() -> Rules {
     let player = Actor {
         profile: Default::default(),
         name: "Traveller".into(),

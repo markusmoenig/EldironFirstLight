@@ -3,9 +3,30 @@ title: Replacing artwork
 description: Copy and paste a tile or animation frame, preview skeleton poses and edit a torch.
 ---
 
+## Choose an art set
+
+Open **Style → Artwork**. **First Light** uses 32 × 32 tiles, taller doors, 32 × 64 character frames and individual icons for the starter items and spells. **Classic** uses the original sheets with 16-pixel cells. Hold **Compare** to see the saved look. **Apply** changes the art across every map in the project. **Cancel** returns to your previous set.
+
+The two views below use the same camera and lighting. The knight, cask and chest keep their positions and rules when the art changes.
+
+<Screenshot file="art-first-light.png" alt="The Crypt knight between an iron-bound cask and a chest in First Light artwork." />
+
+<details>
+<summary>See the same room with Classic artwork</summary>
+
+<Screenshot file="art-classic.png" alt="The same knight, cask and chest in the original 16-pixel artwork." />
+
+</details>
+
+Both sets work with all five [rendering styles](./styles.md). For example, try the Classic artwork with Storybook lighting. The Classic rendering style changes the way the scene is shaded. It leaves your artwork choice alone.
+
+## Preview character poses
+
 Select a skeleton in **Plan** or **3D**. In **Artwork**, choose **Idle**, **Walk**, **Attack** or **Fall** to see the clip. Fall holds its last pose. Select the clip again to restart it.
 
 <Screenshot file="skeleton.png" alt="A skeleton selected in the Crypt with its animation frames in the inspector." />
+
+The First Light humanoids with twelve poses also have these four clips. The sixteen-pose characters add **Cast**. Smaller sets have individual thumbnails. The full frame includes the space above a small creature so its feet line up with the floor.
 
 ## Edit a single frame
 
@@ -14,10 +35,10 @@ Select a skeleton in **Plan** or **3D**. In **Artwork**, choose **Idle**, **Walk
 3. Edit the image in a pixel editor. Keep its dimensions and copy the result back to the clipboard.
 4. Click **Paste**. Restart the preview and watch the frame in motion.
 
-The replacement affects that brush and frame everywhere in this project. **Undo** restores the previous version. Save the project to keep the edit. The original PNG files stay untouched.
+The replacement affects that brush and frame everywhere in this project. **Undo** restores the previous version. Save the project to keep the edit. The original PNG files stay untouched. When you switch sets, First Light fits your replacement to the new frame for display. Switch back and the original pasted pixels are still there.
 
 For a color change across all frames, try an [Artwork color rule](./styles.md#choose-where-to-apply-color).
 
 ## Check the result in Play
 
-Play shows the idle skeleton. The other poses are previews in the editor. A wall torch loops four flame frames independently of its [light settings](./lighting.md). You can change its drawing without changing how far it lights the room.
+Play shows the idle cycle for characters with named clips in First Light. The other poses are previews in the editor. A wall torch loops four flame frames independently of its [light settings](./lighting.md). You can change its drawing without changing how far it lights the room.

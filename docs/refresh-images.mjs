@@ -5,6 +5,7 @@ import {execFileSync} from 'node:child_process';
 
 const project = new URL('../', import.meta.url);
 const captures = {
+  render_art_sets: ['artwork', 'art-first-light', 'art-classic'],
   render_desktop_menu: ['desktop-menu'],
   render_libraries: ['actors', 'actor-art', 'actor-events', 'watch-graph', 'items', 'spells', 'tavern-trade','spell-aim'],
   render_event_graph: ['event-graph', 'vault-graph'],

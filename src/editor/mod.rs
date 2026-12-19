@@ -38,7 +38,9 @@ mod ui;
 mod view;
 mod world;
 use super::{Brush, BrushId, Catalog, Placement};
-use art::{CLIPS, SKELETON};
+#[cfg(test)]
+use art::CLIPS;
+use art::SKELETON;
 use colors::Colors;
 use draw::*;
 pub use gpu::Display;
@@ -183,38 +185,22 @@ struct Group {
     all_visible: bool,
 }
 
-const ART_WIDTH: u32 = 2048;
-const ART_HEIGHT: u32 = 960;
+const ART_WIDTH: u32 = 2176;
+const ART_HEIGHT: u32 = art::CUSTOM_Y + 256;
+const ATLAS_HEIGHT: u32 = ART_HEIGHT + 1088;
 struct Library {
     catalog: Catalog,
     indices: BTreeMap<BrushId, usize>,
     rules: BTreeMap<BrushId, Placement>,
     groups: Vec<Group>,
     spell_icons: BTreeMap<u32, Rect>,
-    strips: BTreeMap<BrushId, Rect>,
-    original: RgbaImage,
+    classic: bool,
     pixels: RgbaImage,
 }
 impl Library {
     fn new() -> Self {
-        let catalog = Catalog::bundled().expect("Bundled catalog");
-        let mut original = RgbaImage::new(ART_WIDTH, ART_HEIGHT);
-        let mut end = 0;
-        for (x, bytes) in [
-            (
-                0,
-                include_bytes!("../../assets/3DTileset_big_part.png").as_slice(),
-            ),
-            (
-                512,
-                include_bytes!("../../assets/NPC_sprite_sheet.png").as_slice(),
-            ),
-        ] {
-            let sheet = image::load_from_memory(bytes).unwrap().into_rgba8();
-            end = end.max(x + sheet.width());
-            image::imageops::replace(&mut original, &sheet, x.into(), 0);
-        }
-        let strips = art::pack(&mut original, &catalog, end);
+        let mut catalog = Catalog::bundled().expect("Bundled catalog");
+        art::add_icons(&mut catalog);
         let indices = catalog
             .entries
             .iter()
@@ -236,7 +222,9 @@ impl Library {
             .copied()
             .chain(catalog.entries.iter().map(|b| (b.group.as_str(), &[][..])))
         {
-            if name == "Interface" || groups.iter().any(|g: &Group| g.name == name) {
+            if matches!(name, "Interface" | "Item icons" | "Spell icons")
+                || groups.iter().any(|g: &Group| g.name == name)
+            {
                 continue;
             }
             let all: Vec<_> = catalog
@@ -261,9 +249,8 @@ impl Library {
             rules: crate::placement_defaults().unwrap(),
             groups,
             spell_icons: Default::default(),
-            strips,
-            pixels: original.clone(),
-            original,
+            pixels: art::atlas(false).clone(),
+            classic: false,
         }
     }
     fn ground_brush(&self, id: BrushId) -> bool {
@@ -274,27 +261,22 @@ impl Library {
         &self.catalog.entries[self.indices[&id]]
     }
     fn uv(&self, id: BrushId, frame: usize) -> Rect {
-        if let Some(&first) = self.strips.get(&id) {
-            return Rect {
-                x: first.x + first.w * frame as f32,
-                ..first
-            };
-        }
-        self.source_uv(id, frame)
+        art::frame(self.brush(id), frame, self.classic)
     }
-    fn source_uv(&self, id: BrushId, frame: usize) -> Rect {
-        let b = self.brush(id);
-        let [x, y, w, h] = b.frames[frame];
-        rect(
-            (x * 16 + if b.sheet == "actors" { 512 } else { 0 }) as f32,
-            (y * 16) as f32,
-            (w * 16) as f32,
-            (h * 16) as f32,
-        )
+    fn replacement_size(&self, a: &Replacement) -> Option<(u32, u32)> {
+        [false, true]
+            .into_iter()
+            .map(|classic| {
+                let r = art::frame(self.brush(a.brush), a.frame, classic);
+                (r.w as u32, r.h as u32)
+            })
+            .find(|(w, h)| a.pixels.len() == (w * h * 4) as usize)
     }
     fn animation_frame(&self, id: BrushId, time: f32) -> Option<usize> {
-        if id == SKELETON && self.strips.contains_key(&id) {
-            return Some(CLIPS[0].at(time));
+        if !self.classic
+            && let Some(idle) = self.clips(id).first()
+        {
+            return Some(idle.at(time));
         }
         let b = self.brush(id);
         b.frame_ms
@@ -313,16 +295,29 @@ impl Library {
         ) || (self.brush(id).group == "Lights" && !self.brush(id).name.ends_with("Out"))
     }
     fn apply(&mut self, project: &Project, c: &mut Canvas) {
+        self.apply_set(project, c, project.classic);
+    }
+    fn apply_set(&mut self, project: &Project, c: &mut Canvas, classic: bool) {
+        self.classic = classic;
         c.mapping = None;
-        self.pixels.clone_from(&self.original);
+        self.pixels.clone_from(art::atlas(classic));
         for a in &project.art {
             let uv = self.uv(a.brush, a.frame);
-            let img = RgbaImage::from_raw(uv.w as u32, uv.h as u32, a.pixels.clone()).unwrap();
+            let (w, h) = self.replacement_size(a).expect("Validated artwork");
+            let mut img = RgbaImage::from_raw(w, h, a.pixels.clone()).unwrap();
+            if (w, h) != (uv.w as u32, uv.h as u32) {
+                img = image::imageops::resize(
+                    &img,
+                    uv.w as u32,
+                    uv.h as u32,
+                    image::imageops::FilterType::Nearest,
+                );
+            }
             image::imageops::replace(&mut self.pixels, &img, uv.x as i64, uv.y as i64);
         }
         self.spell_icons.clear();
         for (slot, (&id, bytes)) in project.rules.catalogs.icons.iter().enumerate() {
-            let (x, y) = ((slot % 64) * 32, 704 + (slot / 64) * 32);
+            let (x, y) = ((slot % 64) * 32, art::CUSTOM_Y as usize + (slot / 64) * 32);
             let side = if bytes.len() == 1024 { 16 } else { 32 };
             if let Some(img) = RgbaImage::from_raw(side, side, bytes.clone()) {
                 image::imageops::replace(&mut self.pixels, &img, x as i64, y as i64);
@@ -691,24 +686,8 @@ impl Editor {
             if !valid(a.brush) || a.frame >= self.lib.brush(a.brush).frames.len() {
                 return Err("Unknown artwork".into());
             }
-            let uv = self.lib.uv(a.brush, a.frame);
-            if a.pixels.len() != (uv.w * uv.h) as usize * 4 {
-                // Old projects store raw RGBA without dimensions. Accept only
-                // the exact old frame size and promote it once, on load.
-                let old = self.lib.source_uv(a.brush, a.frame);
-                if a.pixels.len() != (old.w * old.h) as usize * 4 {
-                    return Err("Invalid artwork dimensions".into());
-                }
-                let img =
-                    RgbaImage::from_raw(old.w as u32, old.h as u32, std::mem::take(&mut a.pixels))
-                        .unwrap();
-                a.pixels = image::imageops::resize(
-                    &img,
-                    uv.w as u32,
-                    uv.h as u32,
-                    image::imageops::FilterType::Nearest,
-                )
-                .into_raw();
+            if self.lib.replacement_size(a).is_none() {
+                return Err("Invalid artwork dimensions".into());
             }
         }
         Ok(())
@@ -756,13 +735,24 @@ impl Editor {
         }
         *self = fresh;
     }
+    fn sync_art(&mut self) {
+        let classic = self
+            .draft
+            .as_ref()
+            .filter(|_| !matches!(self.drag, Some(Drag::Compare)))
+            .map_or(self.state.project.classic, |d| d.classic);
+        if self.lib.classic != classic {
+            self.lib
+                .apply_set(&self.state.project, &mut self.canvas, classic);
+        }
+    }
     fn preview_frame(&self, time: f32) -> usize {
         if !self.animate {
             return self.frame;
         }
         let t = time - self.clip_start;
-        if self.brush == SKELETON {
-            CLIPS[self.clip].at(t)
+        if let Some(clip) = self.lib.clips(self.brush).get(self.clip) {
+            clip.at(t)
         } else {
             self.lib
                 .animation_frame(self.brush, t)
@@ -889,7 +879,8 @@ impl Editor {
         };
         if let Some(state) = from.pop() {
             let change = state.map != self.state.map;
-            if state.project.art != self.state.project.art
+            if state.project.classic != self.lib.classic
+                || state.project.art != self.state.project.art
                 || state.project.rules.catalogs.icons != self.state.project.rules.catalogs.icons
             {
                 self.lib.apply(&state.project, &mut self.canvas);
@@ -1574,7 +1565,7 @@ impl Editor {
             }
             Action::Clip(i) => {
                 self.clip = i;
-                self.frame = CLIPS[i].frames[0];
+                self.frame = self.lib.clips(self.brush)[i].frames[0];
                 self.clip_start = self.start.elapsed().as_secs_f32();
                 self.animate = true;
             }
@@ -1795,7 +1786,10 @@ impl Editor {
                 }
             }
             "Escape" if self.setup.open => self.setup.open = false,
-            "Escape" if self.draft.is_some() => self.draft = None,
+            "Escape" if self.draft.is_some() => {
+                self.draft = None;
+                self.sync_art();
+            }
             "Escape" if self.floor_panel => self.close_floors(),
             "Escape" if self.map_panel => self.map_panel = false,
             "Escape" | "v" => self.set_tool(Tool::Select),

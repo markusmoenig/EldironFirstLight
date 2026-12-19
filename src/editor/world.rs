@@ -232,6 +232,7 @@ pub struct Project {
     pub clock: WorldClock,
     pub maps: Vec<Map>,
     pub art: Vec<Replacement>,
+    pub classic: bool,
     #[serde(skip_serializing_if = "super::styles::StyleBook::is_default")]
     pub styles: super::styles::StyleBook,
 }
@@ -249,6 +250,8 @@ struct ProjectFile {
     clock: WorldClock,
     maps: Vec<Map>,
     art: Vec<Replacement>,
+    #[serde(default)]
+    classic: bool,
     #[serde(default)]
     styles: super::styles::StyleBook,
     colors: Option<super::Colors>,
@@ -275,6 +278,7 @@ impl From<ProjectFile> for Project {
             next_placement: file.next_placement,
             clock: file.clock,
             art: file.art,
+            classic: file.classic,
             styles,
         }
     }
@@ -579,6 +583,7 @@ impl Project {
             clock: WorldClock::default(),
             maps: vec![overland, crypt, cellar, vault, tavern],
             art: vec![],
+            classic: false,
             styles,
         }
     }

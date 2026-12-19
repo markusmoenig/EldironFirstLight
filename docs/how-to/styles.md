@@ -16,6 +16,8 @@ Under **Rendering**, switch techniques and try the ink swatches. Use **Atmospher
 
 ## Choose where to apply color
 
+At the top of **Artwork**, choose the [project art set](./artwork.md). This choice applies to all maps, including ones with their own rendering style.
+
 - **Artwork** changes the source colors before lighting. Try **Steam Lords** or choose **Original** to keep automatic mapping off. For a brush-specific rule, pick a pixel on the left and a replacement swatch below it. Check the result on the right. The rule covers every frame of that brush.
 - **Color FX** grades the scene. Try **Dusk** and adjust **Strength**, then experiment with **Tone**, **Tint** and **FX**. **Neutral** bypasses grading.
 - **Output** limits colors after lighting. Try **PICO-8**, **Bayer 4 × 4** and **Pixel size 2**. At **Strength 100**, the 3D image uses only the chosen colors. Lower Strength blends the original back in. **Amount** controls dithering and **Pixel size** scales the pattern.

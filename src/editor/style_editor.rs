@@ -42,6 +42,7 @@ pub(super) enum StyleAction {
     Control(Control),
     Ink(usize),
     Back,
+    ArtSet(bool),
     Palette(i32),
     Lospec,
     Find,
@@ -62,6 +63,7 @@ pub(super) enum StyleAction {
 #[derive(Default)]
 pub(super) struct StyleDraft {
     pub book: StyleBook,
+    pub classic: bool,
     pub section: Section,
     pub page: usize,
     pub source: Option<(BrushId, u32)>,
@@ -228,6 +230,7 @@ impl Editor {
                 let mut book = self.state.project.styles.clone();
                 book.active = self.preview;
                 self.draft = Some(StyleDraft {
+                    classic: self.state.project.classic,
                     book,
                     ..Default::default()
                 });
@@ -239,7 +242,9 @@ impl Editor {
             Open => unreachable!(),
             Apply => {
                 self.begin();
-                let mut book = self.draft.take().unwrap().book;
+                let draft = self.draft.take().unwrap();
+                self.state.project.classic = draft.classic;
+                let mut book = draft.book;
                 if self.map().visual.style.is_some()
                     || (self.map_panel && book.active != self.state.project.styles.active)
                 {
@@ -250,7 +255,15 @@ impl Editor {
                 self.preview = self.resolved();
                 self.commit();
             }
-            Cancel => self.draft = None,
+            Cancel => {
+                self.draft = None;
+                self.sync_art();
+            }
+            ArtSet(classic) => {
+                d.classic = classic;
+                d.source = None;
+                self.sync_art();
+            }
             Compare => self.drag = Some(Drag::Compare),
             Duplicate => d.book.duplicate(),
             Rename => d.rename = Some(String::new()),

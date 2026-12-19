@@ -101,6 +101,7 @@ function StyleGallery() {
         </div>
         <p className={css.caption} aria-live="polite">{styles[index][1]}</p>
         <Link to="/guide/styles/">Make your own style →</Link>
+        <p>Choose the artwork separately. Try the <Link to="/guide/artwork/">original sprites and the First Light set</Link> with the same lighting.</p>
       </div>
       <Frame src={'styles/crypt-' + index} alt={'The Crypt in the ' + styles[index][0] + ' style'} />
     </section>

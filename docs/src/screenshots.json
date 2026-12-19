@@ -20,6 +20,11 @@
     "alt": "Torches mark the path across the bridge in the evening light"
   },
   {
+    "file": "artwork",
+    "title": "First Light pixel art",
+    "alt": "The Scout, Warden, Crypt knight and other characters above two rows of item and spell icons"
+  },
+  {
     "file": "actors",
     "title": "The Warden’s character sheet",
     "alt": "The Warden in the Actors sidebar with the Crypt in the middle and the Stats inspector on the right"

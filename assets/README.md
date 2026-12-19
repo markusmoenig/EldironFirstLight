@@ -1,6 +1,6 @@
 # Eldiron: First Light brush catalog
 
-The editor uses [First Light artwork](first-light/README.md) for seven starter brushes. The catalog below documents the original sheets.
+The editor has two project art sets. [First Light artwork](first-light/README.md) is the default. Select Classic under Style → Artwork for the original sheets documented below.
 
 Run `cargo run --example catalog` from the repository root and open `target/catalog.html` in a browser. The generated page contains the three PNGs and both JSON files. It works offline and leaves the source files untouched.
 

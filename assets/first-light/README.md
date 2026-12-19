@@ -1,6 +1,20 @@
 # First Light artwork
 
-The editor packs these PNGs alongside the original sheets. Brush identities and frame indices stay the same. Every opaque pixel in the built-in strips belongs to the [49-color palette](../first-light.gpl). Transparency is separate. The [original catalog](../README.md) remains available for reference.
+Choose **Style → Artwork → First Light** for the sheets here or **Classic** for the [original sheets](../README.md). Both sets use the same placement identities. All opaque pixels belong to the [49-color palette](../first-light.gpl). Alpha is binary.
+
+| Sheet | Grid | Contents |
+|---|---|---|
+| [World](world.png) | 32 × 32 cells | 1,062 frames in the original world layout. Larger objects span multiple cells. |
+| [Doors](doors.png) | 32 × 64 | Fourteen single-width doors in the order given by `DOORS` in [art.rs](../../src/editor/art.rs). The oak door has its own strip. |
+| [Actors](actors.png) | 32 × 64 | 720 frames in the original NPC layout, including creatures, animals and effects. |
+| [Items](items.png) | 32 × 32 | Ten columns. Starter item IDs 1 through 70 in order. |
+| [Spells](spells.png) | 32 × 32 | Eight columns. Spell IDs 1 through 42, then 100 through 109. The last four cells are empty. |
+
+The new characters, inventory and spells use indexed pixel drawings. The world combines custom pixel drawings with material-specific rules applied to the original grids. Water, river and border variants keep the source layouts. The uniform night tile is still a single flat color. Edit these PNGs directly. Keep the original frame positions and transparent margins.
+
+## Approved reference strips
+
+The tests compare every frame of these seven strips with the art used in the editor.
 
 | Brush | File | Frame size | Frames |
 |---|---|---|---|
@@ -27,7 +41,7 @@ The skeleton's original 12 indices remain addressable. The poses were made by ar
 
 Shared poses appear once in the frame picker. Editing one updates each clip that uses it. Previewing a clip affects the selected instance in the editor. Play uses Idle and leaves action selection to future simulation code.
 
-## Generation
+## Original seven-strip generation
 
 The wall, torch base pose, chest and skeleton base pose are the [approved trial](../trials/light-01/README.md). The three new textures were made with built-in imagegen, using enlarged original tiles, the [palette swatches](../trials/light-01/palette.png) and the approved wall or chest. The output was sampled on the target grid and each pixel mapped to the closest shared RGB color with channel weights 3, 4 and 2. The prompts follow.
 

@@ -298,6 +298,7 @@ impl Editor {
         {
             s.poll();
         }
+        self.sync_art();
         self.canvas.begin(size, scale);
         if self.graph.is_some() {
             self.draw_graph();
@@ -1180,7 +1181,7 @@ impl Editor {
                     height - 5.,
                 );
                 if a.bottom() > area.y && a.y < area.bottom() {
-                    let uv = self.lib.animated(id, time);
+                    let uv = self.lib.symbol(id, self.lib.animated(id, time));
                     ui.artwork(
                         a,
                         uv,
@@ -1228,7 +1229,9 @@ impl Editor {
         let b = self.lib.brush(self.brush);
         let x = p.x + 18.;
         let w = p.w - 36.;
-        let uv = self.lib.animated(self.brush, time);
+        let uv = self
+            .lib
+            .symbol(self.brush, self.lib.animated(self.brush, time));
         ui.c.sprite(rect(x, p.y + 9., 36., 36.).fit(uv.w, uv.h), uv, WHITE);
         ui.c.text(
             target
@@ -1406,12 +1409,19 @@ impl Editor {
             return;
         }
         y += 57.;
-        let clip = (self.brush == SKELETON).then(|| CLIPS[self.clip]);
+        let clips = self.lib.clips(self.brush);
+        let clip = clips.get(self.clip).copied();
         if clip.is_some() {
-            for (i, choice) in CLIPS.iter().enumerate() {
-                let a = rect(x + i as f32 * w / 4., y, w / 4. - 2., 32.);
+            let cw = w / clips.len() as f32;
+            for (i, choice) in clips.iter().enumerate() {
+                let a = rect(x + i as f32 * cw, y, cw - 2., 32.);
                 ui.c.button(a, i == self.clip, a.has(self.mouse));
-                ui.c.label(choice.name, a, 15., if i == self.clip { INK } else { TEXT });
+                ui.c.label(
+                    choice.name,
+                    a,
+                    if cw < 50. { 13. } else { 15. },
+                    if i == self.clip { INK } else { TEXT },
+                );
                 ui.hit(
                     a,
                     Action::Clip(i),
@@ -1469,7 +1479,7 @@ impl Editor {
         for j in 0..count {
             let i = clip.map_or(offset + j, |c| c.frames[j]);
             let a = rect(left + j as f32 * step + 3., y, step - 6., step);
-            let hint = if self.lib.strips.contains_key(&self.brush) {
+            let hint = if !self.lib.classic {
                 format!("Frame {} · {} × {} px", i + 1, uv.w, uv.h)
             } else {
                 let [col, row, _, _] = b.frames[i];

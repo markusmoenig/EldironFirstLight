@@ -7,6 +7,10 @@ In the development build, the left sidebar has four tabs. **Tiles** shows the br
 
 Choose **+ New** or **Duplicate** to create an entry. Click the name in the inspector to rename it. Use the buttons to change numbers or click a number to type a replacement. **Delete** checks for references in maps, graphs and other definitions. Changes use the editor’s usual Undo, Redo and Save commands.
 
+<Screenshot file="artwork.png" alt="A selection of character sprites, inventory items and spell symbols from First Light." />
+
+Each of the 70 starter items and 52 spells has its own icon. Try replacing the dagger. The throwing knife and hunting knife keep their own drawings, even with Classic artwork.
+
 Click the picture beside the name to open the artwork picker. Use the arrows beneath the grid to browse First Light’s brushes. For actors and items, [pasting artwork](./artwork.md) updates the shared brush. For spells, paste a 16 × 16 or 32 × 32 image to replace only that spell’s icon. **Artwork → Restore tile icon** clears the replacement. Copy uses the visible icon.
 
 <Screenshot file="actor-art.png" alt="The actor list stays on the left and the artwork picker opens on the right beside the Crypt." />
