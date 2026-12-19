@@ -149,8 +149,8 @@
 .platforms {display: grid; grid-template-columns: repeat(3, 1fr); margin-block: 2rem}
 .platforms > div {display: flex; flex-direction: column; align-items: center; padding-inline: 1.5rem}
 .platforms > div + div {border-left: 1px solid #544535}
-.platforms p {max-width: 28ch; text-wrap: pretty}
-.platforms a {
+.platforms p {max-width: 34ch; text-wrap: pretty}
+.platforms a[download] {
   margin-top: auto;
   padding: .58rem 1.2rem;
   border: 1px solid #b88850;
@@ -159,7 +159,7 @@
   color: #ffcb8c;
   font-weight: 600;
 }
-.platforms a:hover {background: #47311e; color: #fff1d5; text-decoration: none}
+.platforms a[download]:hover {background: #47311e; color: #fff1d5; text-decoration: none}
 @media(max-width: 860px) {
   .platforms {grid-template-columns: 1fr; gap: 2rem}
   .platforms > div + div {border: none}

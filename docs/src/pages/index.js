@@ -118,17 +118,20 @@ function Downloads() {
           <div className={css.platforms}>
             <div>
               <h3>Windows</h3>
-              <p>Extract the ZIP and run Eldiron First Light.exe.</p>
+              <p>Extract the ZIP and run Eldiron First Light.exe. The editor checks for updates at startup.</p>
               <a download href={base + 'eldiron-first-light-x86_64-pc-windows-msvc.zip'}>Windows ZIP</a>
             </div>
             <div>
               <h3>Linux</h3>
-              <p>Unpack the archive and run eldiron-first-light from the bin folder.</p>
+              <p>
+                <strong>Choose the portable archive for in-app updates</strong>, including on Arch Linux.
+                First Light checks automatically. Select <Link to="/guide/updates/#windows-and-portable-linux">Update &amp; Restart</Link> to install.
+              </p>
               <a download href={base + 'eldiron-first-light-x86_64-unknown-linux-gnu.tar.gz'}>Portable .tar.gz</a>
             </div>
             <div>
               <h3>Debian &amp; Ubuntu</h3>
-              <p>Install the package to get future updates through APT.</p>
+              <p>Choose the .deb if you prefer to update through <Link to="/guide/updates/#debian-and-ubuntu">APT</Link>. For in-app updates, use the portable archive.</p>
               <a download href={base + 'eldiron-first-light_amd64.deb'}>Debian package .deb</a>
             </div>
           </div>

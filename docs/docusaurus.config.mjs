@@ -8,7 +8,12 @@ const communityLinks = [
   {label: 'Patreon', href: 'https://www.patreon.com/eldiron'},
   {label: 'YouTube', href: 'https://www.youtube.com/channel/UCCmrO356zLQv_m8dPEqBUfA'},
   {label: 'GitHub', href: 'https://github.com/markusmoenig/EldironFirstLight'},
-];
+].map(link => ({
+  ...link,
+  className: 'community-link community-' + link.label.toLowerCase(),
+  title: link.label,
+  'aria-label': link.label,
+}));
 
 /** @type {import('@docusaurus/types').Config} */
 const config = {
@@ -53,7 +58,7 @@ const config = {
         {to: '/#screenshots', label: 'Screenshots', position: 'right', activeBaseRegex: '^$'},
         {to: '/#styles', label: 'Styles', position: 'right', activeBaseRegex: '^$'},
         {to: '/journal/', label: 'Journal', position: 'right'},
-        ...communityLinks.map(link => ({...link, position: 'right', className: 'community-link'})),
+        ...communityLinks.map(link => ({...link, position: 'right'})),
       ],
     },
     footer: {

@@ -5,6 +5,8 @@ description: Install First Light on Windows or Linux, check for updates, restart
 
 Choose a [desktop download](/#downloads) for a 64-bit Intel or AMD computer. These are early development builds. Keep backup copies of your `.efl` projects as the file format evolves.
 
+**On Linux, we recommend the portable .tar.gz for automatic update checks and in-app installation.** This works on Arch Linux, Debian and Ubuntu too. Choose the .deb if you prefer to manage updates with [APT](#debian-and-ubuntu).
+
 ## Windows and portable Linux
 
 - **Windows** — Extract the ZIP to a folder you can write to. Open **Eldiron First Light.exe**.
