@@ -250,14 +250,6 @@ export default function Home() {
           <Tour />
           <StyleGallery />
           <Downloads />
-          <aside className={css.journal}>
-            <div>
-              <div className={css.kicker}>Development journal</div>
-              <h2>Under the bridge</h2>
-              <p>How a dry stream bed helped us decide where terrain ends and architecture begins.</p>
-              <Link to="/journal/under-the-bridge/">Read the design notes →</Link>
-            </div>
-          </aside>
           <SupporterCredits />
         </div>
         <NotesOnAI />

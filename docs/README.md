@@ -26,7 +26,7 @@ Open [the homepage](http://127.0.0.1:3000/) or [the guide](http://127.0.0.1:3000
 - Link to sibling Markdown files by filename. For a screenshot, use the shared `<Screenshot file="terrain-paint.png" alt="…" />` component as in [Terrain](how-to/terrain.md).
 - Refresh the [homepage credits](src/patrons.json) from the Active filter in Patreon’s Relationship manager. Keep only display names grouped by current tier.
 - Update [GitHub sponsor handles](src/github-sponsors.json) from the public Current sponsors section on [GitHub Sponsors](https://github.com/sponsors/markusmoenig). Enter usernames without the leading `@`.
-- Add dated design notes to [journal](journal/). Give each a stable slug and put `<!-- truncate -->` after the preview. The homepage features a hand-picked article in [index.js](src/pages/index.js).
+- Add dated design notes to [journal](journal/). Give each a stable slug and put `<!-- truncate -->` after the preview. The homepage links to the journal from Downloads.
 - Run `npm run build` before sharing changes. The build checks links and anchors. Register new custom React section IDs with `collectAnchor` on the homepage. Run `npm run serve -- --host 127.0.0.1` to check the production build.
 
 ## Refresh captures
