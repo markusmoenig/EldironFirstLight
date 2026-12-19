@@ -4,6 +4,40 @@ import QuartzCore
 import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
+#if FIRST_LIGHT_SPARKLE
+import Sparkle
+
+@MainActor
+final class MacUpdates: NSObject, NSApplicationDelegate, ObservableObject {
+    static let sessions = NSHashTable<Session>.weakObjects()
+    @Published var canCheck = false
+    private let controller = SPUStandardUpdaterController(
+        startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil
+    )
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        controller.updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheck)
+        controller.startUpdater()
+    }
+
+    func check() {
+        controller.checkForUpdates(nil)
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard Self.sessions.allObjects.contains(where: { session in
+            guard let host = session.host else { return false }
+            return fl_dirty(host)
+        }) else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "You have unsaved changes."
+        alert.informativeText = "Cancel to save your projects before quitting or restarting First Light."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Quit Without Saving")
+        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+    }
+}
+#endif
 #else
 import UIKit
 #endif
@@ -38,6 +72,9 @@ final class Session: ObservableObject {
     var scale: CGFloat = 1
 
     func attach(_ metal: CAMetalLayer) {
+        #if os(macOS) && FIRST_LIGHT_SPARKLE
+        MacUpdates.sessions.add(self)
+        #endif
         layer = metal
         host = fl_create(Unmanaged.passUnretained(metal).toOpaque())
         if host == nil { problem = true }
@@ -435,6 +472,9 @@ struct EditorCommands: Commands {
 
 @main
 struct FirstLight: App {
+    #if os(macOS) && FIRST_LIGHT_SPARKLE
+    @NSApplicationDelegateAdaptor(MacUpdates.self) private var updates
+    #endif
     var body: some Scene {
         WindowGroup("Eldiron: First Light") {
             Workspace()
@@ -443,7 +483,16 @@ struct FirstLight: App {
                 .frame(minWidth: 850, minHeight: 580)
                 #endif
         }
-        .commands { EditorCommands() }
+        .commands {
+            EditorCommands()
+            #if os(macOS) && FIRST_LIGHT_SPARKLE
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { updates.check() }
+                    .keyboardShortcut("u", modifiers: .command)
+                    .disabled(!updates.canCheck)
+            }
+            #endif
+        }
         #if os(macOS)
         .defaultSize(width: 1280, height: 800)
         #endif

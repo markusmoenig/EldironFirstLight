@@ -1,0 +1,72 @@
+name: First Light macOS release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['rust-v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-mac-downloads
+  cancel-in-progress: false
+
+jobs:
+  mac:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/rust-v')
+    environment: mac-release
+    runs-on: macos-latest
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install Rust for Apple silicon and Intel
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin
+          rustup override set 1.99.0
+      - name: Build universal app with Sparkle
+        run: bash packaging/build-mac.sh
+      - name: Sign, notarize, staple and verify
+        env:
+          FL_MAC_P12: ${{ secrets.FL_MAC_P12 }}
+          FL_MAC_P12_PASSWORD: ${{ secrets.FL_MAC_P12_PASSWORD }}
+          FL_MAC_API_KEY: ${{ secrets.FL_MAC_API_KEY }}
+          FL_MAC_API_KEY_ID: ${{ secrets.FL_MAC_API_KEY_ID }}
+          FL_MAC_ISSUER: ${{ secrets.FL_MAC_ISSUER }}
+          FL_MAC_SPARKLE_KEY: ${{ secrets.FL_MAC_SPARKLE_KEY }}
+        run: bash packaging/sign-mac.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: website-mac
+          path: target/website-mac.zip
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  publish:
+    needs: mac
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: website-mac-downloads
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: website-mac
+      - name: Publish the notarized Mac build and refresh Pages
+        run: |
+          unzip -q website-mac.zip -d verified
+          (cd verified && sha256sum --check --strict SHA256SUMS.txt)
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" website-mac.zip --clobber
+          else
+            gh release create "$RELEASE_TAG" website-mac.zip --target "$GITHUB_SHA" --latest=false \
+              --title "Website macOS downloads" --notes "Notarized universal disk image and signed Sparkle update feed."
+          fi
+          gh workflow run docs.yml --ref main
