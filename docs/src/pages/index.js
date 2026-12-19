@@ -134,6 +134,7 @@ function Downloads() {
           </div>
           <p>
             <Link to="/guide/updates/">Installation and updates</Link> ·{' '}
+            <Link to="/journal/">What’s new</Link> ·{' '}
             <a href={base + 'SHA256SUMS.txt'}>SHA-256 checksums</a>
           </p>
         </>

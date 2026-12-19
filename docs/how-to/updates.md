@@ -10,7 +10,7 @@ Choose a [desktop download](/#downloads) for a 64-bit Intel or AMD computer. The
 - **Windows** — Extract the ZIP to a folder you can write to. Open **Eldiron First Light.exe**.
 - **Linux** — Extract the portable archive in your home directory. Open the extracted folder and run `./bin/eldiron-first-light`.
 
-First Light checks for updates in the background when you open it. Click **Update available** in the top right, or choose **File → Check for Updates…** (**Ctrl+U**) at any time.
+First Light checks for updates in the background when you open it. Click **Update available** in the top right, or choose **File → Check for Updates…** (**Ctrl+U**) while editing. If you’re playing, stop Play first. Apply or cancel any pending style changes before checking.
 
 <Screenshot file="desktop-menu.png" alt="File menu with Check for Updates highlighted and an example Update available button on the right." />
 
@@ -34,6 +34,8 @@ sudo apt install --only-upgrade eldiron-first-light
 ```
 
 Save your work and reopen First Light after upgrading. **Check for Updates…** points you to APT for this installation.
+
+To stop checking this repository while keeping the editor installed, add `Enabled: no` to `/etc/apt/sources.list.d/eldiron-first-light.sources`. Purging the package also removes the repository configuration and its public key.
 
 ## Other Linux packages
 

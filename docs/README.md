@@ -49,3 +49,5 @@ The site bundles the editor fonts with their OFL notices under `static/fonts/`. 
 The publish job requires the repository secrets `FL_UPDATE_SIGNING_KEY` (Ed25519 PEM) and `FL_APT_SIGNING_KEY` (armored OpenPGP secret key). Keep offline backups. The public keys under `packaging/` are pinned by existing installations. Changing either key requires a migration for installed clients.
 
 For a local preview with downloads, extract the current website bundle into `static/downloads/desktop/` before building the site. The directory is ignored by Git. The updater and APT source use the GitHub Pages project URL, so keep those paths available if the site moves.
+
+If you switch between a local root URL and a project path in `SITE_URL`, run `npx docusaurus clear` before rebuilding. Webpack can otherwise reuse font and image paths from the previous build.
