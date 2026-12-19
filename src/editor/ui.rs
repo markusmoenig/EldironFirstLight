@@ -1,0 +1,1243 @@
+use super::{view::*, *};
+mod floors;
+mod map_panel;
+mod style_panel;
+mod terrain_panel;
+
+struct Panel<'a> {
+    c: &'a mut Canvas,
+    hits: &'a mut Vec<Hit>,
+    mouse: [f32; 2],
+}
+impl Panel<'_> {
+    fn time_slider(&mut self, r: Rect, minute: u16) {
+        let rail = travel::clock_track(r);
+        self.c.fill(r, INK);
+        self.c
+            .edge(r, 1., if r.has(self.mouse) { GOLD } else { EDGE });
+        self.c.text(
+            "Time",
+            rect(rail.x, r.y + 1., rail.w - 52., 21.),
+            15.,
+            Face::Body,
+            MUTED,
+            false,
+        );
+        self.c.label(
+            &format!("{:02}:{:02}", minute / 60, minute % 60),
+            rect(rail.right() - 44., r.y + 1., 46., 21.),
+            16.,
+            TEXT,
+        );
+        // URPG's hour bands mirror the dawn and dusk windows used outdoors.
+        self.c.fill(rail.inset(-1.), rgb(0x030608));
+        for hour in 0..24 {
+            let ink = match hour {
+                5 | 18 => 0x854b56,
+                6 | 17 => 0xc27750,
+                7..=16 => 0xd6ac55,
+                _ => 0x30395f,
+            };
+            let x = rail.x + rail.w * hour as f32 / 24.;
+            self.c
+                .fill(rect(x, rail.y, rail.w / 24. + 0.1, rail.h), rgb(ink));
+        }
+        for i in 0..=4 {
+            let x = rail.x + rail.w * i as f32 / 4.;
+            self.c.fill(rect(x, rail.bottom() + 1., 1., 3.), MUTED);
+        }
+        let fraction = (f32::from(minute) / f32::from(travel::LAST_MINUTE)).min(1.);
+        self.c.jewel(rail.x + rail.w * fraction, rail.cy(), 18.);
+        self.hit(
+            r,
+            Action::MapSettings(MapAction::Time),
+            "Drag to set the world start time",
+        );
+    }
+    fn touch_controls(&mut self, r: Rect) {
+        let y = r.bottom() - 75.;
+        let x = r.right() - 337.;
+        // Use pixel arrows so movement controls don't depend on font coverage.
+        for (i, (shape, action)) in [
+            (LEFT, Action::Walk(0., -1.)),
+            (UP, Action::Walk(1., 0.)),
+            (DOWN, Action::Walk(-1., 0.)),
+            (RIGHT, Action::Walk(0., 1.)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            self.icon(
+                rect(x + i as f32 * 63., y, 59., 56.),
+                action,
+                shape,
+                "",
+                false,
+                false,
+            );
+        }
+        self.button(rect(x + 252., y, 59., 56.), Action::Interact, "Use", false);
+    }
+    fn hit(&mut self, r: Rect, a: Action, label: &str) {
+        let r = r.intersect(self.c.clip);
+        if r.w > 0. && r.h > 0. {
+            self.hits.push(Hit {
+                rect: r,
+                action: a,
+                hint: label.into(),
+            });
+        }
+    }
+    fn button(&mut self, r: Rect, a: Action, label: &str, on: bool) {
+        self.c.button(r, on, r.has(self.mouse));
+        self.c.text(
+            label,
+            r.inset(3.),
+            17.,
+            Face::Body,
+            if on { INK } else { TEXT },
+            true,
+        );
+        self.hit(r, a, "");
+    }
+    fn icon(&mut self, r: Rect, a: Action, shape: &[u16], hint: &str, on: bool, flat: bool) {
+        let hover = r.has(self.mouse);
+        if !flat {
+            self.c.button(r, on, hover);
+        }
+        let color = if flat && (hover || on || a == Action::Play) {
+            GOLD
+        } else if on {
+            INK
+        } else {
+            TEXT
+        };
+        let s = (r.h / 19.).max(1.);
+        for (y, row) in shape.iter().enumerate() {
+            for x in 0..12 {
+                if row & (1 << (11 - x)) != 0 {
+                    self.c.fill(
+                        rect(
+                            r.cx() + s * (x as f32 - 6.),
+                            r.cy() + s * (y as f32 - shape.len() as f32 / 2.),
+                            s + 0.05,
+                            s + 0.05,
+                        ),
+                        color,
+                    );
+                }
+            }
+        }
+        self.hit(r, a, hint);
+    }
+    fn section(&mut self, r: Rect, name: &str, open: bool, a: Action) {
+        let hover = r.has(self.mouse);
+        if hover || open {
+            self.c.slate(
+                r,
+                if hover { 1.66 } else { 1.32 },
+                if hover { 1.25 } else { 1.05 },
+            );
+        }
+        self.c.fill(rect(r.x, r.bottom() - 1., r.w, 1.), INK);
+        let (x, y) = (r.x + 17., r.cy());
+        let arrow = if open {
+            [[x - 5., y - 2.], [x + 5., y - 2.], [x, y + 4.]]
+        } else {
+            [[x - 2., y - 5.], [x - 2., y + 5.], [x + 4., y]]
+        };
+        if self.c.clip.inset(5.).has([x, y]) {
+            self.c.tri(arrow, GOLD);
+        }
+        self.c.text(
+            name,
+            rect(r.x + 31., r.y, r.w - 43., r.h),
+            17.,
+            Face::Body,
+            TEXT,
+            false,
+        );
+        self.hit(r, a, "");
+    }
+    fn panel(&mut self, r: Rect) {
+        self.c.slate(r, 1., 0.68);
+        self.c.edge(r, 1., INK);
+        self.c.fill(rect(r.x + 1., r.y + 1., r.w - 2., 1.), EDGE);
+    }
+    fn artwork(&mut self, r: Rect, uv: Rect, on: bool, a: Action, name: &str) {
+        self.c.fill(r, INK);
+        self.c.fill(rect(r.x, r.bottom() - 1., r.w, 1.), EDGE);
+        let image = r.inset(3.).fit(uv.w, uv.h);
+        if matches!(a, Action::Brush(_)) {
+            self.c.world_sprite(image, uv, WHITE);
+        } else {
+            self.c.sprite(image, uv, WHITE);
+        }
+        if on || r.has(self.mouse) {
+            self.c.edge(
+                r.inset(-1.),
+                if on { 2. } else { 1.5 },
+                if on { GOLD } else { MUTED },
+            );
+        }
+        self.hit(r, a, name);
+    }
+}
+
+const LEFT: &[u16] = &[0x080, 0x180, 0x380, 0x7fe, 0x7fe, 0x380, 0x180, 0x080];
+const RIGHT: &[u16] = &[0x010, 0x018, 0x01c, 0x7fe, 0x7fe, 0x01c, 0x018, 0x010];
+const UP: &[u16] = &[
+    0x060, 0x0f0, 0x1f8, 0x3fc, 0x060, 0x060, 0x060, 0x060, 0x060, 0x060,
+];
+const DOWN: &[u16] = &[
+    0x060, 0x060, 0x060, 0x060, 0x060, 0x060, 0x3fc, 0x1f8, 0x0f0, 0x060,
+];
+const NEW: &[u16] = &[
+    0x7e0, 0x430, 0x418, 0x40c, 0x404, 0x404, 0x404, 0x404, 0x404, 0x404, 0x7fc,
+];
+const OPEN: &[u16] = &[
+    0x780, 0x7fc, 0x400, 0x5ff, 0x5fe, 0x7fe, 0x7fc, 0x7fc, 0x7fc,
+];
+const SAVE: &[u16] = &[
+    0x7fc, 0x63c, 0x63c, 0x63c, 0x7fc, 0x404, 0x404, 0x404, 0x404, 0x7fc,
+];
+const UNDO: &[u16] = &[
+    0x100, 0x300, 0x7f8, 0xffc, 0x306, 0x102, 0x006, 0x00c, 0x1f8,
+];
+const REDO: &[u16] = &[
+    0x008, 0x00c, 0x1fe, 0x3ff, 0x60c, 0x408, 0x600, 0x300, 0x1f8,
+];
+const CURSOR: &[u16] = &[
+    0x400, 0x600, 0x700, 0x780, 0x7c0, 0x7e0, 0x7f0, 0x7f8, 0x660, 0x430, 0x030, 0x018,
+];
+const PAINT: &[u16] = &[
+    0x003, 0x007, 0x00e, 0x01c, 0x038, 0x070, 0x060, 0x180, 0x3c0, 0x3c0, 0x780,
+];
+const ERASE: &[u16] = &[
+    0x038, 0x07c, 0x0fe, 0x1ff, 0x3fe, 0x5fc, 0x8b8, 0xc70, 0x6e0, 0x3ff,
+];
+const PICK: &[u16] = &[
+    0x003, 0x027, 0x01e, 0x01c, 0x02a, 0x044, 0x088, 0x110, 0x220, 0x240, 0x780, 0x800,
+];
+const PLAY: &[u16] = &[
+    0x400, 0x700, 0x7c0, 0x7f0, 0x7fc, 0x7ff, 0x7fc, 0x7f0, 0x7c0, 0x700, 0x400,
+];
+const COPY: &[u16] = &[
+    0x7f0, 0x410, 0x5fc, 0x504, 0x504, 0x504, 0x504, 0x704, 0x104, 0x104, 0x1fc,
+];
+const PASTE: &[u16] = &[
+    0x0e0, 0x1f0, 0x7fc, 0x404, 0x404, 0x404, 0x404, 0x404, 0x404, 0x404, 0x7fc,
+];
+
+impl Editor {
+    pub(super) fn compose(&mut self, size: [u32; 2], dpi: f32, movement: [f32; 3]) {
+        self.advance(if let Some(Drag::Walk(f, s)) = self.drag {
+            [f, s, movement[2]]
+        } else {
+            movement
+        });
+        let scale = (dpi * 0.85)
+            .min(size[0] as f32 / 1200.)
+            .min(size[1] as f32 / 810.)
+            .max(0.05);
+        if let Some(d) = &mut self.draft
+            && let Some(s) = &mut d.lospec
+        {
+            s.poll();
+        }
+        self.canvas.begin(size, scale);
+        let r = self.canvas.screen;
+        let w = r.w;
+        let h = r.h;
+        let side = (w * 0.199).clamp(242., 328.);
+        let top = 68.;
+        let bottom = (h * 0.135).clamp(108., 145.);
+        let world = rect(side, top, w - side * 2., h - top - bottom);
+        let time = self.start.elapsed().as_secs_f32();
+        let now = self.now_ms();
+        self.canvas.minute = self
+            .playing
+            .as_ref()
+            .map_or(f32::from(self.state.project.clock.minute), |s| {
+                s.clock.minute_at(now)
+            });
+        let area = if self.playing.is_some() { r } else { world };
+        self.prepare_entry(size, scale, area, now);
+        self.sync_colors();
+        let asset = self.state.project.styles.display(
+            self.preview,
+            self.draft.as_ref().filter(|_| self.previewing_draft()),
+            self.drag,
+        );
+        let gate = self
+            .playing
+            .as_ref()
+            .and_then(|_| self.door_ahead())
+            .and_then(|p| self.cells()[&p].gate)
+            .and_then(|g| self.state.project.index(g.map));
+        if self.playing.is_none() && self.art_panel && self.draft.is_none() {
+            self.frame = self.preview_frame(time);
+        }
+        self.hits.clear();
+        let terrain_settings = self.terrain_settings();
+        let mut ui = Panel {
+            c: &mut self.canvas,
+            hits: &mut self.hits,
+            mouse: self.mouse,
+        };
+        let map = &self.state.project.maps[self.state.map];
+        let view = View {
+            lib: &self.lib,
+            map,
+            camera: self.camera,
+            time,
+            opened: &self.opened,
+            preview: self
+                .selected
+                .filter(|_| {
+                    self.playing.is_none()
+                        && self.art_panel
+                        && self.draft.is_none()
+                        && matches!(self.brush, SKELETON | TORCH)
+                })
+                .map(|p| (p, self.brush, self.frame)),
+        };
+        self.plan = Plan::default();
+        if self.playing.is_some() {
+            view.scene(ui.c, r, None, asset);
+            overlay(ui.c, r, self.entry.as_ref(), now);
+            let minute = ui.c.minute as u16;
+            let stamp = rect(w - 248., 16., 232., 42.);
+            ui.c.fill(stamp, [0.01, 0.04, 0.08, 0.76]);
+            ui.c.label(
+                &format!("{}   ·   {:02}:{:02}", map.name, minute / 60, minute % 60),
+                stamp,
+                17.,
+                TEXT,
+            );
+            ui.hit(r, Action::Look, "");
+            if let Some(dest) = gate {
+                let hint = rect(w / 2. - 144., h - 115., 288., 42.);
+                let action = if cfg!(target_os = "ios") { "Use" } else { "F" };
+                ui.button(
+                    hint,
+                    Action::Interact,
+                    &format!("{action}    Enter {}", self.state.project.maps[dest].name),
+                    false,
+                );
+            }
+            let stop = rect(16., 16., 142., 42.);
+            ui.button(stop, Action::Play, "Stop   Esc", false);
+            if let Some((at, text)) = &self.notice
+                && at.elapsed().as_secs_f32() < 2.8
+            {
+                let band = rect(w / 2. - 182., 72., 364., 36.);
+                ui.c.fill(band, INK);
+                ui.c.label(text, band, 16., TEXT);
+            }
+            if cfg!(target_os = "ios") {
+                ui.touch_controls(r);
+                return;
+            }
+            ui.c.label(
+                "W / S   Walk     •     A / D   Turn     •     Q / E   Strafe     •     Drag   Look     •     F   Use",
+                rect(0., h - 55., w, 40.),
+                18.,
+                TEXT,
+            );
+            return;
+        }
+        let inset = self.mode == Mode::Mixed;
+        // Reserve enough room alongside the plan for touch controls on iPad.
+        let map_width = (world.w * 0.5 - 16.).min(world.w - 368.);
+        let map_height = world.h * 0.46;
+        let plan_area = if inset {
+            rect(
+                world.x + 16.,
+                world.bottom() - map_height - 16.,
+                map_width,
+                map_height,
+            )
+        } else {
+            world
+        };
+        if self.mode != Mode::Plan {
+            view.scene(ui.c, world, self.selected, asset);
+            overlay(ui.c, world, self.entry.as_ref(), now);
+            ui.hit(world, Action::Look, "");
+            if cfg!(target_os = "ios") {
+                ui.touch_controls(world);
+            } else {
+                let width = if inset {
+                    (world.right() - plan_area.right() - 24.).min(441.)
+                } else {
+                    441.
+                };
+                let band = rect(
+                    world.right() - width - 12.,
+                    world.bottom() - 45.,
+                    width,
+                    34.,
+                );
+                ui.c.fill(band, [0.01, 0.04, 0.08, 0.8]);
+                ui.c.label(
+                    if width < 420. {
+                        "W/S Walk   A/D Turn   Q/E Strafe   F Use"
+                    } else {
+                        "W/S  Walk    A/D  Turn    Q/E  Strafe    Drag  Look    F  Use"
+                    },
+                    band,
+                    16.,
+                    TEXT,
+                );
+            }
+        }
+        if self.mode != Mode::Three {
+            let area = plan_area;
+            let g = plan_for(self.extent, area, self.center, self.zoom);
+            self.plan = g;
+            let sculpt = matches!(self.tool, Tool::Sculpt(_));
+            view.plan(ui.c, g, self.selected, (!sculpt).then_some(self.mouse));
+            if sculpt {
+                ui.terrain_overlay(
+                    map,
+                    g,
+                    terrain_settings,
+                    matches!(self.tool, Tool::Sculpt(Shape::Tiles(_))),
+                );
+            }
+            let end = g.at(self.mouse);
+            let region = match (self.drag, self.tool) {
+                (Some(Drag::Room(p)), _) => Some((p, end)),
+                (_, Tool::Build(t)) if t.flight() => {
+                    let foot = if let Some(Drag::Build(_, p)) = self.drag {
+                        p
+                    } else {
+                        end
+                    };
+                    let [dx, dy] = DIRECTIONS[self.direction as usize];
+                    Some((foot, [foot[0] + 4 * dx, foot[1] + 4 * dy]))
+                }
+                (Some(Drag::Build(_, p)), _) => Some((p, end)),
+                _ => None,
+            };
+            if let Some(([x, y], [u, v])) = region
+                && area.has(self.mouse)
+            {
+                let [a, b] = g.xy(x.min(u) as f32 - 0.5, y.min(v) as f32 - 0.5);
+                let selection = rect(
+                    a,
+                    b,
+                    ((x - u).abs() + 1) as f32 * g.tile,
+                    ((y - v).abs() + 1) as f32 * g.tile,
+                );
+                ui.c.clip = area;
+                ui.c.fill(selection, [0.2, 0.8, 0.9, 0.24]);
+                ui.c.edge(selection, 2., GOLD);
+                ui.c.clip = ui.c.screen;
+            }
+            ui.hit(area, Action::Plan, "");
+            ui.c.frame(area);
+        }
+        if self.mode != Mode::Plan {
+            ui.c.frame(world);
+        }
+        {
+            let tools_y = if self.mode == Mode::Plan {
+                world.bottom() - 57.
+            } else {
+                top + 14.
+            };
+            for (i, (t, shape, label)) in [
+                (Tool::Select, CURSOR, "Select   V"),
+                (Tool::Paint, PAINT, "Paint   B"),
+                (
+                    Tool::Erase,
+                    ERASE,
+                    if self.mode == Mode::Plan {
+                        "Erase   E"
+                    } else {
+                        "Erase"
+                    },
+                ),
+                (Tool::Pick, PICK, "Pick   I"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                ui.icon(
+                    rect(world.x + 15. + i as f32 * 48., tools_y, 43., 42.),
+                    Action::Tool(t),
+                    shape,
+                    label,
+                    self.tool == t,
+                    false,
+                );
+            }
+            if self.mode != Mode::Three {
+                ui.icon(
+                    rect(world.x + 207., tools_y, 43., 42.),
+                    Action::Tool(Tool::Room),
+                    &[
+                        0xfff, 0x801, 0x801, 0x801, 0x801, 0x801, 0x801, 0x801, 0xf0f,
+                    ],
+                    "Drag a room   R",
+                    self.tool == Tool::Room,
+                    false,
+                );
+            }
+            if self.mode == Mode::Plan {
+                let x = world.right() - 169.;
+                let y = tools_y + 2.;
+                ui.button(rect(x, y, 38., 38.), Action::Zoom(0.8), "−", false);
+                ui.button(rect(x + 43., y, 38., 38.), Action::Zoom(1.25), "+", false);
+                ui.button(rect(x + 86., y, 65., 38.), Action::Fit, "Fit", false);
+            }
+        }
+        ui.floor_switch(
+            world,
+            map,
+            self.camera.level,
+            self.floor_panel,
+            matches!(self.tool, Tool::Sculpt(_)),
+        );
+        ui.panel(rect(0., 0., w, top));
+        ui.c.glow(38., 34., 58., [0.94, 0.36, 0.06, 0.24]);
+        ui.c.ornament(rect(14., 5., 48., 58.), rect(0., 64., 20., 24.), WHITE);
+        ui.c.text(
+            "Eldiron",
+            rect(72., 4., 154., 35.),
+            30.,
+            Face::Title,
+            TEXT,
+            false,
+        );
+        ui.c.text(
+            "F I R S T   L I G H T",
+            rect(74., 37., 150., 22.),
+            14.,
+            Face::Body,
+            GOLD,
+            false,
+        );
+        let unit = (w * 0.035).min(52.);
+        for (i, (cmd, shape, name)) in [
+            (Command::New, NEW, "New project"),
+            (Command::Open, OPEN, "Open project"),
+            (Command::Save, SAVE, "Save project"),
+            (Command::Undo, UNDO, "Undo"),
+            (Command::Redo, REDO, "Redo"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let x = 236. + unit * i as f32 + if i > 2 { 17. } else { 0. };
+            if i == 0 || i == 3 {
+                ui.c.fill(rect(x - 9., 18., 1.5, 32.), EDGE);
+            }
+            ui.icon(
+                rect(x, 14., unit - 3., 40.),
+                Action::Host(cmd),
+                shape,
+                name,
+                false,
+                true,
+            );
+        }
+        let modes = [
+            (Mode::Plan, "Plan", 68., "Edit the overhead map"),
+            (Mode::Three, "3D", 54., "Walk through the scene"),
+            (
+                Mode::Mixed,
+                "Plan + 3D",
+                101.,
+                "Edit the map over the live 3D view",
+            ),
+        ];
+        let total = modes.iter().map(|m| m.2).sum::<f32>() + 6.;
+        let mut x = ((w - total) * 0.5).max(276. + unit * 5.);
+        let y = (top - 38.) * 0.5;
+        ui.c.fill(rect(x - 3., y - 3., total + 6., 44.), INK);
+        for (mode, name, width, hint) in modes {
+            let tab = rect(x, y, width, 38.);
+            let active = mode == self.mode;
+            if active {
+                ui.c.button(tab, true, false);
+            } else {
+                ui.c.slate(tab, 0.9, 1.1);
+            }
+            let color = if active {
+                INK
+            } else if tab.has(self.mouse) {
+                GOLD
+            } else {
+                TEXT
+            };
+            ui.c.label(name, tab, 17., color);
+            ui.hit(tab, Action::Mode(mode), hint);
+            x += width + 3.;
+        }
+        let play = rect(w - 147., 14., 127., 40.);
+        let clock_width = (play.x - x - 34.).min(254.);
+        ui.time_slider(
+            rect(play.x - clock_width - 17., 11., clock_width, 46.),
+            self.state.project.clock.minute,
+        );
+        ui.c.button(play, false, play.has(self.mouse));
+        ui.icon(
+            rect(play.x + 13., play.y, 37., play.h),
+            Action::Play,
+            PLAY,
+            "Play",
+            false,
+            true,
+        );
+        ui.c.text(
+            "Play",
+            rect(play.x + 40., play.y, 75., play.h),
+            18.,
+            Face::Body,
+            TEXT,
+            true,
+        );
+        ui.hit(play, Action::Play, "Test this map");
+        let bar = rect(side, world.bottom(), world.w, bottom);
+        ui.panel(bar);
+        let paging = self.state.project.maps.len() > 3;
+        let start = bar.x + if paging { 51. } else { 14. };
+        let step = ((bar.w - if paging { 270. } else { 205. }) / 3.).min(187.);
+        for (i, m) in self
+            .state
+            .project
+            .maps
+            .iter()
+            .enumerate()
+            .skip(self.first_map)
+            .take(3)
+        {
+            let x = start + (i - self.first_map) as f32 * step;
+            let card = rect(x, bar.y + 10., step - 7., bottom - 20.);
+            let active = i == self.state.map;
+            if active || card.has(self.mouse) {
+                ui.c.slate(card, 1.7, 1.03);
+            }
+            let art = rect(x + 7., card.y + 7., card.w - 14., card.h - 35.);
+            ui.c.fill(art, INK);
+            thumbnail(ui.c, m, art.inset(2.), &self.lib);
+            ui.c.edge(art, 1., if active { GOLD } else { EDGE });
+            if active {
+                ui.c.jewel(art.cx(), art.y, 13.);
+            }
+            ui.c.label(
+                &m.name,
+                rect(x, art.bottom(), card.w, 24.),
+                16.,
+                if active { GOLD } else { TEXT },
+            );
+            ui.hit(
+                card,
+                Action::Map(i),
+                if active { "Map settings" } else { &m.name },
+            );
+        }
+        let mut x = start + step * 3.;
+        if paging {
+            ui.button(
+                rect(bar.x + 10., bar.cy() - 19., 33., 38.),
+                Action::Maps(-1),
+                "‹",
+                false,
+            );
+            ui.button(
+                rect(x, bar.cy() - 19., 33., 38.),
+                Action::Maps(1),
+                "›",
+                false,
+            );
+            x += 39.;
+        }
+        // The skyline fades in behind the add button, past the last thumbnail.
+        let width = (bar.right() - x).min(4. * bottom);
+        let skyline = rect(
+            bar.right() - width,
+            bar.bottom() - width / 4.,
+            width,
+            width / 4.,
+        );
+        ui.c.ornament(skyline, rect(0., 0., 256., 64.), WHITE);
+        let add = rect(x, bar.cy() - 34., 55., 68.);
+        ui.c.button(add, false, add.has(self.mouse));
+        ui.c.label("+", rect(x, add.cy() - 29., 55., 32.), 26., TEXT);
+        ui.c.label("Map", rect(x, add.cy() + 2., 55., 24.), 15., TEXT);
+        ui.hit(add, Action::Add, "Add map");
+        let info = rect(world.right(), bar.y, side, bottom);
+        ui.panel(info);
+        let tool = match self.tool {
+            Tool::Select => "Select",
+            Tool::Paint => "Paint",
+            Tool::Erase => "Erase",
+            Tool::Pick => "Pick",
+            Tool::Room => "Room",
+            Tool::Build(b) => b.name(),
+            Tool::Sculpt(b) => b.label(),
+        };
+        let [cx, cy] = self.camera.point();
+        let x = info.x + 18.;
+        let settings = rect(info.right() - 73., info.cy() - 44., 60., 31.);
+        ui.button(
+            settings,
+            Action::MapSettings(MapAction::Toggle),
+            "Map",
+            self.map_panel,
+        );
+        let mut line = |n: f32, label: &str, color| {
+            ui.c.text(
+                label,
+                rect(
+                    x,
+                    info.cy() - 40. + n * 27.,
+                    info.w - if n == 0. { 96. } else { 36. },
+                    26.,
+                ),
+                16.,
+                Face::Body,
+                color,
+                false,
+            )
+        };
+        line(0., &format!("{}  ·  {}", map.name, tool), TEXT);
+        if self.plan.area.has(self.mouse) {
+            let point = self.plan.at(self.mouse);
+            let name = map
+                .layer(self.camera.level)
+                .get(&point)
+                .map_or("Empty", |c| self.lib.brush(c.top()).name.as_str());
+            line(
+                1.,
+                &format!("{}, {}  ·  {}", point[0], point[1], name),
+                MUTED,
+            );
+        } else {
+            line(1., &format!("Camera   {cx}, {cy}"), MUTED);
+        }
+        line(
+            2.,
+            if self.saved != self.state.revision {
+                "Unsaved changes"
+            } else {
+                self.lib.brush(self.brush).name.as_str()
+            },
+            GOLD,
+        );
+        self.palette_ui(rect(0., top, side, h - top), time);
+        let inspector = rect(w - side, top, side, world.h);
+        if self.draft.is_some() {
+            self.style_panel(inspector);
+        } else if self.map_panel {
+            self.map_inspector(inspector);
+        } else if self.floor_panel {
+            self.floor_inspector(inspector);
+        } else if let Tool::Sculpt(b) = self.tool {
+            self.terrain_inspector(inspector, b);
+        } else {
+            self.inspector(inspector, time);
+        }
+        let tip = if let Some((at, text)) = &self.notice
+            && at.elapsed().as_secs_f32() < 2.8
+        {
+            Some(text.clone())
+        } else if self.hover.elapsed().as_secs_f32() > 0.48 && self.drag.is_none() {
+            self.hit()
+                .filter(|hit| !hit.hint.is_empty())
+                .map(|hit| hit.hint.clone())
+        } else {
+            None
+        };
+        if let Some(msg) = tip {
+            let width = (msg.chars().count() as f32 * 10. + 28.).min(560.);
+            let box_r = rect(
+                (self.mouse[0] + 15.).clamp(5., w - width - 6.),
+                (self.mouse[1] + 22.).clamp(5., h - 42.),
+                width,
+                36.,
+            );
+            self.canvas.fill(box_r, INK);
+            self.canvas.edge(box_r, 1., EDGE);
+            self.canvas.label(&msg, box_r.inset(5.), 17., TEXT);
+        }
+    }
+
+    fn palette_ui(&mut self, panel: Rect, time: f32) {
+        let mut ui = Panel {
+            c: &mut self.canvas,
+            hits: &mut self.hits,
+            mouse: self.mouse,
+        };
+        ui.panel(panel);
+        let head = rect(18., panel.y + 5., panel.w - 36., 45.);
+        let search = self.search || !self.query.is_empty();
+        if search {
+            let head = rect(head.x, head.y, head.w - 82., head.h);
+            ui.hit(head, Action::Search, "Search brushes   /");
+            ui.c.fill(head, INK);
+            ui.c.edge(head, 1., GOLD);
+            let query = if self.query.is_empty() {
+                "Search brushes…"
+            } else {
+                &self.query
+            };
+            ui.c.text(
+                query,
+                rect(head.x + 8., head.y, head.w - 40., head.h),
+                18.,
+                Face::Body,
+                TEXT,
+                false,
+            );
+            ui.c.label(
+                "×",
+                rect(head.right() - 32., head.y, 32., head.h),
+                22.,
+                TEXT,
+            );
+        } else {
+            ui.c.text("Brushes", head, 21., Face::Title, TEXT, false);
+            ui.hit(
+                rect(head.x, head.y, head.w - 116., head.h),
+                Action::Search,
+                "Search brushes   /",
+            );
+            ui.icon(
+                rect(head.right() - 36., head.y + 5., 36., 35.),
+                Action::Search,
+                &[
+                    0x3c0, 0x660, 0x420, 0x420, 0x660, 0x3e0, 0x030, 0x018, 0x00c,
+                ],
+                "Search   /",
+                false,
+                true,
+            );
+        }
+        let offset = if search { 76. } else { 116. };
+        ui.button(
+            rect(head.right() - offset, head.y + 5., 76., 35.),
+            Action::Inspect(StyleAction::Open),
+            "Style",
+            self.draft.is_some(),
+        );
+        ui.c.fill(rect(5., head.bottom() + 1., panel.w - 10., 1.5), EDGE);
+        let area = rect(
+            7.,
+            head.bottom() + 4.,
+            panel.w - 14.,
+            panel.bottom() - head.bottom() - 12.,
+        );
+        self.palette = area;
+        ui.c.clip = area;
+        let mut y = area.y - self.scroll;
+        let query = self.query.to_lowercase();
+        for (i, g) in self.lib.groups.iter().enumerate() {
+            let ids = if !query.is_empty() {
+                g.all
+                    .iter()
+                    .copied()
+                    .filter(|&id| {
+                        let b = self.lib.brush(id);
+                        b.name.to_lowercase().contains(&query)
+                            || b.id.to_lowercase().contains(&query)
+                            || query == format!("#{id}")
+                    })
+                    .collect::<Vec<_>>()
+            } else if g.all_visible {
+                g.all.clone()
+            } else if g.name == "Surfaces"
+                && self.state.project.maps[self.state.map].visual.outdoors
+            {
+                [49, 67, 43, 110]
+                    .into_iter()
+                    .chain(g.pinned.iter().copied())
+                    .collect()
+            } else {
+                g.pinned.clone()
+            };
+            if ids.is_empty() {
+                continue;
+            }
+            let open = g.open || !query.is_empty();
+            let bar = rect(area.x + 2., y, area.w - 4., 36.);
+            if bar.bottom() > area.y && bar.y < area.bottom() {
+                ui.section(bar, &g.name, open, Action::Group(i));
+                if !g.pinned.is_empty() && query.is_empty() {
+                    let more = rect(bar.right() - 68., bar.y + 1., 65., 34.);
+                    ui.c.label(
+                        if g.all_visible { "Less" } else { "More ›" },
+                        more,
+                        15.,
+                        if more.has(self.mouse) { GOLD } else { MUTED },
+                    );
+                    ui.hit(more, Action::More(i), "Toggle full collection");
+                }
+            }
+            y += 36.;
+            if !open {
+                continue;
+            }
+            let cols = if g.name == "Characters" || g.name == "Monsters" {
+                5
+            } else {
+                4
+            };
+            let step = (area.w - 10.) / cols as f32;
+            let height = if g.name == "Doors" {
+                step * 1.32
+            } else if cols == 5 {
+                step * 1.43
+            } else {
+                step
+            };
+            y += 6.;
+            let count = ids.len();
+            for (j, id) in ids.into_iter().enumerate() {
+                let a = rect(
+                    area.x + 7. + (j % cols) as f32 * step,
+                    y + (j / cols) as f32 * height,
+                    step - 5.,
+                    height - 5.,
+                );
+                if a.bottom() > area.y && a.y < area.bottom() {
+                    let uv = self.lib.animated(id, time);
+                    ui.artwork(
+                        a,
+                        uv,
+                        id == self.brush,
+                        Action::Brush(id),
+                        &self.lib.brush(id).name,
+                    );
+                }
+            }
+            y += count.div_ceil(cols) as f32 * height + 8.;
+        }
+        if y == area.y - self.scroll {
+            ui.c.label(
+                "No matching brushes",
+                rect(12., area.y + 12., area.w - 10., 38.),
+                18.,
+                MUTED,
+            );
+        }
+        self.limit = (y + self.scroll - area.bottom()).max(0.);
+        self.scroll = self.scroll.min(self.limit);
+        if self.limit > 0. {
+            let h = (area.h * area.h / (self.limit + area.h)).max(24.);
+            ui.c.fill(
+                rect(
+                    area.right() - 3.,
+                    area.y + self.scroll / self.limit * (area.h - h),
+                    3.,
+                    h,
+                ),
+                EDGE,
+            );
+        }
+        ui.c.clip = ui.c.screen;
+    }
+
+    fn inspector(&mut self, p: Rect, time: f32) {
+        let mut ui = Panel {
+            c: &mut self.canvas,
+            hits: &mut self.hits,
+            mouse: self.mouse,
+        };
+        ui.panel(p);
+        let b = self.lib.brush(self.brush);
+        let x = p.x + 18.;
+        let w = p.w - 36.;
+        let uv = self.lib.animated(self.brush, time);
+        ui.c.sprite(rect(x, p.y + 9., 36., 36.).fit(uv.w, uv.h), uv, WHITE);
+        ui.c.text(
+            &b.name,
+            rect(x + 43., p.y + 4., w - 43., 47.),
+            21.,
+            Face::Title,
+            TEXT,
+            false,
+        );
+        ui.c.fill(rect(p.x + 6., p.y + 52., p.w - 12., 1.6), EDGE);
+        let mut y = p.y + 55.;
+        if self.lib.is_light(self.brush) {
+            ui.section(
+                rect(p.x + 7., y, p.w - 14., 43.),
+                "Light",
+                self.light_panel,
+                Action::LightPanel,
+            );
+            y += 51.;
+            if self.light_panel {
+                for (name, action, t, value) in [
+                    (
+                        "Radius",
+                        Action::Radius,
+                        (self.light.radius - 1.) / 9.,
+                        format!("{:.1}", self.light.radius),
+                    ),
+                    (
+                        "Intensity",
+                        Action::Intensity,
+                        self.light.intensity / 2.,
+                        format!("{:.2}", self.light.intensity),
+                    ),
+                ] {
+                    let slider = rect(x + 83., y, w - 139., 38.);
+                    ui.c.text(name, rect(x, y, 79., 38.), 18., Face::Body, TEXT, false);
+                    let rail = rect(slider.x, y + 17., slider.w, 4.);
+                    ui.c.fill(rail.inset(-2.), INK);
+                    ui.c.fill(rail, EDGE);
+                    ui.c.fill(rect(rail.x, rail.y, rail.w * t, rail.h), rgb(0xda8346));
+                    ui.c.jewel(
+                        slider.x + slider.w * t,
+                        slider.cy(),
+                        if slider.has(self.mouse) { 23. } else { 19. },
+                    );
+                    let number = rect(x + w - 48., y + 3., 48., 31.);
+                    ui.c.label(&value, number, 17., TEXT);
+                    ui.hit(slider, action, name);
+                    y += 41.;
+                }
+                let [r, g, b] = TINTS[self.light.tint];
+                let swatch = rect(x + 3., y + 5., 37., 32.);
+                ui.c.fill(swatch, [r, g, b, 1.]);
+                ui.c.edge(swatch, 2., INK);
+                ui.hit(swatch, Action::Tint, "Change light color");
+                let check = rect(x + 65., y + 9., 24., 24.);
+                ui.c.fill(check, INK);
+                ui.c.edge(check, 1., EDGE);
+                if self.light.flicker {
+                    for i in 0..14 {
+                        let d = if i < 5 { i } else { 10 - i };
+                        ui.c.fill(
+                            rect(check.x + 4. + i as f32, check.y + 10. + d as f32, 3., 3.),
+                            GOLD,
+                        );
+                    }
+                }
+                ui.c.text(
+                    "Flicker",
+                    rect(check.right() + 12., y, w - 110., 42.),
+                    20.,
+                    Face::Body,
+                    TEXT,
+                    false,
+                );
+                ui.hit(
+                    rect(check.x, y, 135., 42.),
+                    Action::Flicker,
+                    "Toggle flicker",
+                );
+                y += 57.;
+            }
+        } else {
+            ui.c.text(&b.group, rect(x, y, w, 39.), 19., Face::Body, MUTED, false);
+            y += 40.;
+            ui.c.text(
+                &format!("#{}   {}", self.brush, b.id),
+                rect(x, y, w, 28.),
+                16.,
+                Face::Body,
+                TEXT,
+                false,
+            );
+            y += 42.;
+        }
+        ui.c.fill(rect(x, y, w, 1.5), EDGE);
+        y += 9.;
+        ui.section(
+            rect(p.x + 7., y, p.w - 14., 42.),
+            "Artwork",
+            self.art_panel,
+            Action::ArtPanel,
+        );
+        if !self.art_panel {
+            return;
+        }
+        y += 57.;
+        let clip = (self.brush == SKELETON).then(|| CLIPS[self.clip]);
+        if clip.is_some() {
+            for (i, choice) in CLIPS.iter().enumerate() {
+                let a = rect(x + i as f32 * w / 4., y, w / 4. - 2., 32.);
+                ui.c.button(a, i == self.clip, a.has(self.mouse));
+                ui.c.label(choice.name, a, 15., if i == self.clip { INK } else { TEXT });
+                ui.hit(
+                    a,
+                    Action::Clip(i),
+                    &format!("Preview {} · {} ms per frame", choice.name, choice.ms),
+                );
+            }
+            y += 42.;
+        }
+        let n = clip.map_or(b.frames.len(), |c| c.frames.len());
+        let preview_h = (p.bottom() - y - 198.).min(w).max(64.);
+        let preview = rect(x + 6., y, w - 12., preview_h);
+        ui.c.clip = preview;
+        for i in 0..(preview.w / 12.).ceil() as i32 {
+            for j in 0..(preview.h / 12.).ceil() as i32 {
+                ui.c.fill(
+                    rect(preview.x + i as f32 * 12., y + j as f32 * 12., 12., 12.),
+                    if (i + j) % 2 == 0 {
+                        rgb(0x111820)
+                    } else {
+                        rgb(0x1b252f)
+                    },
+                );
+            }
+        }
+        let uv = self.lib.uv(self.brush, self.frame);
+        ui.c.sprite(preview.inset(9.).fit(uv.w, uv.h), uv, WHITE);
+        ui.c.edge(preview, 1., EDGE);
+        ui.c.clip = ui.c.screen;
+        if b.frame_ms.is_some() || clip.is_some() {
+            ui.hit(preview, Action::Cycle, "Toggle animation preview");
+        }
+        y += preview_h + 15.;
+        let offset = if clip.is_some() {
+            0
+        } else {
+            self.frame / 4 * 4
+        };
+        let count = (n - offset).min(4);
+        let step = if n > 4 { (w - 54.) / 4. } else { w / 4. };
+        if n > 4 {
+            ui.button(
+                rect(x, y + 7., 24., step - 8.),
+                Action::Frames(-1),
+                "‹",
+                false,
+            );
+            ui.button(
+                rect(x + w - 24., y + 7., 24., step - 8.),
+                Action::Frames((offset + 4 - self.frame) as i32),
+                "›",
+                false,
+            );
+        }
+        let left = x + (w - step * count as f32) / 2.;
+        for j in 0..count {
+            let i = clip.map_or(offset + j, |c| c.frames[j]);
+            let a = rect(left + j as f32 * step + 3., y, step - 6., step);
+            let hint = if self.lib.strips.contains_key(&self.brush) {
+                format!("Frame {} · {} × {} px", i + 1, uv.w, uv.h)
+            } else {
+                let [col, row, _, _] = b.frames[i];
+                format!("Frame {}   R{}C{}", i + 1, row + 1, col + 1)
+            };
+            ui.artwork(
+                a,
+                self.lib.uv(self.brush, i),
+                i == self.frame,
+                Action::Frame(i),
+                &hint,
+            );
+        }
+        y += step + 17.;
+        for (i, (cmd, shape, name)) in [
+            (Command::Copy, COPY, "Copy"),
+            (Command::Paste, PASTE, "Paste"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let a = rect(x + i as f32 * (w / 2. + 5.), y, w / 2. - 5., 44.);
+            ui.c.button(a, false, a.has(self.mouse));
+            ui.icon(
+                rect(a.x + 5., a.y + 3., 34., 38.),
+                Action::Host(cmd),
+                shape,
+                name,
+                false,
+                true,
+            );
+            ui.c.text(
+                name,
+                rect(a.x + 39., a.y, a.w - 44., a.h),
+                16.,
+                Face::Body,
+                TEXT,
+                true,
+            );
+            ui.hit(
+                a,
+                Action::Host(cmd),
+                &format!("{name} frame {}", self.frame + 1),
+            );
+        }
+        ui.c.label(
+            &format!("{} × {} px", uv.w, uv.h),
+            rect(x, y + 47., w, 32.),
+            18.,
+            TEXT,
+        );
+    }
+}
+
+impl Editor {
+    // Capture the outgoing 3D view once. HUD, inspector, minimap and inputs
+    // stay live, even while the world is fading through a solid color.
+    fn prepare_entry(&mut self, size: [u32; 2], scale: f32, area: Rect, now: u64) {
+        let Some(entry) = &mut self.entry else { return };
+        if entry.timeline.sample(now).finished {
+            self.clear_entry();
+            return;
+        }
+        if entry.captured {
+            return;
+        }
+        let s = &entry.source;
+        let asset = if let Some(d) = self.draft.as_ref()
+            && self
+                .playing
+                .as_ref()
+                .is_some_and(|session| session.editor.map == s.map)
+        {
+            d.book.current()
+        } else {
+            self.state.project.styles.get(s.style)
+        };
+        let mut source = Box::new(Canvas::new());
+        source.begin(size, scale);
+        source.minute = self.canvas.minute;
+        self.lib.sync_palette(&mut source, &asset.colors);
+        if source.mapped_pixels.is_some() {
+            self.canvas.mapping = None;
+        }
+        let view = View {
+            lib: &self.lib,
+            map: &self.state.project.maps[s.map],
+            camera: s.camera,
+            time: now as f32 / 1000.,
+            opened: &s.opened,
+            preview: None,
+        };
+        view.scene(&mut source, area, None, asset);
+        self.canvas.capture = Some(source);
+        entry.captured = true;
+    }
+}
+fn overlay(canvas: &mut Canvas, r: Rect, entry: Option<&Entry>, now: u64) {
+    let Some(entry) = entry else { return };
+    let sample = entry.timeline.sample(now);
+    if sample.mix < 1. {
+        let tint = [1., 1., 1., 1. - sample.mix];
+        let screen = canvas.screen;
+        let uv = rect(
+            r.x / screen.w,
+            r.y / screen.h,
+            r.w / screen.w,
+            r.h / screen.h,
+        );
+        canvas.quad(r, uv, tint, tint, 20);
+    }
+    if sample.cover > 0. {
+        let mut tint = rgb(entry.timeline.transition.color);
+        tint[3] = sample.cover;
+        canvas.fill(r, tint);
+    }
+}

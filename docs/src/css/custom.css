@@ -1,0 +1,111 @@
+@font-face {
+  font-family: Cinzel;
+  src: url('/fonts/Cinzel-Variable.ttf') format('truetype');
+  font-weight: 400 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Roboto;
+  src: url('/fonts/Roboto-Variable.ttf') format('truetype');
+  font-weight: 100 900;
+  font-display: swap;
+}
+html[data-theme='dark'] {
+  --ifm-background-color: #131a20;
+  --ifm-background-surface-color: #1a232b;
+  --ifm-color-primary: #ffb469;
+  --ifm-color-primary-dark: #ff9f40;
+  --ifm-color-primary-light: #ffc990;
+  --ifm-link-hover-color: #ffdbb1;
+  --ifm-font-color-base: #d0d5d7;
+  --ifm-heading-color: #f8e7cc;
+  --ifm-font-family-base: Roboto, sans-serif;
+  --ifm-heading-font-family: Cinzel, Georgia, serif;
+  --ifm-heading-font-weight: 550;
+  --ifm-navbar-background-color: #0e141b;
+  --ifm-navbar-height: 4.25rem;
+  --ifm-navbar-padding-horizontal: max(6.5vw, (100% - 1190px) / 2);
+  --ifm-navbar-link-color: #e6dfd5;
+  --ifm-toc-border-color: #39424a;
+  --ifm-menu-color: #bcc6ce;
+  --ifm-menu-color-background-active: #ffb46912;
+  --ifm-color-emphasis-300: #414d57;
+  --ifm-code-background: #222e38;
+  --ifm-color-content-secondary: #acb7c0;
+}
+.navbar {border-bottom: 1px solid #584536; box-shadow: none}
+.navbar__brand {gap: 14px; margin: 0}
+.navbar__brand::before {
+  content: '';
+  display: block;
+  background: url('/img/interface.png') 0 -128px / 512px 448px;
+  width: 40px;
+  height: 48px;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 8px #ff882444);
+}
+.navbar__title {font: 550 1.29rem var(--ifm-heading-font-family); color: var(--ifm-heading-color)}
+@media(min-width: 997px) {
+  .navbar__items--right {
+    --link-space: clamp(.45rem, 2.6vw - 1.2rem, 1.15rem);
+    flex: 0 0 auto;
+  }
+  .navbar__items--right .navbar__link {padding-inline: var(--link-space)}
+  .navbar__link:not(.community-link) + .community-link {
+    margin-left: var(--link-space);
+    padding-left: calc(1.5 * var(--link-space));
+    border-left: 1px solid #584536;
+  }
+}
+.navbar__items--right .navbar__link:last-child {padding-right: 0}
+.footer--dark {--ifm-footer-background-color: #0c1117; border-top: 1px solid #323a40}
+.footer__copyright {font-size: .85rem; color: #a0a9b0}
+.theme-doc-sidebar-menu {font-size: .96rem}
+.theme-doc-sidebar-container {background: #10171d}
+.theme-doc-markdown {padding-bottom: 1rem}
+.markdown h1, .markdown h1:first-child, article header h1 {font-size: clamp(2rem,3.5vw,3.25rem); line-height: 1.2}
+.markdown h2 {font-size: 1.7rem}
+.markdown strong {color: #f3dfc2; font-weight: 600}
+.markdown img {border: 1px solid #816441; padding: 4px; background: #0b1116}
+.markdown a[href$=".png"] img {cursor: zoom-in}
+.markdown a[href$=".png"]:hover img {border-color: var(--ifm-color-primary)}
+.markdown kbd {color: #fff2de; background: #212c36; border-color: #626d77}
+.markdown li + li {margin-top: .55rem}
+.table-of-contents {font-size: .91rem}
+.pagination-nav__link {border-color: #485059}
+.chapters label {display: block; font-weight: 540; margin-bottom: .35rem}
+.chapters input {
+  width: 100%;
+  padding: .8rem 1rem;
+  font: inherit;
+  color: inherit;
+  background: #0e151b;
+  border-radius: 3px;
+  border: 1px solid #55616a;
+  margin-bottom: .75rem;
+}
+.chapters a {display: block; border-bottom: 1px solid #39434a; padding: .9rem 0}
+.chapters a strong {font: 550 1.22rem var(--ifm-heading-font-family); color: var(--ifm-color-primary)}
+.chapters a span {display: block; color: var(--ifm-font-color-base); margin-top: .25rem}
+.chapters a:hover {text-decoration: none}
+.chapters a:hover strong {text-decoration: underline}
+:focus-visible {outline: 2px solid #ffce86; outline-offset: 3px}
+@media(min-width: 997px) {
+  .theme-doc-markdown {font-size: 1.075rem; line-height: 1.75}
+  .theme-doc-breadcrumbs {margin-top: 1rem}
+  .theme-doc-markdown, .theme-doc-breadcrumbs, .pagination-nav {padding-inline: min(2vw, 36px)}
+  .theme-doc-sidebar-menu {padding: 20px 10px}
+}
+@media(min-width: 997px) and (max-width: 1100px) {
+  html[data-theme='dark'] {--ifm-navbar-padding-horizontal: 3.5vw}
+}
+@media(max-width: 996px) {
+  html[data-theme='dark'] {
+    --ifm-navbar-padding-horizontal: 1rem;
+    --ifm-navbar-sidebar-width: max(83vw, min(286px, 100vw));
+  }
+  .navbar__title {font-size: clamp(.98rem,4.4vw,1.2rem)}
+  .navbar__brand {gap: 8px}
+  .navbar__toggle {margin-right: 14px}
+  .navbar__items--right:empty {display:none}
+}

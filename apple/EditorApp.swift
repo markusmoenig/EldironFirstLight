@@ -1,0 +1,362 @@
+import SwiftUI
+import Combine
+import QuartzCore
+import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+struct Adventure: FileDocument {
+    static let readableContentTypes: [UTType] = [.data]
+    var bytes: Data
+    init(_ bytes: Data) { self.bytes = bytes }
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        bytes = data
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: bytes)
+    }
+}
+
+@MainActor
+final class Session: ObservableObject {
+    @Published var opening = false
+    @Published var saving = false
+    @Published var discard = false
+    @Published var problem = false
+    @Published var searching = false
+    @Published var renaming = false
+    @Published var lospec = false
+    var pending: FLCommand = FLNone
+    var project: Adventure?
+    var host: UnsafeMutableRawPointer?
+    var layer: CAMetalLayer?
+    var scale: CGFloat = 1
+
+    func attach(_ metal: CAMetalLayer) {
+        layer = metal
+        host = fl_create(Unmanaged.passUnretained(metal).toOpaque())
+        if host == nil { problem = true }
+    }
+    deinit { if let host { fl_destroy(host) } }
+
+    func render() {
+        guard let host, let layer, layer.bounds.width > 0, layer.bounds.height > 0 else { return }
+        fl_render(host, UInt32(layer.bounds.width * scale), UInt32(layer.bounds.height * scale), Float(scale))
+    }
+    func pointer(_ p: CGPoint, _ phase: UInt32) {
+        guard let host else { return }
+        let cmd = fl_pointer(host, phase, Float(p.x * scale), Float(p.y * scale))
+        if cmd != FLNone { perform(cmd) }
+    }
+    func scroll(at p: CGPoint, dx: CGFloat, dy: CGFloat, precise: Bool = true, zoom: Bool = false) {
+        guard let host else { return }
+        let unit = precise ? scale : 1
+        fl_scroll(host, Float(p.x * scale), Float(p.y * scale), Float(dx * unit), Float(dy * unit), precise, zoom)
+    }
+    func magnify(at p: CGPoint, factor: CGFloat) {
+        guard let host else { return }
+        fl_magnify(host, Float(p.x * scale), Float(p.y * scale), Float(factor))
+    }
+    func key(_ key: String, phase: UInt32 = 0) {
+        if let host { fl_key(host, key, phase) }
+    }
+    func clearKeys() {
+        if let host { fl_clear_keys(host) }
+    }
+    func read(_ data: Data, artwork: Bool) {
+        guard let host else { return }
+        problem = !data.withUnsafeBytes {
+            fl_read(host, artwork, $0.bindMemory(to: UInt8.self).baseAddress, data.count)
+        }
+    }
+    func perform(_ cmd: FLCommand, confirmed: Bool = false) {
+        guard let host else { return }
+        clearKeys()
+        if !confirmed && (cmd == FLNew || cmd == FLOpen) && fl_dirty(host) {
+            pending = cmd
+            discard = true
+            return
+        }
+        if cmd == FLNew { fl_reset(host) }
+        if cmd == FLOpen { opening = true }
+        if cmd == FLRename { renaming = true }
+        if cmd == FLLospec { lospec = true }
+        if cmd == FLSearch {
+            #if os(iOS)
+            searching = true
+            #endif
+        }
+        if cmd == FLSave || cmd == FLCopy {
+            var count = 0
+            guard let ptr = fl_bytes(host, cmd == FLCopy, &count) else { problem = true; return }
+            let data = Data(bytes: ptr, count: count)
+            if cmd == FLSave { project = Adventure(data); saving = true; return }
+            #if os(macOS)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setData(data, forType: .png)
+            #else
+            UIPasteboard.general.image = UIImage(data: data)
+            #endif
+        }
+        if cmd == FLPaste {
+            #if os(macOS)
+            let data = NSPasteboard.general.data(forType: .png) ??
+                NSPasteboard.general.data(forType: .tiff).flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }
+            #else
+            let data = UIPasteboard.general.image?.pngData()
+            #endif
+            if let data { read(data, artwork: true) } else { problem = true }
+        }
+    }
+}
+
+#if os(macOS)
+final class MetalView: NSView {
+    weak var session: Session?
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override func viewDidMoveToWindow() {
+        window?.acceptsMouseMovedEvents = true
+        window?.makeFirstResponder(self)
+        viewDidChangeBackingProperties()
+    }
+    override func viewDidChangeBackingProperties() {
+        session?.scale = window?.backingScaleFactor ?? 1
+        layer?.contentsScale = session?.scale ?? 1
+    }
+    private func send(_ e: NSEvent, _ phase: UInt32) {
+        session?.pointer(convert(e.locationInWindow, from: nil), phase)
+    }
+    override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(self); send(event, 1) }
+    override func mouseUp(with event: NSEvent) { send(event, 2) }
+    override func mouseDragged(with event: NSEvent) { send(event, 0) }
+    override func mouseMoved(with event: NSEvent) { send(event, 0) }
+    override func rightMouseDown(with event: NSEvent) { send(event, 3) }
+    override func rightMouseDragged(with event: NSEvent) { send(event, 0) }
+    override func rightMouseUp(with event: NSEvent) { send(event, 2) }
+    override func scrollWheel(with event: NSEvent) {
+        session?.scroll(at: convert(event.locationInWindow, from: nil),
+                        dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
+                        precise: event.hasPreciseScrollingDeltas,
+                        zoom: event.modifierFlags.contains(.command))
+    }
+    override func magnify(with event: NSEvent) {
+        session?.magnify(at: convert(event.locationInWindow, from: nil), factor: 1 + event.magnification)
+    }
+    private func input(_ event: NSEvent) -> String {
+        let special: [UInt16:String] = [48:"Tab", 53:"Escape", 51:"Backspace", 36:"Enter",
+                                         123:"Left", 124:"Right", 125:"Down", 126:"Up"]
+        return special[event.keyCode] ?? event.charactersIgnoringModifiers?.lowercased() ?? ""
+    }
+    override func keyDown(with event: NSEvent) {
+        let key = input(event)
+        if !event.isARepeat || key == "Backspace" { session?.key(key, phase: 1) }
+    }
+    override func keyUp(with event: NSEvent) {
+        session?.key(input(event), phase: 2)
+    }
+    override func resignFirstResponder() -> Bool {
+        session?.clearKeys()
+        return super.resignFirstResponder()
+    }
+}
+struct Surface: NSViewRepresentable {
+    var session: Session
+    func makeNSView(context: Context) -> MetalView {
+        let view = MetalView()
+        let layer = CAMetalLayer()
+        view.layer = layer
+        view.wantsLayer = true
+        view.session = session
+        session.attach(layer)
+        return view
+    }
+    func updateNSView(_ view: MetalView, context: Context) {}
+}
+#else
+final class MetalView: UIView {
+    override class var layerClass: AnyClass { CAMetalLayer.self }
+    weak var session: Session?
+    var start: CGPoint?
+    var scrolling = false
+    var last: CGPoint = .zero
+    // Trackpad gestures arrive independently of direct touches on iPad.
+    // Leave drawing, dragging and palette taps with the touch handlers.
+    func installTrackpadGestures() {
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(trackpadScroll(_:)))
+        pan.allowedScrollTypesMask = .continuous
+        pan.allowedTouchTypes = []
+        addGestureRecognizer(pan)
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(trackpadPinch(_:)))
+        pinch.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
+        addGestureRecognizer(pinch)
+    }
+    @objc private func trackpadScroll(_ gesture: UIPanGestureRecognizer) {
+        let d = gesture.translation(in: self)
+        gesture.setTranslation(.zero, in: self)
+        session?.scroll(at: gesture.location(in: self), dx: d.x, dy: d.y)
+    }
+    @objc private func trackpadPinch(_ gesture: UIPinchGestureRecognizer) {
+        session?.magnify(at: gesture.location(in: self), factor: gesture.scale)
+        gesture.scale = 1
+    }
+    override var canBecomeFirstResponder: Bool { true }
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { becomeFirstResponder() }
+        contentScaleFactor = window?.screen.scale ?? 1
+        session?.scale = contentScaleFactor
+    }
+    private func input(_ press: UIPress, releasing: Bool = false) -> String? {
+        guard let key = press.key, releasing || key.modifierFlags.intersection([.command, .control, .alternate]).isEmpty else { return nil }
+        switch key.keyCode {
+        case .keyboardLeftArrow: return "Left"
+        case .keyboardRightArrow: return "Right"
+        case .keyboardUpArrow: return "Up"
+        case .keyboardDownArrow: return "Down"
+        case .keyboardEscape: return "Escape"
+        case .keyboardTab: return "Tab"
+        default:
+            let letter = key.charactersIgnoringModifiers.lowercased()
+            return letter.count == 1 && letter.first?.isLetter == true || ["1", "2", "3", "4", "5"].contains(letter) ? letter : nil
+        }
+    }
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        var unhandled = presses
+        for press in presses {
+            guard let key = input(press) else { continue }
+            session?.key(key, phase: 1)
+            unhandled.remove(press)
+        }
+        if !unhandled.isEmpty { super.pressesBegan(unhandled, with: event) }
+    }
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        for press in presses {
+            if let key = input(press, releasing: true) { session?.key(key, phase: 2) }
+        }
+        super.pressesEnded(presses, with: event)
+    }
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        session?.clearKeys()
+        super.pressesCancelled(presses, with: event)
+    }
+    override func resignFirstResponder() -> Bool {
+        session?.clearKeys()
+        return super.resignFirstResponder()
+    }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if !isFirstResponder { becomeFirstResponder() }
+        guard let p = touches.first?.location(in: self) else { return }
+        last = p
+        if p.x < bounds.width * 0.21 { start = p }
+        else { session?.pointer(p, 1) }
+    }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let p = touches.first?.location(in: self) else { return }
+        if let start {
+            if abs(p.y - start.y) > 4 { scrolling = true }
+            if scrolling { session?.scroll(at: start, dx: 0, dy: p.y - last.y) }
+        } else { session?.pointer(p, 0) }
+        last = p
+    }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let start, !scrolling { session?.pointer(start, 1) }
+        session?.pointer(last, 2)
+        scrolling = false
+        start = nil
+    }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        session?.pointer(last, 2)
+        scrolling = false
+        start = nil
+    }
+}
+struct Surface: UIViewRepresentable {
+    var session: Session
+    func makeUIView(context: Context) -> MetalView {
+        let view = MetalView()
+        view.session = session
+        view.installTrackpadGestures()
+        session.attach(view.layer as! CAMetalLayer)
+        return view
+    }
+    func updateUIView(_ view: MetalView, context: Context) {}
+}
+#endif
+
+struct Workspace: View {
+    @StateObject var session = Session()
+    @State var search = ""
+    @State var styleName = ""
+    @State var paletteQuery = ""
+    @Environment(\.scenePhase) var phase
+    let timer = Timer.publish(every: 1.0/30, on: .main, in: .common).autoconnect()
+    var body: some View {
+        Surface(session: session)
+            .onReceive(timer) { _ in if phase == .active { session.render() } }
+            .onChange(of: phase) { _, _ in session.clearKeys() }
+            .alert("Discard unsaved changes?", isPresented: $session.discard) {
+                Button("Discard", role: .destructive) { session.perform(session.pending, confirmed: true) }
+                Button("Cancel", role: .cancel) {}
+            }
+            .alert("Could not complete this operation", isPresented: $session.problem) { Button("OK") {} }
+            .alert("Find a Lospec palette", isPresented: $session.lospec) {
+                TextField("Palette name or link", text: $paletteQuery)
+                Button("Find") {
+                    for c in paletteQuery.prefix(160) { session.key(String(c)) }
+                    session.key("Enter")
+                }
+                Button("Cancel", role: .cancel) { session.key("Escape") }
+            }
+            .alert("Rename", isPresented: $session.renaming) {
+                TextField("Name", text: $styleName)
+                Button("Rename") {
+                    for c in styleName.prefix(32) { session.key(String(c)) }
+                    session.key("Enter")
+                    styleName = ""
+                }
+                Button("Cancel", role: .cancel) { session.key("Escape"); styleName = "" }
+            }
+            .alert("Find brushes", isPresented: $session.searching) {
+                TextField("Name or role", text: $search)
+                Button("Find") {
+                    session.key("Escape")
+                    session.key("/")
+                    session.key(search)
+                    session.key("Enter")
+                }
+                Button("Clear") { search = ""; session.key("Escape") }
+            }
+            .fileImporter(isPresented: $session.opening, allowedContentTypes: [.data]) { result in
+                guard let url = try? result.get() else { return }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                do { session.read(try Data(contentsOf: url), artwork: false) }
+                catch { session.problem = true }
+            }
+            .fileExporter(isPresented: $session.saving, document: session.project,
+                          contentType: .data, defaultFilename: "Adventure.efl") { result in
+                if case .success = result, let h = session.host { fl_saved(h) }
+            }
+    }
+}
+
+@main
+struct FirstLight: App {
+    var body: some Scene {
+        WindowGroup("Eldiron: First Light") {
+            Workspace()
+                .preferredColorScheme(.dark)
+                #if os(macOS)
+                .frame(minWidth: 850, minHeight: 580)
+                #endif
+        }
+        #if os(macOS)
+        .defaultSize(width: 1280, height: 800)
+        #endif
+    }
+}

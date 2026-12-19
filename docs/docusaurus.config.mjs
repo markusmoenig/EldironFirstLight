@@ -1,0 +1,68 @@
+const site = new URL(process.env.SITE_URL || 'http://localhost:3000/');
+
+const communityLinks = [
+  {label: 'Patreon', href: 'https://www.patreon.com/eldiron'},
+  {label: 'YouTube', href: 'https://www.youtube.com/channel/UCCmrO356zLQv_m8dPEqBUfA'},
+  {label: 'GitHub', href: 'https://github.com/markusmoenig/EldironFirstLight'},
+];
+
+/** @type {import('@docusaurus/types').Config} */
+const config = {
+  title: 'Eldiron: First Light',
+  tagline: 'A first-person RPG maker',
+  url: site.origin,
+  baseUrl: site.pathname,
+  trailingSlash: true,
+  favicon: 'img/lantern.png',
+  onBrokenLinks: 'throw',
+  onBrokenAnchors: 'throw',
+  markdown: {hooks: {onBrokenMarkdownLinks: 'throw'}},
+  presets: [
+    [
+      'classic',
+      {
+        docs: {
+          path: 'how-to',
+          routeBasePath: 'guide',
+          sidebarPath: './sidebars.mjs',
+        },
+        blog: {
+          path: 'journal',
+          routeBasePath: 'journal',
+          blogTitle: 'Development journal',
+          blogDescription: 'Design and engineering notes from Eldiron: First Light.',
+          blogSidebarCount: 0,
+          showReadingTime: false,
+        },
+        theme: {customCss: './src/css/custom.css'},
+      },
+    ],
+  ],
+  themeConfig: {
+    colorMode: {defaultMode: 'dark', disableSwitch: true},
+    navbar: {
+      title: 'Eldiron: First Light',
+      items: [
+        {to: '/', exact: true, label: 'Home', position: 'right'},
+        {to: '/guide/', label: 'Guide', position: 'right'},
+        {to: '/#screenshots', label: 'Screenshots', position: 'right', activeBaseRegex: '^$'},
+        {to: '/#styles', label: 'Styles', position: 'right', activeBaseRegex: '^$'},
+        {to: '/journal/', label: 'Journal', position: 'right'},
+        ...communityLinks.map(link => ({...link, position: 'right', className: 'community-link'})),
+      ],
+    },
+    footer: {
+      style: 'dark',
+      links: [
+        {label: 'Home', to: '/'},
+        {label: 'Creator’s guide', to: '/guide/'},
+        {label: 'Development journal', to: '/journal/'},
+        ...communityLinks,
+        {label: 'Ultimate RPG Creator', href: 'https://ultimaterpg.app/'},
+      ],
+      copyright: 'Eldiron: First Light by Markus Moenig',
+    },
+  },
+};
+
+export default config;

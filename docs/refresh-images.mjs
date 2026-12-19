@@ -1,0 +1,36 @@
+import sharp from 'sharp';
+import {copyFileSync, mkdirSync, readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {execFileSync} from 'node:child_process';
+
+const project = new URL('../', import.meta.url);
+const captures = {
+  terrain_previews: ['valley', 'terrain-paint', 'under-bridge'],
+  render_tavern: ['tavern', 'gallery', 'tavern-plan'],
+  render_overland: ['map-settings', 'overland-dusk'],
+  render_previews: ['mixed', 'skeleton'],
+  render_style_inspector: ['style-inspector'],
+  render_output_palette: ['output'],
+  render_styles: [0, 1, 2, 3, 4].map(i => 'styles/crypt-' + i),
+};
+
+execFileSync('cargo', ['test', '--locked', '--lib', '--', '--ignored', ...Object.keys(captures)], {
+  cwd: fileURLToPath(project), stdio: 'inherit',
+});
+const images = new URL('./static/img/', import.meta.url);
+mkdirSync(new URL('styles/', images), {recursive: true});
+for (const name of Object.values(captures).flat()) {
+  copyFileSync(new URL('target/' + name + '.png', project), new URL(name + '.png', images));
+}
+copyFileSync(new URL('assets/first-light-ui.png', project), new URL('interface.png', images));
+copyFileSync(new URL('apple/Assets.xcassets/AppIcon.appiconset/Mac-32@2x.png', project), new URL('lantern.png', images));
+
+const shots = JSON.parse(readFileSync(new URL('./src/screenshots.json', import.meta.url), 'utf8'));
+const thumbnails = new URL('thumbnails/', images);
+mkdirSync(thumbnails, {recursive: true});
+for (const {file} of shots) {
+  await sharp(fileURLToPath(new URL(file + '.png', images)))
+    .resize(720, 450, {fit: 'contain', background: '#0c1117'})
+    .webp({quality: 86})
+    .toFile(fileURLToPath(new URL(file + '.webp', thumbnails)));
+}

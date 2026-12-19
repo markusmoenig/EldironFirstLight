@@ -1,0 +1,606 @@
+use super::art;
+pub use crate::architecture::{DIRECTIONS, HEADROOM, LIMIT, Level, STEPS, STOREY, Span, Surface};
+pub type Cells = BTreeMap<Point, Cell>;
+pub type Doors = std::collections::BTreeSet<(Level, Point)>;
+use rpg_visual::{MapVisual, Transition, TransitionKind, WorldClock};
+
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, Debug)]
+pub struct Gate {
+    #[serde(default)]
+    pub walk_in: bool,
+    pub map: u32,
+    // Return passages may lead to a particular exit on the destination.
+    pub arrival: Option<Arrival>,
+}
+#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize, Debug)]
+pub struct Arrival {
+    #[serde(default)]
+    pub level: Level,
+    pub point: Point,
+    /// Clockwise quarter turns from north.
+    pub facing: u8,
+}
+impl Arrival {
+    pub fn valid(self) -> bool {
+        self.level.unsigned_abs() <= LIMIT as u16
+            && self.facing <= 3
+            && self.point.iter().all(|v| v.unsigned_abs() <= 100000)
+    }
+    pub fn camera(self) -> Camera {
+        Camera {
+            level: self.level,
+            x: self.point[0] as f32,
+            y: self.point[1] as f32,
+            yaw: f32::from(self.facing) * std::f32::consts::FRAC_PI_2,
+            pitch: 0.,
+        }
+    }
+}
+use crate::BrushId;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+pub type Point = [i32; 2];
+pub const FIREPLACE: BrushId = 442;
+pub const LOG_FIRE: BrushId = 610;
+pub const TORCH: BrushId = 294;
+pub const TIMBER: BrushId = 252;
+pub const WALL: BrushId = 171;
+pub const FLOOR: BrushId = 177;
+
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, Debug)]
+pub struct Light {
+    pub radius: f32,
+    pub intensity: f32,
+    pub flicker: bool,
+    pub tint: usize,
+}
+impl Default for Light {
+    fn default() -> Self {
+        Self {
+            radius: 5.,
+            intensity: 1.,
+            flicker: true,
+            tint: 0,
+        }
+    }
+}
+pub const TINTS: [[f32; 3]; 4] = [
+    [1., 0.48, 0.065],
+    [0.12, 0.84, 1.],
+    [0.74, 0.27, 1.],
+    [0.47, 1., 0.41],
+];
+impl Light {
+    pub fn power(self, time: f32) -> f32 {
+        self.intensity
+            * if self.flicker {
+                0.94 + 0.06 * (time * 11.).sin() + 0.04 * (time * 21.).sin()
+            } else {
+                1.
+            }
+    }
+}
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, Debug)]
+pub struct Cell {
+    #[serde(default, skip_serializing_if = "Surface::flat")]
+    pub surface: Surface,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gate: Option<Gate>,
+    /// Manual artwork takes priority over steep ground's automatic rock.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub painted_floor: bool,
+    pub floor: BrushId,
+    pub wall: Option<BrushId>,
+    pub object: Option<BrushId>,
+    pub light: Option<Light>,
+}
+impl Default for Cell {
+    fn default() -> Self {
+        Self {
+            painted_floor: false,
+            floor: FLOOR,
+            surface: Surface::default(),
+            gate: None,
+            wall: None,
+            object: None,
+            light: None,
+        }
+    }
+}
+impl Cell {
+    pub fn top(self) -> BrushId {
+        self.object.or(self.wall).unwrap_or(self.floor)
+    }
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct Storey {
+    #[serde(with = "cells")]
+    pub cells: Cells,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct Map {
+    #[serde(default, skip_serializing_if = "crate::terrain::Terrain::is_empty")]
+    pub terrain: crate::terrain::Terrain,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub storeys: BTreeMap<Level, Storey>,
+    #[serde(default)]
+    pub id: u32,
+    #[serde(default)]
+    pub visual: MapVisual,
+    #[serde(default)]
+    pub arrival: Arrival,
+    pub name: String,
+    #[serde(with = "cells")]
+    pub cells: BTreeMap<Point, Cell>,
+}
+mod cells {
+    use super::*;
+    pub fn serialize<S: serde::Serializer>(
+        v: &BTreeMap<Point, Cell>,
+        s: S,
+    ) -> Result<S::Ok, S::Error> {
+        v.iter().collect::<Vec<_>>().serialize(s)
+    }
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(
+        d: D,
+    ) -> Result<BTreeMap<Point, Cell>, D::Error> {
+        Ok(Vec::<(Point, Cell)>::deserialize(d)?.into_iter().collect())
+    }
+}
+impl Map {
+    pub fn new(name: &str) -> Self {
+        Self {
+            terrain: Default::default(),
+            storeys: BTreeMap::new(),
+            id: 0,
+            visual: Default::default(),
+            arrival: Default::default(),
+            name: name.into(),
+            cells: BTreeMap::new(),
+        }
+    }
+    pub(super) fn link(&mut self, p: Point, map: u32, arrival: Option<Arrival>) {
+        let cell = self.cells.entry(p).or_default();
+        cell.object = Some(art::OAK_DOOR);
+        cell.gate = Some(Gate {
+            map,
+            arrival,
+            walk_in: false,
+        });
+    }
+    pub(super) fn room(&mut self, left: i32, top: i32, right: i32, bottom: i32) {
+        for x in left..=right {
+            for y in top..=bottom {
+                self.cells.insert([x, y], Cell::default());
+            }
+        }
+    }
+    pub fn bounds(&self) -> [i32; 4] {
+        let mut points = self.layers().flat_map(|(_, cells)| cells.keys());
+        let Some(&[x, y]) = points.next() else {
+            return [-9, -6, 9, 6];
+        };
+        points.fold([x, y, x, y], |[l, t, r, b], &[i, j]| {
+            [l.min(i), t.min(j), r.max(i), b.max(j)]
+        })
+    }
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct Replacement {
+    pub brush: BrushId,
+    pub frame: usize,
+    pub pixels: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(from = "ProjectFile")]
+pub struct Project {
+    pub clock: WorldClock,
+    pub maps: Vec<Map>,
+    pub art: Vec<Replacement>,
+    #[serde(skip_serializing_if = "super::styles::StyleBook::is_default")]
+    pub styles: super::styles::StyleBook,
+}
+
+#[derive(Deserialize)]
+struct ProjectFile {
+    #[serde(default)]
+    clock: WorldClock,
+    maps: Vec<Map>,
+    art: Vec<Replacement>,
+    #[serde(default)]
+    styles: super::styles::StyleBook,
+    colors: Option<super::Colors>,
+}
+impl From<ProjectFile> for Project {
+    fn from(file: ProjectFile) -> Self {
+        let mut styles = file.styles;
+        // Projects from the Colors inspector had one project-wide grade.
+        if styles.is_default()
+            && let Some(colors) = file.colors
+            && !colors.is_default()
+        {
+            styles.edit().colors = colors;
+        }
+        let mut maps = file.maps;
+        if maps.iter().all(|m| m.id == 0) {
+            for (i, m) in maps.iter_mut().enumerate() {
+                m.id = i as u32 + 1;
+            }
+        }
+        Self {
+            maps,
+            clock: file.clock,
+            art: file.art,
+            styles,
+        }
+    }
+}
+impl Project {
+    pub fn index(&self, id: u32) -> Option<usize> {
+        self.maps.iter().position(|m| m.id == id)
+    }
+    pub fn starter() -> Self {
+        let mut crypt = Map::new("Crypt");
+        crypt.room(-3, -3, 3, 3);
+        crypt.room(0, -4, 0, 4);
+        // The burial chamber and a small, damp side chapel.
+        crypt.room(-2, -10, 2, -5);
+        crypt.room(-3, -9, 3, -7);
+        crypt.room(-10, -8, -5, -6);
+        crypt.room(-9, -9, -7, -5);
+        crypt.room(-9, -5, -9, -3);
+        // A dogleg passage reaches the old west stores.
+        crypt.room(-7, -1, -4, -1);
+        crypt.room(-12, -3, -8, 1);
+        crypt.room(-11, 2, -8, 3);
+        // The east hall widens into a timber-floored guard post.
+        crypt.room(4, 0, 7, 0);
+        crypt.room(7, -3, 10, 2);
+        crypt.room(9, -2, 12, 1);
+        crypt.room(7, -5, 9, -4);
+        // Broken southern arcade.
+        crypt.room(-1, 5, 4, 7);
+        crypt.room(5, 6, 8, 6);
+        crypt.room(8, 4, 11, 7);
+        for (&[x, y], cell) in &mut crypt.cells {
+            cell.floor = match (x, y) {
+                (-12..=-8, -3..=3) => 392,
+                (7..=12, -5..=2) => art::PLANKS,
+                (-10, -8..=-7) | (-9, -9..=-8) | (-8, -9) | (-5, -6) => 246,
+                (-10..=-5, -9..=-5) => 70,
+                (-2, -7..=-6) | (1, -5) => 178,
+                (4, 5) | (1, 7) | (3, 6) | (8, 6) | (9, 5) => 182,
+                (8..=9, 4) | (8, 5) | (11, 6..=7) | (10, 7) => 246,
+                _ => FLOOR,
+            };
+        }
+        for (x, y, id) in [
+            (0, -4, 389),
+            (0, 4, 389),
+            (-7, -1, 389),
+            (6, 0, 389),
+            (-9, -4, 389),
+            (-2, -3, TORCH),
+            (-3, -9, TORCH),
+            (3, -9, TORCH),
+            (-12, -2, TORCH),
+            (-8, 3, TORCH),
+            (-7, -8, 311),
+            (9, -5, TORCH),
+            (12, 1, TORCH),
+            (3, 7, TORCH),
+            (11, 4, TORCH),
+            (0, -7, 737),
+            (2, -2, 712),
+            (-2, -8, 312),
+            (2, -8, 312),
+            (-2, -6, 312),
+            (2, -6, 312),
+            (-8, -8, 713),
+            (-10, -7, 681),
+            (-6, -6, 641),
+            (-8, -6, 682),
+            (-11, -3, 469),
+            (-10, -3, 708),
+            (-8, -2, 710),
+            (-11, 1, 469),
+            (-11, 2, 708),
+            (-10, 2, 509),
+            (-9, 2, 469),
+            (7, -5, 551),
+            (8, -4, 712),
+            (10, -2, 475),
+            (10, -1, 553),
+            (12, -2, 551),
+            (8, 1, 747),
+            (2, 6, 682),
+            (9, 5, 681),
+            (10, 6, 712),
+        ] {
+            let c = crypt
+                .cells
+                .get_mut(&[x, y])
+                .expect("Crypt placement on floor");
+            c.object = Some(id);
+            if matches!(id, TORCH | 311) {
+                c.light = Some(Light {
+                    tint: usize::from(y == -9),
+                    ..Light::default()
+                });
+            }
+        }
+        let mut cellar = Map::new("Cellar");
+        cellar.room(-8, -3, -3, 2);
+        cellar.room(-2, -1, 4, 0);
+        cellar.room(4, -2, 8, 3);
+        let mut vault = Map::new("Vault");
+        vault.room(-5, -4, 5, 4);
+        vault.room(-8, -1, 8, 1);
+        vault.room(-2, -6, 2, 6);
+        // IDs survive renames and changes to the order of the map strip.
+        let mut overland = Map::overland();
+        overland.id = 1;
+        crypt.id = 2;
+        cellar.id = 3;
+        vault.id = 4;
+        use TransitionKind::*;
+        for (map, style, kind, duration_ms, color) in [
+            (&mut overland, None, Blend, 1400, 0),
+            (&mut crypt, Some(0), Fade, 1200, 0x06090e),
+            (&mut cellar, Some(1), Fade, 800, 0x29160e),
+            (&mut vault, Some(2), Blend, 1600, 0),
+        ] {
+            map.visual.style = style;
+            map.visual.entry = Transition {
+                kind,
+                duration_ms,
+                color,
+            };
+        }
+        for (&[x, y], c) in &mut cellar.cells {
+            c.floor = if x.abs() < 3 { 392 } else { art::PLANKS };
+            if matches!((x, y), (-3, 1) | (-3, -2) | (5, 1) | (7, -2)) {
+                c.object = Some(TORCH);
+                c.light = Some(Light {
+                    radius: 7.,
+                    intensity: 1.45,
+                    ..Light::default()
+                });
+            }
+            if (x, y) == (-4, 1) || (x, y) == (-4, -1) || (x, y) == (-5, -2) {
+                c.object = Some(if y < 0 { 708 } else { 469 });
+            }
+            if matches!((x, y), (-8, -3) | (-7, -3) | (7, 3) | (8, 3) | (-8, 1)) {
+                c.object = Some(469);
+            }
+            if (x, y) == (6, -2) {
+                c.object = Some(712);
+            }
+        }
+        for (&[x, y], c) in &mut vault.cells {
+            if x.abs() <= 1 {
+                c.floor = 392;
+            }
+            if x.abs() == 2 && (y == 0 || y == -4) {
+                c.wall = Some(WALL);
+            }
+            if x.abs() == 2 && y.abs() == 3 {
+                c.object = Some(312);
+            }
+            if (x.abs() == 1 && y == -5) || (x.abs() == 2 && y == 1) {
+                c.object = Some(TORCH);
+                c.light = Some(Light {
+                    tint: 1,
+                    flicker: false,
+                    ..Default::default()
+                });
+            }
+            if (x, y) == (0, -3) {
+                c.object = Some(713);
+            }
+        }
+        crypt.arrival = Arrival {
+            level: 0,
+            point: [0, 1],
+            facing: 0,
+        };
+        cellar.arrival = Arrival {
+            level: 0,
+            point: [-7, 0],
+            facing: 1,
+        };
+        vault.arrival = Arrival {
+            level: 0,
+            point: [0, 4],
+            facing: 0,
+        };
+        let mut tavern = Map::tavern();
+        use super::styles::Control::{Ambient, Edge, Fog, Glow, Reach};
+        let mut styles = super::styles::StyleBook::default();
+        let hearth = styles.edit();
+        hearth.name = "Hearthlight".into();
+        hearth.settings_mut().values.extend([
+            (Fog, 20),
+            (Reach, 155),
+            (Ambient, 160),
+            (Edge, 68),
+            (Glow, 110),
+        ]);
+        hearth
+            .settings_mut()
+            .inks
+            .extend([(1, 0x9b6244), (0, 0xffe2c9)]);
+        tavern.visual.style = Some(styles.active);
+        styles.active = 0;
+        tavern.visual.entry = Transition {
+            kind: Fade,
+            duration_ms: 800,
+            color: 0x29160e,
+        };
+        tavern.link(
+            [0, 6],
+            overland.id,
+            Some(Arrival {
+                point: [4, 2],
+                level: 0,
+                facing: 3,
+            }),
+        );
+        // Keep the eastern path to the tavern clear.
+        for x in 1..=6 {
+            overland.cells.insert(
+                [x, 2],
+                Cell {
+                    floor: 70,
+                    ..Default::default()
+                },
+            );
+        }
+        for z in 0..=4 {
+            for x in 6..=9 {
+                if x == 6 && z == 2 {
+                    continue;
+                }
+                overland.cells.insert(
+                    [x, z],
+                    Cell {
+                        wall: Some(WALL),
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+        overland.sculpt_valley();
+        overland.link([6, 2], tavern.id, None);
+        for (map, p) in [(&mut overland, [6, 2]), (&mut tavern, [0, 6])] {
+            map.cells
+                .get_mut(&p)
+                .unwrap()
+                .gate
+                .as_mut()
+                .unwrap()
+                .walk_in = true;
+        }
+        overland.link([0, -6], crypt.id, None);
+        crypt.link(
+            [0, 8],
+            overland.id,
+            Some(Arrival {
+                level: 0,
+                point: [0, -4],
+                facing: 2,
+            }),
+        );
+        crypt.link([-13, 0], cellar.id, None);
+        cellar.link(
+            [-9, 0],
+            crypt.id,
+            Some(Arrival {
+                level: 0,
+                point: [-10, 0],
+                facing: 1,
+            }),
+        );
+        crypt.link([13, 0], vault.id, None);
+        vault.link(
+            [0, 7],
+            crypt.id,
+            Some(Arrival {
+                level: 0,
+                point: [10, 0],
+                facing: 3,
+            }),
+        );
+        Self {
+            clock: WorldClock::default(),
+            maps: vec![overland, crypt, cellar, vault, tavern],
+            art: vec![],
+            styles,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Camera {
+    pub level: Level,
+    pub x: f32,
+    pub y: f32,
+    pub yaw: f32,
+    pub pitch: f32,
+}
+impl Default for Camera {
+    fn default() -> Self {
+        Self {
+            level: 0,
+            x: 0.,
+            y: 0.,
+            yaw: 0.,
+            pitch: 0.,
+        }
+    }
+}
+impl Camera {
+    pub fn point(self) -> Point {
+        [self.x.round() as i32, self.y.round() as i32]
+    }
+    pub fn forward(self) -> [f32; 2] {
+        [self.yaw.sin(), -self.yaw.cos()]
+    }
+}
+
+// The old cemetery. Scatter is deterministic and becomes ordinary editable
+// cells when creating the project.
+impl Map {
+    fn overland() -> Self {
+        let mut m = Self::new("Overland");
+        m.visual.outdoors = true;
+        m.room(-11, -11, 11, 8);
+        for (&[x, y], cell) in &mut m.cells {
+            let n = ((x + 12) * 79 + (y + 12) * 53 + 13 * x * y + 3 * x * x + 7 * y * y)
+                .rem_euclid(101);
+            cell.floor = match (x, y) {
+                (0, -6..=8) => {
+                    if n < 35 {
+                        71
+                    } else {
+                        70
+                    }
+                }
+                (-1, -5..=8) => 69,
+                (1, -5..=8) => 72,
+                _ => [49, 62, 63, 76][n as usize % 4],
+            };
+            if x.abs() <= 2 && (-8..=-6).contains(&y) {
+                if [x, y] != [0, -6] {
+                    cell.wall = Some(WALL);
+                }
+                continue;
+            }
+            cell.object = match (x, y) {
+                (-1 | 1, -5) => {
+                    cell.light = Some(Light {
+                        radius: 4.,
+                        intensity: 0.8,
+                        ..Light::default()
+                    });
+                    Some(TORCH)
+                }
+                (-2 | 2, -4 | -2 | 1 | 4) => Some(312),
+                (-4, -4) | (4, -5) | (-4, 2) | (3, 3) => Some(27),
+                (-3, -5) | (3, -5) | (-3, 0) | (3, 1) => Some(26),
+                (-1 | 1, -3..=8) if n < 22 => Some(37),
+                (-1..=1, -5..=8) => None,
+                _ if x.abs() >= 10 || y <= -10 || y >= 7 => Some(if n < 70 { 26 } else { 25 }),
+                _ if x.abs() > 4 && n < 18 => Some(25 + n as u32 % 3),
+                _ if n < 32 => Some([37, 38, 39, 40, 42][n as usize % 5]),
+                _ => None,
+            };
+        }
+        m
+    }
+}

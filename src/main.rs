@@ -1,0 +1,295 @@
+use eldiron_first_light::editor::{Command, Display, Editor, TITLE};
+use std::{
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use winit::{
+    application::ApplicationHandler,
+    dpi::LogicalSize,
+    event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+    keyboard::{Key, ModifiersState, NamedKey},
+    window::{Theme, Window, WindowId},
+};
+
+const LANTERN: &[u8] = include_bytes!("../apple/Assets.xcassets/AppIcon.appiconset/Mac-256@1x.png");
+
+// Running from Cargo bypasses the Xcode app bundle and its icon catalog.
+#[cfg(target_os = "macos")]
+fn set_dock_icon() {
+    use objc2::{AnyThread, MainThreadMarker};
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::NSData;
+
+    if let Some(main) = MainThreadMarker::new()
+        && let Some(icon) = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(LANTERN))
+    {
+        // SAFETY: winit resumes the application on the main thread. AppKit retains the image.
+        unsafe { NSApplication::sharedApplication(main).setApplicationIconImage(Some(&icon)) };
+    }
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let event_loop = EventLoop::new()?;
+    event_loop.run_app(&mut App::default())?;
+    Ok(())
+}
+
+#[derive(Default)]
+struct App {
+    window: Option<Arc<Window>>,
+    display: Option<Display>,
+    editor: Editor,
+    modifiers: ModifiersState,
+    file: Option<PathBuf>,
+    clipboard: Option<arboard::Clipboard>,
+    next_draw: Option<Instant>,
+}
+
+fn picker() -> rfd::FileDialog {
+    rfd::FileDialog::new().add_filter("First Light project", &["efl"])
+}
+impl App {
+    fn save(&mut self, save_as: bool) -> bool {
+        let path = if !save_as { self.file.clone() } else { None }
+            .or_else(|| picker().set_file_name("Adventure.efl").save_file());
+        let Some(path) = path else { return false };
+        if let Err(e) = std::fs::write(&path, self.editor.encode()) {
+            self.editor.message(format!("Save failed — {e}"));
+            return false;
+        }
+        self.file = Some(path);
+        self.editor.saved();
+        true
+    }
+    fn can_leave(&mut self) -> bool {
+        self.editor.release();
+        if !self.editor.dirty() {
+            return true;
+        }
+        match rfd::MessageDialog::new()
+            .set_title(TITLE)
+            .set_description("Save changes to your adventure?")
+            .set_buttons(rfd::MessageButtons::YesNoCancelCustom(
+                "Save".into(),
+                "Discard".into(),
+                "Cancel".into(),
+            ))
+            .show()
+        {
+            rfd::MessageDialogResult::Custom(s) if s == "Save" => self.save(false),
+            rfd::MessageDialogResult::Custom(s) if s == "Discard" => true,
+            rfd::MessageDialogResult::No => true,
+            rfd::MessageDialogResult::Yes => self.save(false),
+            _ => false,
+        }
+    }
+    fn clipboard(&mut self, copy: bool) -> Result<(), String> {
+        if self.clipboard.is_none() {
+            self.clipboard = Some(arboard::Clipboard::new().map_err(|e| e.to_string())?);
+        }
+        let cb = self.clipboard.as_mut().unwrap();
+        if copy {
+            let img = self.editor.copy();
+            cb.set_image(arboard::ImageData {
+                width: img.width() as usize,
+                height: img.height() as usize,
+                bytes: img.into_raw().into(),
+            })
+            .map_err(|e| e.to_string())?;
+            self.editor.message("Frame copied");
+        } else {
+            let data = cb.get_image().map_err(|_| "Copy an image first")?;
+            self.editor.paste(
+                image::RgbaImage::from_raw(
+                    data.width as u32,
+                    data.height as u32,
+                    data.bytes.into_owned(),
+                )
+                .ok_or("Invalid clipboard image")?,
+            );
+        }
+        Ok(())
+    }
+    fn command(&mut self, cmd: Command) {
+        self.editor.clear_keys();
+        self.editor.release();
+        match cmd {
+            Command::New => {
+                if self.can_leave() {
+                    self.file = None;
+                    self.editor.new_project();
+                }
+            }
+            Command::Open => {
+                if self.can_leave()
+                    && let Some(p) = picker().pick_file()
+                {
+                    match std::fs::read(&p)
+                        .map_err(|e| e.to_string())
+                        .and_then(|bytes| self.editor.load(&bytes))
+                    {
+                        Ok(()) => {
+                            self.file = Some(p);
+                            self.editor.message("Project opened");
+                        }
+                        Err(e) => self.editor.message(format!("Open failed — {e}")),
+                    }
+                }
+            }
+            Command::Save | Command::SaveAs => {
+                self.save(cmd == Command::SaveAs);
+            }
+            Command::Undo | Command::Redo => self.editor.history(cmd == Command::Redo),
+            Command::Paste if self.editor.finding_palette() => {
+                match arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
+                    Ok(text) => self.editor.key(text.trim()),
+                    Err(_) => self.editor.message("Copy a palette name or link"),
+                }
+            }
+            Command::Copy | Command::Paste => {
+                if let Err(e) = self.clipboard(cmd == Command::Copy) {
+                    self.editor.message(e);
+                }
+            }
+        }
+    }
+    fn keyboard(&mut self, event: winit::event::KeyEvent) {
+        let key = match event.logical_key {
+            Key::Character(c) if self.editor.renaming() => c.to_string(),
+            Key::Character(c) => c.to_lowercase(),
+            Key::Named(NamedKey::Escape) => "Escape".into(),
+            Key::Named(NamedKey::Tab) => "Tab".into(),
+            Key::Named(NamedKey::Backspace) => "Backspace".into(),
+            Key::Named(NamedKey::Enter) => "Enter".into(),
+            Key::Named(NamedKey::ArrowLeft) => "Left".into(),
+            Key::Named(NamedKey::ArrowRight) => "Right".into(),
+            Key::Named(NamedKey::ArrowUp) => "Up".into(),
+            Key::Named(NamedKey::ArrowDown) => "Down".into(),
+            Key::Named(NamedKey::Space) => " ".into(),
+            _ => return,
+        };
+        if event.state.is_pressed() {
+            if event.repeat && !(self.editor.searching() && key == "Backspace") {
+                return;
+            }
+            let shift = self.modifiers.shift_key();
+            if self.modifiers.super_key() || self.modifiers.control_key() {
+                let cmd = match key.as_str() {
+                    "n" => Command::New,
+                    "s" if shift => Command::SaveAs,
+                    "s" => Command::Save,
+                    "o" => Command::Open,
+                    "c" => Command::Copy,
+                    "v" => Command::Paste,
+                    "z" if shift => Command::Redo,
+                    "z" => Command::Undo,
+                    "y" => Command::Redo,
+                    _ => return,
+                };
+                self.command(cmd);
+            } else {
+                self.editor.key_down(&key);
+            }
+        } else {
+            self.editor.key_up(&key);
+        }
+    }
+}
+impl ApplicationHandler for App {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.window.is_some() {
+            return;
+        }
+        let attrs = Window::default_attributes()
+            .with_title(TITLE)
+            .with_theme(Some(Theme::Dark))
+            .with_inner_size(LogicalSize::new(1280., 800.))
+            .with_min_inner_size(LogicalSize::new(850., 580.));
+        #[cfg(target_os = "macos")]
+        set_dock_icon();
+        #[cfg(not(target_os = "macos"))]
+        let attrs =
+            attrs.with_window_icon(image::load_from_memory(LANTERN).ok().and_then(|icon| {
+                let (w, h) = (icon.width(), icon.height());
+                winit::window::Icon::from_rgba(icon.into_rgba8().into_raw(), w, h).ok()
+            }));
+        let window = Arc::new(
+            event_loop
+                .create_window(attrs)
+                .expect("Window creation failed"),
+        );
+        let instance = wgpu::Instance::default();
+        let surface = instance
+            .create_surface(window.clone())
+            .expect("No display surface");
+        self.display = Some(Display::new(&instance, surface).expect("GPU unavailable"));
+        self.window = Some(window);
+    }
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        let Some(window) = self.window.clone() else {
+            return;
+        };
+        match event {
+            WindowEvent::CloseRequested => {
+                if self.can_leave() {
+                    event_loop.exit()
+                }
+            }
+            WindowEvent::Focused(false) => {
+                self.editor.clear_keys();
+                self.modifiers = ModifiersState::default();
+                self.editor.release();
+            }
+            WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
+            WindowEvent::KeyboardInput { event, .. } => self.keyboard(event),
+            WindowEvent::CursorMoved { position, .. } => self
+                .editor
+                .motion(self.editor.to_ui([position.x as f32, position.y as f32])),
+            WindowEvent::MouseInput { button, state, .. } => {
+                if state == ElementState::Released {
+                    self.editor.release()
+                } else if let Some(cmd) = self.editor.press(button != MouseButton::Left) {
+                    self.command(cmd)
+                }
+            }
+            WindowEvent::MouseWheel { delta, .. } => match delta {
+                MouseScrollDelta::LineDelta(_, y) => self.editor.scroll([0., y * 43.], true),
+                MouseScrollDelta::PixelDelta(d) => {
+                    let delta = self.editor.to_ui([d.x as f32, d.y as f32]);
+                    self.editor.scroll(
+                        delta,
+                        self.modifiers.super_key() || self.modifiers.control_key(),
+                    );
+                }
+            },
+            WindowEvent::PinchGesture { delta, .. } => self.editor.magnify(1. + delta as f32),
+            WindowEvent::RedrawRequested => {
+                let movement = self.editor.keyboard_movement();
+                self.editor.render(
+                    self.display.as_mut().unwrap(),
+                    window.inner_size().into(),
+                    window.scale_factor() as f32,
+                    movement,
+                );
+                self.next_draw = Some(
+                    Instant::now()
+                        + Duration::from_millis(if self.editor.walking() { 16 } else { 33 }),
+                );
+            }
+            WindowEvent::Resized(_) => window.request_redraw(),
+            _ => (),
+        }
+    }
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        let next = self.next_draw.unwrap_or_else(Instant::now);
+        if let Some(w) = &self.window
+            && Instant::now() >= next
+        {
+            w.request_redraw();
+            self.next_draw = Some(Instant::now() + Duration::from_millis(50));
+        }
+        event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_draw.unwrap_or(next)));
+    }
+}

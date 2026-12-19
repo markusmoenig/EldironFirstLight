@@ -1,0 +1,21 @@
+#include <stdint.h>
+#include <stdbool.h>
+#include <stddef.h>
+typedef enum : uint32_t {
+    FLNone, FLNew, FLOpen, FLSave, FLCopy, FLPaste, FLSearch, FLRename, FLLospec
+} FLCommand;
+
+void *fl_create(void *layer);
+void fl_destroy(void *host);
+void fl_render(void *host, uint32_t width, uint32_t height, float scale);
+FLCommand fl_pointer(void *host, uint32_t phase, float x, float y);
+void fl_scroll(void *host, float x, float y, float dx, float dy, bool precise, bool zoom);
+void fl_magnify(void *host, float x, float y, float factor);
+// phase 0 is text input, 1 is key down, 2 is key up.
+void fl_key(void *host, const char *key, uint32_t phase);
+void fl_clear_keys(void *host);
+bool fl_dirty(void *host);
+void fl_reset(void *host);
+void fl_saved(void *host);
+const uint8_t *fl_bytes(void *host, bool image, size_t *length);
+bool fl_read(void *host, bool image, const uint8_t *bytes, size_t length);

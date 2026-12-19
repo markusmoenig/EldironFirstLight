@@ -1,0 +1,52 @@
+[package]
+name = "eldiron-first-light"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[features]
+default = ["desktop"]
+editor = ["dep:rpg-visual", "dep:rpg-color", "dep:ureq", "dep:percent-encoding", "dep:wgpu", "dep:swash", "dep:image", "dep:bytemuck", "dep:pollster"]
+desktop = ["editor", "dep:winit", "dep:arboard", "dep:rfd", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
+
+[[bin]]
+name = "eldiron-first-light"
+path = "src/main.rs"
+required-features = ["desktop"]
+
+[dependencies]
+rpg-color = { git = "https://github.com/markusmoenig/RPGCore.git", rev = "d8aaed8af9039a85c55fcce0c663e8ada82167e8", optional = true }
+rpg-visual = { git = "https://github.com/markusmoenig/RPGCore.git", rev = "d8aaed8af9039a85c55fcce0c663e8ada82167e8", optional = true }
+ureq = { version = "3.4.2", default-features = false, features = ["rustls"], optional = true }
+percent-encoding = { version = "2", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+swash = { version = "0.2.10", optional = true }
+bytemuck = { version = "1.25", features = ["derive"], optional = true }
+pollster = { version = "0.4", optional = true }
+wgpu = { version = "30.0.2", default-features = false, features = ["std", "wgsl"], optional = true }
+arboard = { version = "3.6", optional = true }
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"], optional = true }
+rfd = { version = "0.17.2", optional = true }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+wgpu = { version = "30.0.2", default-features = false, features = ["metal"], optional = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+wgpu = { version = "30.0.2", default-features = false, features = ["dx12", "vulkan"], optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+wgpu = { version = "30.0.2", default-features = false, features = ["vulkan", "gles"], optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6.5", optional = true }
+objc2-app-kit = { version = "0.3.2", optional = true, default-features = false, features = ["NSApplication", "NSImage"] }
+objc2-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["NSData"] }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+base64 = "0.22"

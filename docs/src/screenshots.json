@@ -1,0 +1,47 @@
+[
+  {
+    "file": "mixed",
+    "title": "Lighting the Crypt in Plan + 3D",
+    "alt": "A wall torch selected beside the floor plan, with light and animation controls on the right"
+  },
+  {
+    "file": "terrain-paint",
+    "title": "Painting the valley floor",
+    "alt": "Sand selected in the Terrain inspector above a view of the bridge and tavern"
+  },
+  {
+    "file": "tavern-plan",
+    "title": "Planning the tavern",
+    "alt": "The hall, stairs and tables seen from above with the floor tools open"
+  },
+  {
+    "file": "overland-dusk",
+    "title": "Crossing the valley at dusk",
+    "alt": "Torches mark the path across the bridge in the evening light"
+  },
+  {
+    "file": "skeleton",
+    "title": "Editing a skeleton’s animation",
+    "alt": "The skeleton selected in the Crypt with its animation frames in the inspector"
+  },
+  {
+    "file": "gallery",
+    "title": "Upstairs in the tavern",
+    "alt": "A first-person view from the gallery above the main hall"
+  },
+  {
+    "file": "style-inspector",
+    "title": "Creating a rendering style",
+    "alt": "The Style inspector alongside the torchlit arch in the Crypt"
+  },
+  {
+    "file": "map-settings",
+    "title": "Setting up an outdoor map",
+    "alt": "Map settings for Overland beside a daylight preview of the valley"
+  },
+  {
+    "file": "output",
+    "title": "Choosing an output palette",
+    "alt": "Output color swatches and dithering controls beside a preview of the Crypt"
+  }
+]

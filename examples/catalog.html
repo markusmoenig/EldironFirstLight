@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eldiron: First Light · Brush catalog</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0a111b;color:#f3eddb;font:15px system-ui,sans-serif;--edge:#34424f;--gold:#ffc377}
+header,nav,#frames,.line{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header{padding:17px 22px;border-bottom:1px solid #9c6945;background:#131f30;position:sticky;top:0;z-index:2}
+h1,h2{font: bold 24px Georgia,serif;margin:0;color:var(--gold)}
+h1{margin-right:auto;font-style:italic}
+h1 span{font:15px system-ui;color:#c6d0d9;padding-left:12px}
+button,input,select{background:#182434;border:1px solid #405265;border-radius:4px;color:inherit;font:inherit;padding:8px 11px}
+button,select{cursor:pointer}
+button:hover,button[aria-pressed=true]{border-color:var(--gold);background:#3e3128;color:var(--gold)}
+main{display:grid;grid-template-columns:1fr clamp(290px,26vw,390px)}
+section,aside{padding:20px}
+aside{position:sticky;top:80px;align-self:start;border-left:1px solid #795333;background:#111d2b;max-height:calc(100vh - 85px);overflow:auto}
+nav{margin-bottom:19px;gap:6px}nav button{font-size:13px;padding:6px 9px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:14px}
+#list button{font-size:13px;position:relative;min-height:110px;padding:7px;display:flex;align-items:center;flex-direction:column;gap:6px}
+small,#count,#role,#meta,#source{color:#abbdd1;line-height:1.6}
+#role{overflow-wrap:anywhere}
+#meta{margin:12px 0 0}
+#source{margin:12px 0}
+#frames button{padding:4px}
+#hero{background:repeating-conic-gradient(#192536 0 25%,#222e40 25% 50%) 0/24px 24px;border:1px solid var(--edge);margin:16px 0;display:grid;place-items:center;height:228px}
+canvas{image-rendering:pixelated;display:block;max-width:100%}
+b{position:absolute;top:5px;right:7px;color:var(--gold);font-size:13px}
+#state{color:var(--gold)}
+.line{justify-content:space-between}
+@media(max-width:780px){header{position:static}section,aside{padding:12px}main{grid-template-columns:minmax(0,1fr) 45%}aside{top:0;max-height:100vh}#hero{height:175px}h1{width:100%}input{width:100%}}
+</style>
+<header><h1>Eldiron: First Light <span>Brush catalog</span></h1>
+<input id="search" type="search" placeholder="Search name, role or #ID" aria-label="Search brushes">
+<select id="filter" aria-label="Filter brushes"><option value="all">All brushes</option><option value="rules">Placement defaults</option><option value="review">Needs review</option><option value="loops">Animated loops</option><option value="multi">Multi-cell art</option></select>
+</header>
+<main>
+<section><nav id="groups" aria-label="Categories"></nav>
+<div id="count"></div><div id="list"></div></section>
+<aside><h2 id="name"></h2><div id="role"></div><div id="hero"></div>
+<div class="line"><span id="state"></span><button id="play">Play</button></div>
+<div id="source"></div><div id="frames"></div><div id="meta"></div></aside>
+</main>
+<script>
+const {catalog,rules}=/*DATA*/;
+const $=id=>document.getElementById(id), brushes=catalog.entries, images={};
+const cell=catalog.cell_px;
+let group="All", selected=brushes.find(b=>b.id==="Lights.WallTorch"), frame=0, timer;
+const source=([x,y,w,h])=>"R"+(y+1)+"C"+(x+1)+(w*h>1?"–R"+(y+h)+"C"+(x+w):"");
+function sprite(b,i,size){
+  const [x,y,w,h]=b.frames[i].map(n=>n*cell), canvas=document.createElement("canvas");
+  canvas.width=w; canvas.height=h;
+  canvas.getContext("2d").drawImage(images[b.sheet],x,y,w,h,0,0,w,h);
+  const scale=Math.max(1,Math.floor(size/Math.max(w,h)));
+  canvas.style.width=w*scale+"px";
+  return canvas;
+}
+function button(label,click,pressed){
+  const el=document.createElement("button");
+  el.textContent=label;el.onclick=click;el.setAttribute("aria-pressed",pressed);
+  return el;
+}
+function show(i){
+  frame=i;
+  $("hero").replaceChildren(sprite(selected,i,Math.min(208,$("hero").clientHeight-5,$("hero").clientWidth-5)));
+  const [,,w,h]=selected.frames[i];
+  $("source").textContent=source(selected.frames[i])+" · "+w*cell+" × "+h*cell+" px";
+  for(const [j,b] of Array.from($("frames").children).entries())b.setAttribute("aria-pressed",i===j);
+}
+function stop(){ clearInterval(timer);timer=null;$("play").textContent="Play" }
+function toggle(){
+  if(timer)return stop();
+  $("play").textContent="Pause";
+  timer=setInterval(()=>show((frame+1)%selected.frames.length),selected.frame_ms||250);
+}
+function inspect(b){
+  stop();selected=b;
+  $("name").textContent=b.name;
+  $("role").textContent="#"+b.brush_index+" · "+b.id;
+  $("state").textContent=b.review?"Needs review":rules[b.brush_index]||"Artwork";
+  $("frames").replaceChildren(...b.frames.map((f,i)=>{
+    const btn=button("",()=>{stop();show(i)},i===0);btn.title=source(f);btn.setAttribute("aria-label",btn.title);
+    btn.append(sprite(b,i,40));return btn;
+  }));
+  $("play").hidden=b.frames.length===1;
+  $("meta").textContent=b.sheet+" · "+(b.frame_ms?b.frame_ms+" ms loop":b.frames.length>1?"Source order · poses or states":"Still")+
+      (b.duplicate_frames.length?" · Also at "+source(b.duplicate_frames[0]):"");
+  show(0);
+  if(b.frame_ms&&!matchMedia("(prefers-reduced-motion: reduce)").matches)toggle();
+}
+function render(){
+  const q=$("search").value.trim().toLowerCase(), filter=$("filter").value;
+  const hits=brushes.filter(b=>(group==="All"||b.group===group) &&
+    (q==="#"+b.brush_index||[b.id,b.name,rules[b.brush_index]].join(" ").toLowerCase().includes(q)) &&
+    ({all:true,rules:rules[b.brush_index],review:b.review,loops:b.frame_ms,multi:b.frames[0][2]*b.frames[0][3]>1})[filter]);
+  $("count").textContent=hits.length+" of "+brushes.length+" brushes · ◆ needs review";
+  if(hits.length&&!hits.includes(selected))inspect(hits[0]);
+  $("list").replaceChildren(...hits.map(b=>{
+    const btn=button(b.name,()=>{
+      $("list").querySelector('[aria-pressed=true]')?.setAttribute("aria-pressed",false);
+      btn.setAttribute("aria-pressed",true);inspect(b)
+    },b===selected);
+    btn.prepend(sprite(b,0,64));btn.title=b.id+" · "+source(b.frames[0]);
+    if(b.review){const mark=document.createElement("b");mark.textContent="◆";btn.append(mark)}
+    return btn;
+  }));
+}
+async function start(){
+  for(const [id,src] of Object.entries(catalog.sheets)){
+    const img=new Image();img.src=src;await img.decode();images[id]=img;
+  }
+  for(const g of ["All",...new Set(brushes.map(b=>b.group).sort())]){
+    const btn=button(g,()=>{group=g;for(const item of $("groups").children)item.setAttribute("aria-pressed",item===btn);render()},group===g);
+    $("groups").append(btn);
+  }
+  $("search").oninput=render;$("filter").onchange=render;$("play").onclick=toggle;
+  inspect(selected);render();
+}
+start();
+</script>
+</html>

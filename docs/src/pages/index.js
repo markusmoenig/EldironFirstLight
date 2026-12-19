@@ -1,0 +1,210 @@
+import React, {useState} from 'react';
+import useBrokenLinks from '@docusaurus/useBrokenLinks';
+import Layout from '@theme/Layout';
+import useBaseUrl from '@docusaurus/useBaseUrl';
+import Link from '@docusaurus/Link';
+import patrons from '../patrons.json';
+import githubSponsors from '../github-sponsors.json';
+import Screenshots from '../components/Screenshots';
+import css from './index.module.css';
+
+const locations = [
+  ['Overland', 'valley', 'Cross the timber bridge and follow the torchlit road to the fork.', 'A bridge above a ravine leads to the crypt gate and tavern'],
+  ['Tavern', 'tavern', 'Turn right at the fork. Climb the wooden stairs for a view of the hearth.', 'A timber gallery over a glowing tavern fireplace'],
+  ['Crypt', 'styles/crypt-0', 'Head north past the gravestones. Open the gate and look through the arch.', 'A torch lights a stone arch and a skeleton beyond it'],
+];
+
+const styles = [
+  ['First Light', 'Warm torchlight falls across the stone floor. Cool mist fills the next room.'],
+  ['Classic', 'A sixteen-color palette breaks the shadows into bands of color.'],
+  ['Gothic', 'Deep shadows and grain give the stonework a rougher surface.'],
+  ['Storybook', 'Soft light and ink outlines pick out the edges of the room.'],
+  ['Woodcut', 'Two inks turn the light and shade into a print.'],
+];
+
+function Frame({src, alt, play = false}) {
+  const image = useBaseUrl('/img/' + src + '.png');
+  return (
+    <div className={css.frame}>
+      <div className={play ? css.landscape : css.scene}>
+        <img src={image} alt={alt} loading="lazy" />
+      </div>
+    </div>
+  );
+}
+
+function CreatorNote() {
+  return (
+    <section className={css.note} aria-labelledby="note-title">
+      <div className={css.kicker}>A note from Markus</div>
+      <h2 id="note-title">Why First Light?</h2>
+      <p>
+        After more than five years of trying to make Eldiron a general-purpose RPG creator
+        that does everything for everyone, I give up on the “everything” part.
+      </p>
+      <p>
+        I built <a href="https://ultimaterpg.app/">Ultimate RPG Creator</a> to help fund Eldiron.
+        It’s a tool for making top-down adventures in the spirit of <em>Ultima IV</em> and <em>Ultima V</em>.
+        I have a great time developing it. What surprises me is how much fun I have actually <em>using</em> it. There’s a lot to be said for specializing.
+      </p>
+      <p>
+        After a lot of thought, I’ve decided to focus Eldiron on first-person RPGs.
+        With <strong>Eldiron: First Light</strong>, I want to recapture the magic of <em>Dungeon Master</em>, <em>Ultima Underworld</em> and <em>Daggerfall</em> in one easy-to-use but <strong>VERY</strong> powerful package.
+      </p>
+      <p className={css.support}>
+        Thank you to everyone who continues to support First Light through the <a href="https://www.patreon.com/eldiron">Eldiron Patreon</a>.
+        Every purchase of Ultimate RPG Creator also helps fund Eldiron.
+        If you’ve contributed more than $20 on Patreon, contact me on the <a href="https://discord.gg/ZrNj6baSZU">Eldiron Discord</a> to
+        claim your free Ultimate RPG Creator license.
+      </p>
+    </section>
+  );
+}
+
+function Tour() {
+  const [place, visit] = useState(0);
+  const [, src, , alt] = locations[place];
+  return (
+    <section id="world" className={css.spread} aria-labelledby="tour-title">
+      <div className={css.copy}>
+        <div className={css.kicker}>In play</div>
+        <h2 id="tour-title">The starter world</h2>
+        <div className={css.places} role="group" aria-label="Preview a location">
+          {locations.map(([name, , description], i) => (
+            <button key={name} type="button" aria-pressed={place === i} onClick={() => visit(i)}>
+              <span aria-hidden="true">{['I', 'II', 'III'][i]}</span>
+              <span><strong>{name}</strong>{description}</span>
+            </button>
+          ))}
+        </div>
+        <Link to="/guide/first-walk/">Take your first walk →</Link>
+      </div>
+      <Frame src={src} alt={alt} play />
+    </section>
+  );
+}
+
+function StyleGallery() {
+  const [index, choose] = useState(0);
+  return (
+    <section id="styles" className={css.spread} aria-labelledby="styles-title">
+      <div className={css.copy}>
+        <div className={css.kicker}>Rendering styles</div>
+        <h2 id="styles-title">One room, five looks</h2>
+        <p>Switch styles to see the same moment in the Crypt through a different set of inks, colors and lighting.</p>
+        <div className={css.tabs} role="group" aria-label="Rendering style">
+          {styles.map(([name], i) => (
+            <button key={name} type="button" aria-pressed={i === index} onClick={() => choose(i)}>{name}</button>
+          ))}
+        </div>
+        <p className={css.caption} aria-live="polite">{styles[index][1]}</p>
+        <Link to="/guide/styles/">Make your own style →</Link>
+      </div>
+      <Frame src={'styles/crypt-' + index} alt={'The Crypt in the ' + styles[index][0] + ' style'} />
+    </section>
+  );
+}
+
+function SupporterCredits() {
+  return (
+    <section className={css.credits} aria-labelledby="credits-title">
+      <h2 id="credits-title">Thank you to my supporters</h2>
+      <dl>
+        {Object.entries(patrons).map(([tier, names]) => (
+          <div key={tier}>
+            <dt className={css.kicker}>{tier}</dt>
+            <dd>
+              <ul>
+                {names.map(name => <li key={name}>{name}</li>)}
+              </ul>
+            </dd>
+          </div>
+        ))}
+        <div>
+          <dt className={css.kicker}>GitHub Sponsors</dt>
+          <dd>
+            <ul>
+              {githubSponsors.map(login => (
+                <li key={login}><a href={'https://github.com/' + login}>@{login}</a></li>
+              ))}
+            </ul>
+          </dd>
+        </div>
+      </dl>
+      <div className={css.supportLinks}>
+        <a href="https://www.patreon.com/eldiron">Support on Patreon →</a>
+        <a href="https://github.com/sponsors/markusmoenig">Sponsor on GitHub →</a>
+      </div>
+    </section>
+  );
+}
+
+function NotesOnAI() {
+  return (
+    <section id="notes-on-ai" className={css.note} aria-labelledby="ai-title">
+      <h2 id="ai-title">Notes on AI</h2>
+      <p>
+        I get asked a lot whether I use AI to develop Eldiron.
+      </p>
+      <p>
+        I started programming when I got my first Commodore 64 at the age of 12.
+        More than 40 years later, I still enjoy writing and reviewing code.
+        I’m a little less excited about writing my twentieth UI system.
+      </p>
+      <p>
+        I design the APIs and write core modules myself. I use AI to help with repetitive
+        work and to write specialized code where it makes sense. English isn’t my first
+        language, so I find it especially helpful when I’m writing the documentation.
+      </p>
+      <p>
+        As long as I understand my source code and stay in control of what goes into Eldiron,
+        AI is just another tool.
+      </p>
+    </section>
+  );
+}
+
+export default function Home() {
+  const links = useBrokenLinks();
+  links.collectAnchor('styles');
+  links.collectAnchor('screenshots');
+  links.collectAnchor('world');
+  links.collectAnchor('notes-on-ai');
+  return (
+    <Layout description="Build a first-person role-playing game with Eldiron: First Light. Visit the starter world, compare rendering styles and read the creator’s guide.">
+      <main className={css.home}>
+        <header className={css.hero}>
+          <div className={css.wrap}>
+            <div className={css.title}>
+              <h1>Eldiron<span>First Light</span></h1>
+              <p>A first-person RPG maker. Paint your world tile by tile, then walk through it.</p>
+              <div className={css.actions}>
+                <Link className={css.start} to="/guide/"><i aria-hidden="true" />Open the guide</Link>
+                <Link to="#world">Explore the world ↓</Link>
+              </div>
+            </div>
+          </div>
+        </header>
+        <CreatorNote />
+        <section id="screenshots" className={css.screenshots} aria-labelledby="screenshots-title">
+          <h2 id="screenshots-title">Screenshots</h2>
+          <Screenshots />
+        </section>
+        <div className={css.wrap}>
+          <Tour />
+          <StyleGallery />
+          <aside className={css.journal}>
+            <div>
+              <div className={css.kicker}>Development journal</div>
+              <h2>Under the bridge</h2>
+              <p>How a dry stream bed helped us decide where terrain ends and architecture begins.</p>
+              <Link to="/journal/under-the-bridge/">Read the design notes →</Link>
+            </div>
+          </aside>
+          <SupporterCredits />
+        </div>
+        <NotesOnAI />
+      </main>
+    </Layout>
+  );
+}

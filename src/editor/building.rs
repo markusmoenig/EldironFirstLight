@@ -1,0 +1,432 @@
+use super::*;
+
+impl Map {
+    pub fn layers(&self) -> impl Iterator<Item = (Level, &Cells)> {
+        std::iter::once((0, &self.cells))
+            .chain(self.storeys.iter().map(|(&level, s)| (level, &s.cells)))
+    }
+    pub fn has_level(&self, level: Level) -> bool {
+        level == 0 || self.storeys.contains_key(&level)
+    }
+    pub fn layer(&self, level: Level) -> &Cells {
+        static EMPTY: Cells = BTreeMap::new();
+        if level == 0 {
+            &self.cells
+        } else {
+            self.storeys.get(&level).map_or(&EMPTY, |s| &s.cells)
+        }
+    }
+    pub fn layer_mut(&mut self, level: Level) -> &mut Cells {
+        if level == 0 {
+            &mut self.cells
+        } else {
+            &mut self
+                .storeys
+                .entry(level)
+                .or_insert_with(|| Storey {
+                    cells: Cells::new(),
+                })
+                .cells
+        }
+    }
+
+    // All heights are absolute. A slab above clips the space below, including
+    // the underside of a balcony. Empty columns in a gallery stay open.
+    pub fn cap(&self, level: Level, p: Point, c: Cell) -> f32 {
+        let top = if self.visual.outdoors {
+            f32::INFINITY
+        } else {
+            c.surface.top(level)
+        };
+        self.layers()
+            .filter(|(l, _)| *l > level)
+            .filter_map(|(l, cells)| cells.get(&p).map(|above| self.low(l, p, *above) - 0.25))
+            .fold(top, f32::min)
+    }
+    pub fn span(&self, level: Level, p: Point, x: f32, z: f32) -> Option<Span> {
+        let c = *self.layer(level).get(&p)?;
+        if c.wall.is_some() {
+            return None;
+        }
+        Some(Span {
+            level,
+            floor: self.floor_at(level, p, c, x - p[0] as f32, z - p[1] as f32),
+            top: self.cap(level, p, c),
+        })
+    }
+    pub fn clearance_ok(&self) -> bool {
+        self.storeys.is_empty()
+            || self.layers().all(|(level, cells)| {
+                cells.iter().all(|(&p, &c)| {
+                    c.wall.is_some() || self.cap(level, p, c) - self.high(level, p, c) >= HEADROOM
+                })
+            })
+    }
+    pub fn elevation(&self, camera: Camera) -> f32 {
+        self.span(camera.level, camera.point(), camera.x, camera.y)
+            .map_or(f32::from(camera.level) * STOREY, |s| s.floor)
+    }
+    pub fn place_flight(
+        &mut self,
+        level: Level,
+        p: Point,
+        dir: u8,
+        stairs: bool,
+    ) -> Result<(), &'static str> {
+        if level >= LIMIT {
+            return Err("Highest floor reached");
+        }
+        let [dx, dz] = DIRECTIONS[dir as usize];
+        let at = |n: i32| [p[0] + n * dx, p[1] + n * dz];
+        let landing = at(STEPS as i32);
+        let clear = |c: &Cell| {
+            c.wall.is_none()
+                && c.object.is_none()
+                && c.light.is_none()
+                && c.gate.is_none()
+                && c.surface.incline.is_none()
+                && c.surface.lift == 0
+        };
+        for n in 0..STEPS as i32 {
+            let q = at(n);
+            if (level == 0 || level == -1) && self.ground(0, q).0 != [0.; 4] {
+                return Err("Level the ground at zero before placing a flight");
+            }
+            if [level, level + 1]
+                .into_iter()
+                .any(|l| self.layer(l).get(&q).is_some_and(|c| !clear(c)))
+            {
+                return Err("Clear the flight on both floors first");
+            }
+        }
+        if self
+            .layer(level + 1)
+            .get(&landing)
+            .is_some_and(|c| !clear(c))
+        {
+            return Err("Clear the upper landing first");
+        }
+        for n in 0..STEPS {
+            let q = at(n as i32);
+            self.layer_mut(level + 1).remove(&q);
+            let c = self.layer_mut(level).entry(q).or_default();
+            c.surface = Surface::flight(n, dir, stairs);
+            if stairs {
+                c.floor = art::PLANKS;
+            }
+        }
+        self.layer_mut(level + 1).entry(landing).or_default();
+        Ok(())
+    }
+}
+
+impl Editor {
+    pub(super) fn cells(&self) -> &Cells {
+        self.map().layer(self.camera.level)
+    }
+    pub(super) fn cells_mut(&mut self) -> &mut Cells {
+        let level = self.camera.level;
+        self.map_mut().layer_mut(level)
+    }
+    pub(super) fn passable_at(&self, level: Level, p: Point) -> bool {
+        self.map().layer(level).get(&p).is_some_and(|c| {
+            c.wall.is_none()
+                && c.gate.is_none()
+                && !matches!(c.object, Some(25..=27))
+                && self.map().ground(level, p).walkable()
+                && self.map().cap(level, p, *c) - self.map().high(level, p, *c) >= HEADROOM
+                && c.object.is_none_or(|id| {
+                    if self.lib.is_door(id) {
+                        self.opened.contains(&(level, p))
+                    } else {
+                        !matches!(
+                            self.lib.rules.get(&id),
+                            Some(Placement::SolidProp | Placement::Chest)
+                        )
+                    }
+                })
+        })
+    }
+    // Match the supporting floor at the new centre, then check the footprint
+    // against that floor. This also works while straddling a landing seam.
+    pub(super) fn walk_to(&mut self, x: f32, z: f32) {
+        let map = self.map();
+        let Some(old) = map.span(
+            self.camera.level,
+            self.camera.point(),
+            self.camera.x,
+            self.camera.y,
+        ) else {
+            return;
+        };
+        // Trigger at the leading edge of the player's footprint.
+        if self.playing.is_some()
+            && self.entry.is_none()
+            && (x != self.camera.x || z != self.camera.y)
+        {
+            let dx = x - self.camera.x;
+            let dz = z - self.camera.y;
+            let lead = |d: f32| if d == 0. { 0. } else { 0.18 * d.signum() };
+            let q = [(x + lead(dx)).round() as i32, (z + lead(dz)).round() as i32];
+            if let Some(g) = self.cells().get(&q).and_then(|c| c.gate)
+                && g.walk_in
+                && q != self.camera.point()
+                && map
+                    .span(old.level, q, x, z)
+                    .is_some_and(|s| old.connects(s))
+            {
+                self.travel(g);
+                return;
+            }
+        }
+        let support = |from: Span, x: f32, z: f32| {
+            let p = [x.round() as i32, z.round() as i32];
+            map.layers()
+                .filter_map(|(l, _)| map.span(l, p, x, z))
+                .find(|&s| from.connects(s) && self.passable_at(s.level, p))
+        };
+        let Some(next) = crate::architecture::walk_step(old, x, z, support) else {
+            return;
+        };
+        if next.level != self.camera.level && self.playing.is_none() {
+            if matches!(self.tool, Tool::Sculpt(_)) {
+                self.tool = Tool::Select;
+            }
+            self.selected = None;
+        }
+        self.camera.level = next.level;
+        self.camera.x = x;
+        self.camera.y = z;
+    }
+}
+
+impl Map {
+    pub(super) fn tavern() -> Self {
+        let mut m = Self::new("Tavern");
+        m.id = 5;
+        m.arrival.point = [0, 4];
+        m.room(-6, -6, 6, 5);
+        for (&[x, z], cell) in &mut m.cells {
+            cell.floor = if x.abs() <= 1 && (-4..=3).contains(&z) {
+                392
+            } else {
+                art::PLANKS
+            };
+            cell.surface.height = 22;
+        }
+        for x in -6..=6 {
+            for z in -6..=5 {
+                if z <= -4 || x >= 4 {
+                    m.layer_mut(1).insert(
+                        [x, z],
+                        Cell {
+                            floor: art::PLANKS,
+                            ..Default::default()
+                        },
+                    );
+                }
+            }
+        }
+        for x in [-4, -3] {
+            m.place_flight(0, [x, 0], 0, true).unwrap();
+        }
+        for x in 2..=6 {
+            for z in 1..=7 {
+                m.layer_mut(-1).insert([x, z], Cell::default());
+            }
+        }
+        m.place_flight(-1, [5, 4], 0, false).unwrap();
+
+        for (level, x, z, id) in [
+            (0, 0, -5, FIREPLACE),
+            (0, -1, -6, 469),
+            (0, 1, -6, 469),
+            (0, -5, -4, TORCH),
+            (0, 4, -3, TORCH),
+            (0, -6, 2, TORCH),
+            (0, 6, -1, TORCH),
+            (0, 2, 0, 475),
+            (0, -2, -1, TORCH),
+            (0, -5, -1, TORCH),
+            (0, 3, 1, 363),
+            (0, -2, 2, 438),
+            (0, -5, 3, 708),
+            (0, 3, -5, 551),
+            (0, 4, -5, 551),
+            (0, 4, -4, 469),
+            (1, -2, -6, TORCH),
+            (1, 2, -6, TORCH),
+            (1, 6, 2, TORCH),
+            (1, 5, -5, 712),
+            (1, 5, 3, 475),
+            (1, 5, 4, 553),
+            (1, 0, -6, 551),
+            (1, 1, -6, 551),
+            (-1, 3, 6, TORCH),
+            (-1, 6, 2, TORCH),
+            (-1, 2, 3, 712),
+            (-1, 2, 4, 469),
+            (-1, 2, 5, 469),
+        ] {
+            let c = m.layer_mut(level).get_mut(&[x, z]).unwrap();
+            c.object = Some(id);
+            if matches!(id, TORCH | FIREPLACE) {
+                c.light = Some(Light {
+                    radius: 6.,
+                    intensity: if id == FIREPLACE { 1.7 } else { 1. },
+                    ..Light::default()
+                });
+            }
+        }
+        m
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Build {
+    Raise,
+    Lower,
+    CeilingUp,
+    CeilingDown,
+    Hall,
+    Reset,
+    Stairs,
+    Ramp,
+    Deck,
+    Opening,
+}
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum FloorAction {
+    Toggle,
+    Switch(Level),
+    Add(Level),
+    Direction(u8),
+    Paint(Build),
+}
+impl Build {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Raise => "Raise",
+            Self::Lower => "Lower",
+            Self::CeilingUp => "Higher",
+            Self::CeilingDown => "Lower",
+            Self::Hall => "Double height",
+            Self::Reset => "Reset height",
+            Self::Stairs => "Stairs",
+            Self::Ramp => "Ramp",
+            Self::Deck => "Deck",
+            Self::Opening => "Opening",
+        }
+    }
+    pub fn flight(self) -> bool {
+        matches!(self, Self::Ramp | Self::Stairs)
+    }
+}
+impl Editor {
+    pub(super) fn close_floors(&mut self) {
+        self.floor_panel = false;
+        if matches!(self.tool, Tool::Build(_) | Tool::Sculpt(_)) {
+            self.tool = Tool::Select;
+        }
+    }
+    pub(super) fn floor_action(&mut self, action: FloorAction) {
+        use FloorAction::*;
+        self.clear_entry();
+        match action {
+            Toggle => {
+                if self.floor_panel {
+                    self.close_floors();
+                } else {
+                    self.map_panel = false;
+                    self.floor_panel = true;
+                    self.tool = Tool::Select;
+                }
+            }
+            Direction(dir) => self.direction = dir,
+            Paint(tool) => {
+                if self.mode == Mode::Three {
+                    self.mode = Mode::Mixed;
+                }
+                self.tool = Tool::Build(tool);
+                self.selected = None;
+            }
+            Switch(level) | Add(level) => {
+                if level.unsigned_abs() > LIMIT as u16 {
+                    return;
+                }
+                let new = !self.map().has_level(level);
+                if new {
+                    if matches!(action, Switch(_)) {
+                        return;
+                    }
+                    self.begin();
+                    self.map_mut().layer_mut(level);
+                    self.mode = Mode::Plan;
+                    self.tool = Tool::Room;
+                }
+                self.camera.level = level;
+                self.selected = None;
+                self.relocate();
+                if new {
+                    self.commit();
+                }
+            }
+        }
+    }
+    pub(super) fn build_region(&mut self, tool: Build, p: Point, end: Point) {
+        let level = self.camera.level;
+        self.begin();
+        if tool.flight() {
+            let dir = self.direction;
+            if let Err(msg) = self
+                .map_mut()
+                .place_flight(level, p, dir, tool == Build::Stairs)
+            {
+                self.message(msg);
+            }
+            return;
+        }
+        let [x, y] = p;
+        let [u, v] = end;
+        if (x - u).unsigned_abs() >= 128 || (y - v).unsigned_abs() >= 128 {
+            self.message("Draw up to 128 × 128 cells at once");
+            return;
+        }
+        for i in x.min(u)..=x.max(u) {
+            for j in y.min(v)..=y.max(v) {
+                let q = [i, j];
+                if tool == Build::Opening {
+                    if self.cells().get(&q).is_some_and(|c| {
+                        c.object.is_none()
+                            && c.wall.is_none()
+                            && c.light.is_none()
+                            && c.gate.is_none()
+                    }) {
+                        self.cells_mut().remove(&q);
+                    }
+                    continue;
+                }
+                if tool == Build::Deck {
+                    self.cells_mut().entry(q).or_default().floor = art::PLANKS;
+                    continue;
+                }
+                let Some(c) = self.cells_mut().get_mut(&q) else {
+                    continue;
+                };
+                let s = &mut c.surface;
+                if s.incline.is_some() && tool != Build::Reset {
+                    continue;
+                }
+                match tool {
+                    Build::Raise => s.lift = (s.lift + 1).min(9),
+                    Build::Lower => s.lift = (s.lift - 1).max(-4),
+                    Build::CeilingUp => s.height = (s.height + 1).min(32),
+                    Build::CeilingDown => s.height = (s.height - 1).max(7),
+                    Build::Hall => s.height = 22,
+                    Build::Reset => *s = Surface::default(),
+                    _ => unreachable!(),
+                }
+            }
+        }
+    }
+}

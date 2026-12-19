@@ -1,0 +1,239 @@
+# Eldiron: First Light
+
+## Handoff for the first prototype
+
+**Eldiron: First Light** is the internal name for the dedicated first-person retro RPG maker in the Eldiron family. Use `EldironFirstLight` for the repository and directory, `eldiron-first-light` for the Cargo package and `eldiron_first_light` for Rust imports.
+
+The goal is to make building a world as enjoyable as exploring it. A creator who can draw pixel art should be able to make a first-person adventure without learning 3D modeling.
+
+**Decision status.** Build a focused first-person maker in a fresh repository. Keep Ultimate RPG Creator’s shared Rust/wgpu editor, thin Xcode host and authoritative multiplayer design. Begin with meaningful brushes, then test construction and exploration together. The [Plan](concepts/editor-plan-v1.png) and [Plan + 3D](concepts/editor-mixed-v1.png) mockups guide the editor. The grid, rendering details and character art remain open to testing.
+
+**The question that matters most** is whether Markus, after spending an evening making a room, wants to come back tomorrow and build the room behind the next door.
+
+## Why start over?
+
+Markus built Eldiron as a Swiss Army knife for making RPGs. Over five years it grew to cover top-down, isometric, 3D and text games, custom rules, procedural art, networking and many other workflows. It became too cumbersome for him to enjoy making games with it. Asking him to finish a showcase RPG in that editor would leave the central problem unsolved.
+
+Ultimate RPG Creator (URPG) brought the enjoyment back. It picks a particular kind of game, supplies the art and rules, and lets the creator make a small change and experience it immediately. In its first encounter tutorial, you place a villager, write a greeting and talk to them. You can change the line during Play and see the new answer on the next interaction. Aim for that same short distance between an idea and its result.
+
+The two tools have distinct identities.
+
+| Project | Creative experience |
+| --- | --- |
+| Ultimate RPG Creator | Paint a top-down, party-based adventure in the tradition of Ultima IV and V. |
+| Eldiron: First Light | Step inside a world you built, explore it at eye level and change it as you go. |
+
+Take inspiration from the physical interactions of Ultima Underworld, the freedom of Daggerfall, the colorful sprite characters of Might & Magic VI and the atmospheric lighting of Lunacid. Develop an original visual identity from the existing Eldiron artwork.
+
+## What a first session could feel like
+
+Open the maker on the Overland plan. A path between headstones leads to two burning torches and a stone gate. Switch to 3D and drag the toolbar clock towards evening. Turn with A/D or drag to look. The last daylight fades over the trees. Walk up to the gate in Play and enter Crypt.
+
+1. Explore the lit burial chamber, then follow the west passage to Cellar or the east passage to Vault.
+2. Return through the southern gate. The world clock has kept running underground.
+3. Stop Play. Move a torch or paint a room and connect it to a corridor.
+4. Give the new map its own style and use Replay to see how it feels to arrive.
+5. Link a door to it. Play again and walk through.
+
+That is the first creative loop to aim for. It should work with the supplied art and defaults, without a project setup wizard, asset import or scripting.
+
+Imagine where it could lead. Start in a coastal village, enter the tavern, question the innkeeper, find a passage in the cellar and descend into a flooded crypt. A shared clock could govern shop hours, night encounters and locked gates.
+
+## First step — give the artwork meaning
+
+The [brush catalog](assets/tileset.json) groups the supplied drawings into named brushes. Follow the [catalog guide](assets/README.md) to inspect the sheets, review provisional assignments and check the [placement defaults](assets/brush-rules.json). A wall torch is one brush with several flame frames. The same brush can provide the Plan icon and the first-person artwork. The placed torch owns its light settings.
+
+## First editor experiment — build and walk through a room
+
+Start in a furnished room. Draw an adjoining room, connect it, place a torch and walk through the result. Test the visuals and the editing experience in this same small project. Use the original artist-made PNGs listed below.
+
+- Build one small room, a short corridor and a door that opens. A hand-authored test map is enough.
+- Give the player free first-person movement, mouse look and collision with walls and the closed door.
+- Put a flickering torch on the wall. Place one billboard character beyond the doorway and a chest or other recognizable prop nearby. Use an existing animation if its frames are clear.
+- Try crisp nearest-neighbor textures, warm local light, distance fog and a low internal rendering resolution. Check the scene in neutral light too. Shadows and ambient occlusion can wait.
+- Look at the character from across the room, at combat distance and face to face. Move past it and turn around. Check its silhouette, apparent size, ground contact and how it fits the architecture.
+
+**Review the result with Markus.** Is the room inviting? Can you recognize the character and read the doorway? Do you want to walk farther? If close-ups are weak, compare one carefully redrawn character at a higher resolution in the same scene before committing to a new art pipeline.
+
+## Proposed editor
+
+**Plan**, **3D** and **Plan + 3D** share the same editable world. Plan uses a flat grid with centered symbols and no cast shadows or raised wall edges. In 3D, walk around and decorate at eye level. Plan + 3D places a large interactive plan over the first-person view so you can paint while watching the result. Keep the brush palette, selected object and inspector consistent across views. Preserve camera position and facing. In 3D, Plan + 3D and Play, W/S walk, A/D turn, Q/E strafe and F uses doors and gates. The arrows and J/L remain available. Plan keeps WASD panning, E for Erase and F for Fit. Both hosts use the same [Rust key bindings](src/editor/keyboard.rs). Allow players to remap them in future settings.
+
+**Play** starts a separate test session. Walking around in the editor should need no session. In the Artwork inspector, support copying a selected frame to an external image editor and pasting a replacement. Keep changes in the project, preserve the original sheet and update all views using the brush.
+
+Keep a visual brush palette close at hand. Offer rooms, corridors, stairs, arches, floors, doors, lights, furniture, NPCs, monsters, treasure, switches, traps and atmosphere as the vocabulary grows. Clicking a wall with the door brush should create an opening and a working door. A merchant should be ready to trade. A torch should include its flame and light.
+
+Select an object to change the few properties that matter in the game. A door might show **Appearance** (Oak), **Opening** (Swing), **Locked**, **Requires** (Brass Key) and **Sound** (Creak). Try a second small authoring exercise where the creator places the key in a chest and tests the locked door.
+
+For custom interactions, explore URPG-style events and steps such as **On Talk → Show Dialogue**. Keep ordinary tasks independent of graph editing, material authoring and rules configuration. Decide how live edits, undo and temporary play state interact after trying the basic loop. Opening a chest in play should not accidentally author an empty chest into the starting world.
+
+## Scope of the world
+
+First Light aims for the immediacy of Ultimate RPG Creator, the physical exploration of Ultima Underworld, the atmosphere of Might & Magic VI and the individuality of an Ultima Online player. A creator should be able to make a complete adventure using brushes and supplied artwork.
+
+### What the classics suggest
+
+Dungeon Master and Eye of the Beholder make excellent use of separate dungeon floors and grid movement. [Ultima Underworld’s tile format](https://bootstrike.com/Ultima/Online/uwformat.php) adds floor heights, four directions of slope and special bridge objects. [Daggerfall’s manual](https://downloads.ctfassets.net/rporu91m20dc/64TCuMQANyymi2m88GoYQG/a7bf45a208dca3d23fef1fc8825b0c0e/manual_daggerfall_pc_en-us.pdf#page=51) describes even staircases above staircases, and the resulting challenge of reading an indoor map. Might & Magic VI combines outdoor terrain, ramps and bridges with sprite inhabitants. Take the spatial freedom seriously and keep the floor plan readable.
+
+### Vertical architecture
+
+**Decision.** A map can contain several walkable surfaces at the same horizontal coordinate. Players walk continuously up a flight of stairs, along a gallery and back under it. An upper room can overlook a common room. A player on a bridge and another beneath it can be in the same map simultaneously. A slope alone or a door that loads a second map cannot express all three situations.
+
+Build on a horizontal grid. A storey supplies a base elevation. Each cell describes the walking surface, local height, headroom, optional slope or steps, materials and contents. Derive faces, edges, stair treads, ceilings and movement from this description. Keep authored objects and open doors independent across storeys. Player and NPC positions need a horizontal position, elevation and supporting surface. Check movement, headroom, interaction reach, projectiles, sight, sound and pathfinding in three dimensions as those systems come online. The same geometry rules must be available to local Play and a headless server.
+
+**Authoring.** Plan shows one editable floor with a faint reference to adjacent space. Preserve alignment when switching floors. In 3D, render adjoining floors together. Creators should be able to raise or lower a surface, set ceiling height, paint a stair or ramp, cut an opening, lay a bridge and add a railing. A flight should find a usable landing. Invalid construction needs clear feedback. Arbitrary mesh editing, vertices and sectors stay outside the normal workflow.
+
+**Implemented in the first pass.** The [surface model](src/architecture.rs) stores quarter-tile elevation and headroom. Storeys are three tiles apart. A four-cell flight climbs one storey in any cardinal direction. Stairs have sixteen visible treads and the player follows a continuous slope. Movement checks the centre and four corners of the footprint, allows a quarter-tile step and requires 1.75 tiles of clearance. A slab above clips the room below. The [Floors inspector](src/editor/ui/floors.rs) edits a single storey. Openings and decks shape the spaces between floors. A flight cuts the opening above and creates an upper landing. [Geometry](src/editor/view/structure.rs) adds rails at exposed drops. Drops block walking for now. Existing maps keep their ground cells and default to level zero. Door state is scoped to map, level and position.
+
+The starter Tavern demonstrates this in local Play. It has its own basement in the same map, separate from the Cellar map reached from Crypt. Geometry and walking primitives compile without a GPU. The editor still provides the occupied cells, door checks and map lookup. Server integration, multiplayer testing, falling and editable railing placement remain future work.
+
+**Acceptance test.** Build a two-storey tavern with a fireplace, an open common room, a stair, a balcony and access to a cellar. Walk beneath the balcony, climb up, look back down and return by the same flight. Test both routes with someone standing at the same plan coordinate on the other floor. Save, reload and check that the room, door states in Play, lighting, arrival floors and collisions agree. A bridge above a path is the smaller regression case.
+
+**Maps and floors.** Use a separate map for a large region, an independent dungeon or an instanced adventure. A tavern can sit within a village, or a gate can link to a dedicated interior with its own style. A floor change within a map keeps the shared simulation and world clock running. Crossing a map boundary can invoke the destination’s entry effect.
+
+**Scope.** The intended core includes hills and valleys, raised and sunken rooms, adjustable ceilings, ramps, stairs, stacked buildings, overlooks, bridges, pits and falling. Add water, swimming, ladders, climbing and moving platforms later. Jumping can be a game option. Prove walking, headroom and stable landings first. Reserve the classic interior arch for a separate masonry pass.
+
+## Outdoor landscapes
+
+**Design target.** Start on a grassy hill. A dirt road winds down to a timber bridge above a stream. At the fork, turn east for a warm tavern or climb north through the graves to a crypt cut into the hillside. Return at dusk and recognize the route by the tavern windows and torchlight through the mist. Sculpt the landscape in Plan and watch the result at eye level in Plan + 3D. Keep the angular silhouettes and painted pixels of the art pack.
+
+### 1. Terrain geometry and sculpting
+
+**First pass implemented.** [Ground elevations](src/terrain.rs) live on the outdoor map. Adjacent tiles share each corner. A hill can rise many storeys without changing the edited floor. The heights use sixteenths of a tile, with a current range of −64 to +64 tiles. Missing values mean zero. Each cell uses two triangles sharing the northeast to southwest diagonal. Rendering, placement, picking and walking sample the same surface. A cell blocks walking if either triangle rises more than 0.875 tiles per horizontal tile. The editor shades steep rock and offers contours at one-tile intervals.
+
+The [Terrain inspector](src/editor/ui/terrain_panel.rs) operates on Ground. Choose a radius, strength and falloff. Raise and Lower build up or dig out an area. Smooth averages nearby corners. Flatten uses the height under the first click as a target. Cliff makes a steep rock slope. Path lays dirt while smoothing the route. A stroke reads its original terrain and applies the strongest influence at each corner once. A single undo reverses the stroke. Walls, linked entrances, existing inclines and the ends of the starter bridge constrain the brush. Check headroom under structures before committing. Later, add direct 3D sculpting with a projected footprint and a path tool that can plan switchbacks.
+
+**Paint tiles** changes the artwork on existing ground with a separate brush radius. An explicit tile takes precedence over automatic rock on steep slopes in both views. Heights, slope rules and objects stay intact.
+
+**Architecture.** Ground elevation and structural floor height are separate. The [starter valley](src/editor/landscape.rs) demonstrates a deck on Floor +1 meeting raised banks on Ground, with a walkable dry channel underneath. The terrace, cemetery, gate and tavern use the existing catalog. The tavern is a linked interior with its own gallery and basement. Each direction of travel has a separate walk-in option. The Crypt still requires Use. Map changes use the destination's transition. Switching walking surfaces keeps the player in the same simulation.
+
+The current implementation preserves the ordering of overlapping storeys and rejects conflicting edits. A future extension should order surfaces by physical elevation independently of floor labels, support level foundations at arbitrary heights and allow tunnels and caves inside hills. Keep precision high near the player and retain one source of truth for collision and rendering.
+
+### 2. Ground materials
+
+Give grass, dark grass, dirt, sand, gravel, rock, snow and mud their own editable materials referencing artwork. Blend boundaries with irregular pixel patterns. Let steep slopes expose rock, shores suggest sand or mud and peaks acquire snow. Make thresholds configurable and allow explicit overrides. Preserve the source art and run terrain through the map's palette, Color FX and rendering style.
+
+### 3. Water
+
+Keep the bed and water surface separate. A lake brush fills a connected depression at a selected elevation and warns when the basin spills. A river brush carves a channel, sets a descending surface and authors flow direction. Start with authored levels. Water depth drives wading, splashes, reduced speed, swimming or boats and eventually diving and breathing. A bridge walker stays dry above the same water. Use animated catalog frames, pixel ripples, sky and lamp reflections, depth tint, shoreline foam, reeds and rocks. Evaluate each effect in all five styles. The current starter channel is dry and existing painted water tiles remain artwork.
+
+### 4. Vegetation
+
+Place trees, blocking rocks, interactive bushes, harvestable plants and resources individually with stable identities. Paint decorative grass, flowers, mushrooms, ferns, reeds and pebbles with deterministic scatter. Give each brush artwork variants, density, spacing, size and color variation, material and slope filters and wind response. Try camera-facing sprites for ground cover, crossed planes for shrubs and a simple solid trunk with layered foliage for large trees. Test walking around and under a tree, dappled shade, gentle wind and falling leaves.
+
+### 5. Atmosphere, scale and multiplayer
+
+Build on the shared clock and existing sky. Add low-angle sun shadows from hills, walls and trees, distant haze, mist in valleys, moving clouds, moonlight, stars and eventually rain, snow and storms. Explore chunk streaming, simpler distant geometry and reduced distant foliage to extend outdoor sightlines on desktop and iPad. The first pass uses a bounded outdoor draw radius.
+
+The authoritative simulation needs matching elevation samples, clearance, slope limits, water depth, bridges, caves, solid trunks and resource state. Hills must block sight and projectiles. Felling one tree must change the shared world for everyone. Clients own decorative scatter, wind, leaves, ripple detail, reflections and foam. Verify a player above and below a bridge simultaneously and two players approaching the same harvestable tree.
+
+## Art direction and existing assets
+
+The artist has already supplied a promising, coherent set. The three original PNGs are in this repository.
+
+| Local source | Verified PNG size | First use |
+| --- | --- | --- |
+| `assets/3DTileset_big_part.png` | 512 × 704, alpha | Stone, brick, wood, doors, torches, props, pickups and environmental details |
+| `assets/NPC_sprite_sheet.png` | 576 × 320, alpha | Humanoids, monsters and animation candidates |
+| `assets/image.png` | 496 × 464, alpha | Interface frames, buttons and HUD elements |
+
+Preserve the originals. The catalog uses a 16 × 16 source grid and supports multi-cell rectangles. Review the provisional frame boundaries, poses and foot anchors in context before assigning character animation states.
+
+**Try 3D architecture with 2D billboard characters first.** This keeps custom character creation within reach of a pixel artist. Support the simplest possible character, a single transparent image anchored at the feet. Explore animated idle, walk, attack, hurt and death frames, then optional four- or eight-direction views. Fully modeled characters would add a rigging and animation workflow that needs a strong reason to exist.
+
+Try the current small sprites at their native detail. If more detail is needed, try a 32 × 32 redraw first, then 64 × 64 if necessary. Keep world height independent of image resolution. A larger conversation portrait could add personality at close range.
+
+Use simple textured 3D shapes where depth matters, especially doors, chests and substantial furniture. Try billboards for pickups, crossed planes for vegetation, animated sprites for fire and magic, and screen-space art for the player’s weapon.
+
+## Character art and equipment
+
+**Decision.** Support complete sprites and modular characters. A creator can paste one finished creature and give it inventory, equipment and behavior. A bat, ghost or custom monster needs no extra layers. A humanoid NPC or remote player can display its actual equipment. Preserve this choice per character. A first-person hand or weapon view, an inventory portrait and the appearance seen by another player are separate representations of the same equipped items.
+
+The older sprite crawlers are useful references for readable silhouettes and attack poses. A character sheet showing gear does not imply dynamic gear on actors in the scene. [Ultima Online’s equipment UI](https://uo.com/wiki/ultima-online-wiki/technical/classic-client-user-guide/the-classic-client-paperdoll/) and [Morrowind’s approach to attaching equipped parts, as implemented by OpenMW](https://github.com/OpenMW/openmw/blob/master/apps/openmw/mwrender/npcanimation.cpp), suggest a richer goal for multiplayer.
+
+1. Establish front, front diagonal, side, rear diagonal and rear views. Mirror only when pose and handedness permit. The skeleton’s twelve existing poses imply up to sixty drawings for five distinct views before equipment. Preserve shared poses across clips and allow simple one-view art.
+2. Start with weapons and shields. Each pose records hand attachment points, angle and whether an item passes behind or in front of the body. Each item supplies a grip. Test walking, swinging, falling and swapping hands. Bows, staves and two-handed weapons may need distinct poses.
+3. Add optional body, legs, torso, head, hair, helmet and cloak layers. Clothing needs matching animation frames, with rules for hiding covered parts. Use palettes and FX for dyes, materials, skin tones, enchantments and emission. Keep copying and pasting individual frames practical.
+4. Reuse one humanoid set for a guard with a spear, a merchant carrying a lantern, a robed mage and a player wearing found gear. Check that changing equipment is visible to another player without duplicating the character’s artwork.
+
+**Shared mechanics.** Candidate RPGCore responsibilities include item IDs, slots, equipping rules, inventory, armor and damage calculations, character appearance data and persistent equipment changes. The authoritative world should send equipped item references and appearance choices. Clients choose the artwork. First Light owns directional sprites, attachment rendering, first-person animation and its spatial rules. URPG can retain complete sprites while using the same equipment logic. Neither product’s licensing depends on this architectural choice.
+
+## Development order
+
+1. Vertical architecture and a walkable tavern.
+2. Outdoor terrain, water, vegetation and sky.
+3. Directional characters and artwork conventions.
+4. Modular weapons, shields and clothing.
+5. Shared items, inventory, actors, behaviors and combat.
+6. Dedicated servers, persistence and multiplayer integration.
+
+Apply multiplayer constraints at each stage. The order describes implementation priorities. It does not imply that future character, gameplay or server systems already exist.
+
+## A built-in art pack
+
+A creator should be able to build a complete adventure without making an art decision. Follow URPG’s idea of stable, meaningful roles. The world records a wooden door, a brass key or a skeleton. A replaceable art catalog supplies the corresponding textures, frames, anchors and visual variations. Keep gameplay and placement independent of atlas coordinates. A useful test is to swap the art pack and play the same map without editing it. Changing a door’s appearance must preserve its key requirement and opening behavior.
+
+Give the test room’s brushes placement defaults first. Other catalog entries can remain artwork until a scene needs their behavior. A possible first collection, tentatively **Eldiron Classic**, could eventually cover a village, tavern, castle, crypt and dungeon. We sketched a possible scale of 30 surfaces, 15 architectural pieces, 40 props, 10 monsters, 8 NPCs, 50 inventory items and 10 effects. These numbers are illustrative. Let actual scenes reveal what is missing. Other themes can wait.
+
+## Why make this when AI can generate games?
+
+Building the world is part of the pleasure. Moving a torch a little to the left, seeing the shadows change and discovering a better hiding place for a key are creative decisions worth making by hand. The maker supplies a consistent world in which those decisions work together. A creator can spend the evening designing an adventure without taking on a generated codebase.
+
+AI can help fill proven gaps in the art pack. Use the originals as visual references, match palette and scale, and review every frame for consistency. Later, optional assistance could furnish a crypt or draft books for a monastery. Any result should be ordinary editable content. The core experience should work without an AI account or service.
+
+## Editable styles and shared RPG systems
+
+**Product direction.** Both First Light and Ultimate RPG Creator should support creator-authored MMORPGs over time. URPG is an independent commercial maker with a top-down audience and an existing private multiplayer prototype. Preserve offline solo Play and independent releases for both products.
+
+### Project styles
+
+**Implemented.** A project has one default style and a library of named copies. First Light, Classic, Gothic, Storybook and Woodcut are the five factory presets. A style combines a rendering technique, its atmosphere and inks, an artwork palette, brush overrides, an RPGCore grade and an optional output palette with ordered dithering. A technique determines how the scene is drawn. A style is the creator’s saved combination of those choices.
+
+Open **Style** beside Brushes. Select the style inside the inspector. The five sections share one live draft. Editing a factory preset automatically makes a copy. Creators can also duplicate a style, click its name to rename it, and try different techniques without losing earlier settings. Hold **Compare** to see the look from before opening the inspector. **Apply** saves the style library and active selection to the project as one undoable change. **Cancel** discards the draft.
+
+Artwork mapping and Color FX affect the Plan, thumbnails, 3D view and Play. Lighting and technique controls act on 3D surfaces. Preserve source pixels for the clipboard, flame emission and material identification. Keep the editor interface outside the color pipeline. Each technique has its own [controls and color ramps](src/editor/styles.rs).
+
+**Output** maps the completed 3D scene to a palette after lighting, atmosphere and outlines. At 100% strength, every scene pixel uses a palette swatch. Ordered dithering distributes two nearby inks over a screen-aligned pattern. The pattern size, pixel scale and amount can change independently of palette strength. Default output is off. The Plan, overlays, interface and clipboard remain independent of this stage.
+
+**Lospec** search is available for artwork and output. Save the imported palette name, author and swatches in the project so each style can use either palette offline. Only explicit searches require network access.
+
+### Maps, travel and world time
+
+**Implemented.** The [Map inspector](src/editor/ui/map_panel.rs) edits the map name, environment, style reference, entry transition and arrival. It also exposes the project default style and clock speed. The toolbar Time slider beside Play sets the starting time in five-minute steps, with colored bands for night, dawn, daylight and dusk. An inherited style follows the project default. An explicit reference follows a stable style ID through renames. A shared copy can affect several maps. Duplicate it to make an independent variation. Old maps open as interiors with inherited styles and instant entry.
+
+| Destination | Visual identity | Entry |
+| --- | --- | --- |
+| Overland | Inherited First Light, hill path, timber bridge, tavern and cemetery gate | Blend over 1.4 s |
+| Crypt | First Light, warm torchlight, cold burial chamber and damp stone | Fade through near-black over 1.2 s |
+| Cellar | Classic, timber, casks, amber torchlight and ordered pixel shading | Fade through umber over 0.8 s |
+| Vault | Gothic, blue-white fire, pillars and a misty altar | Blend over 1.6 s |
+| Tavern | Hearthlight, a warm editable copy of First Light with a log fire, timber gallery and cellar ramp | Fade through umber over 0.8 s |
+
+A linked door holds the destination map ID. Creators can set the default arrival floor, cell and facing from the camera. A return link can carry its own arrival to place the player beside the corresponding exit. A blocked arrival falls back to the nearest walkable cell. Travel fails if no such cell exists. Doors on different floors at the same coordinates keep independent state for the Play session.
+
+The destination owns its entry effect. Instant cuts directly. Fade covers the source in a chosen color, switches at full cover and reveals the destination. Blend crossfades a single GPU snapshot of the outgoing scene into the live destination. The renderer applies each style’s output palette before the transition. Intermediate colors can fall outside both palettes. The interface stays live. Replay uses the previous map, or falls back to a linked source or the project look. Switching map cards stays immediate.
+
+The starter clock begins at noon. Play advances one game minute per real second by default. Outdoor ambient light and sky follow dawn from 05:00 to 07:00 and dusk from 17:00 to 19:00. Interior lighting stays independent. The editor previews a fixed start time. Stop restores the editor map, camera, temporary style and preview doors. A saved project contains start settings and stable references. Active timelines and live clock progress belong to the session.
+
+**Later.** Explore behavior-driven effects, local areas, weather and style exchange. The [shared RPG systems concept](concepts/shared-rpg-systems.md) describes the division between RPGCore and the makers, including future behavior and multiplayer work.
+
+### Architectural artwork to revisit
+
+**Open issue.** The Crypt arch changes stone scale between the jambs, curved ring and surrounding wall. The current mapping cuts masonry units off at arbitrary edges. Treat this as a geometry and artwork problem shared by all styles.
+
+For a later pass, compare a dedicated arch kit with individually shaped wedge stones. Match the adjacent wall’s stone scale, mortar width and course heights. Give the jambs whole blocks, place joints radially around the curve, and center a keystone above the opening. Keep texture density consistent across the front, reveals and underside. Review the join from both sides, face-on and obliquely, at arm’s length and across the room. The door should still fit and open cleanly.
+
+## Engineering and project boundaries
+
+- **Fresh repository.** `../Eldiron` stays separate and buildable. Its releases rely on the existing repository for updates and on `master` for downloadable examples. Leave the original checkout, history, website and release channels intact.
+- **Reference project.** Read `../UltimateRPG/CONCEPT.md` for design intent and `../UltimateRPG/docs/how-to/index.mdx` for the first encounter. Borrow the immediacy, restrained controls and semantic art roles. Keep the products independent.
+- **Shared application.** Rust owns the editor, project data, simulation and wgpu rendering. Keep standalone desktop support. Follow URPG’s Xcode model for macOS and iPad, with the same Rust library behind a thin Swift host for the Metal surface, pointer and touch input, lifecycle, file access and clipboard. Keep platform details out of the catalog and simulation. Avoid requiring sibling checkouts to build.
+- **Local Play and MMORPGs.** Keep the simulation usable in-process for local Play and on a headless Rust server for shared worlds. Clients submit commands and render authoritative state. Share continuous movement and collision rules, independent of artwork resolution. Keep authored starting state, persistent shared fixtures and per-player progress separate. Identify the world revision and placements independently of atlas coordinates. Test two clients opening one door and claiming one pickup only once before expanding multiplayer features.
+- **Scope.** Start with the editor and local testing. Preserve the path to multiplayer and Apple hosts throughout. Managed hosting, general-purpose rules editors, procedural art workspaces and AI integration can wait.
+- **Community.** Existing users and patrons matter. Preserve access to the original work and honor existing benefits, including the advertised URPG license offer for patrons who contributed more than $20. Communicate any future change to support, rewards or announced plans before making it. Maintenance cadence, branding, licensing, asset redistribution and public release plans remain separate decisions. No promise of a 1.0 date, migration path or replacement product has been made.
+
+## Open decisions
+
+Use the first scene to decide whether the current sprite resolution works, how large a grid cell feels, and which rendering approach gives the desired atmosphere with the least complexity. Use the first editing experiment to decide how building and exploring should connect. Revisit the permanent format, deeper RPG mechanics and scripting once there is a concrete adventure that needs them.
+
+**Keep asking whether the next change makes it more fun to build another room.**

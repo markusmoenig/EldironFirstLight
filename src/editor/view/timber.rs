@@ -1,0 +1,157 @@
+use super::*;
+
+// An outdoor linked door in the middle of a solid timber facade gets a
+// gable and eaves derived from its footprint. The building remains editable
+// with ordinary wall tiles. A broken footprint falls back to a plain gate.
+pub(super) fn entrance(p: Point, cells: &Cells, horizontal: bool, draw: &mut DrawFace<'_>) -> bool {
+    let axis = if horizontal { [0, 1] } else { [1, 0] };
+    let timber = |u: i32, d: i32| {
+        let q = [
+            p[0] + axis[0] * d + axis[1] * u,
+            p[1] + axis[1] * d + axis[0] * u,
+        ];
+        cells.get(&q).is_some_and(|c| c.wall == Some(TIMBER))
+    };
+    let Some(dir) = [1, -1].into_iter().find(|d| timber(0, *d)) else {
+        return false;
+    };
+    let width = (1..=6)
+        .take_while(|i| timber(*i, 0) && timber(-*i, 0))
+        .count() as i32;
+    let depth = (1..=12)
+        .take_while(|d| (-width..=width).all(|u| timber(u, *d * dir)))
+        .count() as i32;
+    if width < 1 || depth < 1 {
+        return false;
+    }
+    let at = |u: f32, h: f32, d: f32| {
+        let d = d * dir as f32;
+        let [a, b] = axis.map(|v| v as f32);
+        [p[0] as f32 + a * d + b * u, h, p[1] as f32 + b * d + a * u]
+    };
+    let front = if horizontal {
+        Material::WallZ
+    } else {
+        Material::WallX
+    };
+    let side = if horizontal {
+        Material::WallX
+    } else {
+        Material::WallZ
+    };
+    let half = width as f32 + 0.5;
+    let ridge = 1.5 + half * 0.66;
+    let height = |u: f32| ridge - u.abs() * 0.66;
+    let back = depth as f32 + 0.5;
+    for sign in [-1., 1.] {
+        for i in 0..=width {
+            let a = sign * i as f32;
+            let b = sign * (i as f32 + 1.).min(half);
+            for d in [-0.5, back] {
+                draw(
+                    [
+                        at(a, height(a), d),
+                        at(b, height(b), d),
+                        at(a, 1.49, d),
+                        at(b, 1.49, d),
+                    ],
+                    art::PLANKS,
+                    front,
+                    0.86,
+                );
+            }
+            let edge = if i == width { b + sign * 0.22 } else { b };
+            for j in 0..=depth {
+                let l = if j == 0 { -0.82 } else { j as f32 - 0.5 };
+                let r = if j == depth {
+                    back + 0.26
+                } else {
+                    j as f32 + 0.5
+                };
+                draw(
+                    [
+                        at(a, height(a), l),
+                        at(a, height(a), r),
+                        at(edge, height(edge), l),
+                        at(edge, height(edge), r),
+                    ],
+                    690,
+                    Material::Floor,
+                    0.81,
+                );
+            }
+            for d in [-0.82, back + 0.26] {
+                draw(
+                    [
+                        at(a, height(a), d),
+                        at(edge, height(edge), d),
+                        at(a, height(a) - 0.13, d),
+                        at(edge, height(edge) - 0.13, d),
+                    ],
+                    211,
+                    front,
+                    1.,
+                );
+            }
+        }
+        let u = sign * (half + 0.22);
+        draw(
+            [
+                at(u, height(u), -0.82),
+                at(u, height(u), back + 0.26),
+                at(u, height(u) - 0.13, -0.82),
+                at(u, height(u) - 0.13, back + 0.26),
+            ],
+            211,
+            side,
+            1.,
+        );
+    }
+    let mut panel = |a, b, y, h, d, id, brightness| {
+        draw(
+            [at(a, h, d), at(b, h, d), at(a, y, d), at(b, y, d)],
+            id,
+            front,
+            brightness,
+        );
+    };
+    panel(-0.5, 0.5, 1., 1.5, -0.5, TIMBER, 1.);
+    panel(-half, half, 1.38, 1.55, -0.52, 211, 0.88);
+    panel(-0.08, 0.08, 1.5, ridge, -0.53, 211, 1.);
+    panel(-0.68, 0.68, 0.98, 1.18, -0.6, 211, 1.);
+    // A cask beside the entry marks an inn. Reuse the catalog mug as its sign.
+    if (-width..=width).any(|u| {
+        let q = [
+            p[0] - axis[0] * dir + axis[1] * u,
+            p[1] - axis[1] * dir + axis[0] * u,
+        ];
+        cells.get(&q).is_some_and(|c| c.object == Some(469))
+    }) {
+        panel(-0.55, 0.55, 1.59, 2.51, -0.56, 211, 1.2);
+        panel(-0.49, 0.49, 1.64, 2.46, -0.58, art::PLANKS, 1.15);
+        panel(-0.43, 0.43, 1.61, 2.47, -0.60, 447, 2.);
+    }
+    for s in [-1., 1.] {
+        panel(0.46 * s, 0.59 * s, -1., 1., -0.57, 211, 1.);
+        if width >= 2 {
+            let u = (half - 0.54) * s;
+            panel(u - 0.38, u + 0.38, -0.32, 0.67, -0.52, 211, 1.);
+            panel(u - 0.31, u + 0.31, -0.25, 0.60, -0.53, 191, 1.45);
+            for du in [-0.092, 0.092] {
+                for v in [0.06, 0.29] {
+                    panel(
+                        u + du - 0.073,
+                        u + du + 0.073,
+                        v - 0.095,
+                        v + 0.095,
+                        -0.54,
+                        67,
+                        2.8,
+                    );
+                }
+            }
+            panel(u - 0.42, u + 0.42, -0.34, -0.25, -0.59, art::PLANKS, 1.3);
+        }
+    }
+    true
+}

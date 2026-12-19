@@ -1,0 +1,906 @@
+use super::*;
+mod structure;
+mod timber;
+
+impl Editor {
+    pub(super) fn passable(&self, p: Point) -> bool {
+        self.passable_at(self.camera.level, p)
+    }
+    pub(super) fn interact(&mut self) {
+        if let Some(p) = self.door_ahead() {
+            if let Some(g) = self.cells()[&p].gate {
+                self.travel(g);
+            } else if p != self.camera.point() && !self.opened.insert((self.camera.level, p)) {
+                self.opened.remove(&(self.camera.level, p));
+            }
+        }
+    }
+    pub(super) fn door_ahead(&self) -> Option<Point> {
+        let [dx, dy] = self.camera.forward();
+        for i in 1..=8 {
+            let r = i as f32 / 4.;
+            let p = [
+                (self.camera.x + r * dx).round() as i32,
+                (self.camera.y + r * dy).round() as i32,
+            ];
+            if !self.cells().contains_key(&p)
+                || (self
+                    .map()
+                    .floor_at(self.camera.level, p, self.cells()[&p], 0., 0.)
+                    - self.map().elevation(self.camera))
+                .abs()
+                    > 0.8
+            {
+                break;
+            }
+            if self.cells()[&p]
+                .object
+                .is_some_and(|id| self.lib.is_door(id))
+            {
+                return Some(p);
+            }
+            if !self.passable(p) {
+                break;
+            }
+        }
+        None
+    }
+    pub(super) fn advance(&mut self, [f, s, t]: [f32; 3]) {
+        let now = Instant::now();
+        let dt = (now - self.last).as_secs_f32().min(0.06);
+        self.last = now;
+        if self.searching() {
+            return;
+        }
+        if !self.walking() {
+            self.center[0] += s * dt * 10.;
+            self.center[1] -= f * dt * 10.;
+            return;
+        }
+        self.camera.yaw += t * dt * 2.;
+        let [dx, dy] = self.camera.forward();
+        let d = dt * 3. / f.hypot(s).max(1.);
+        let x = self.camera.x + (dx * f - dy * s) * d;
+        let y = self.camera.y + (dy * f + dx * s) * d;
+        let map = self.state.map;
+        self.walk_to(x, self.camera.y);
+        if map == self.state.map {
+            self.walk_to(self.camera.x, y);
+        }
+    }
+}
+
+pub(super) fn plan_for(extent: [i32; 4], area: Rect, center: [f32; 2], zoom: f32) -> Plan {
+    let [l, t, r, b] = extent;
+    let tile = (area.w / (r - l + 6) as f32)
+        .min(area.h / (b - t + 6) as f32)
+        .clamp(5., 54.)
+        * zoom;
+    Plan { area, center, tile }
+}
+pub(super) fn thumbnail(c: &mut Canvas, m: &Map, r: Rect, lib: &Library) {
+    let [l, t, right, b] = m.bounds();
+    let k = (r.w / (right - l + 3) as f32).min(r.h / (b - t + 3) as f32);
+    let grid = Plan {
+        area: r,
+        center: [(l + right) as f32 / 2., (t + b) as f32 / 2.],
+        tile: k,
+    };
+    let tile = |x, y| {
+        let [u, v] = grid.xy(x as f32, y as f32);
+        rect(u - k / 2., v - k / 2., k, k)
+    };
+    let mut walls = BTreeSet::new();
+    for (&[x, y], cell) in &m.cells {
+        let a = tile(x, y);
+        let id = cell.wall.unwrap_or(cell.floor);
+        c.world_sprite(
+            a,
+            lib.uv(id, 0),
+            if cell.wall.is_some() {
+                WHITE
+            } else {
+                floor_tint(id)
+            },
+        );
+        if let Some(id) = cell.object {
+            c.world_sprite(a, lib.uv(id, 0), WHITE);
+        }
+        if let Some(light) = cell.light {
+            let [r, g, b] = TINTS[light.tint];
+            c.fill(rect(a.cx() - 1., a.cy() - 1., 2., 2.), [r, g, b, 1.]);
+        }
+        for i in -1..=1 {
+            for j in -1..=1 {
+                if !m.visual.outdoors && !m.cells.contains_key(&[x + i, y + j]) {
+                    walls.insert([x + i, y + j]);
+                }
+            }
+        }
+    }
+    for [x, y] in walls {
+        c.world_sprite(tile(x, y), lib.uv(WALL, 0), [1.28, 1.22, 1.18, 1.]);
+    }
+}
+
+fn floor_tint(id: BrushId) -> Color {
+    let [r, g, b] = match id {
+        FLOOR | 178 | 182 | 183 | 184 => [0.43, 0.42, 0.43],
+        70 | 246 | 392 => [0.61, 0.6, 0.58],
+        _ => [0.83, 0.82, 0.79],
+    };
+    [r, g, b, 1.]
+}
+
+pub(super) struct View<'a> {
+    pub lib: &'a Library,
+    pub map: &'a Map,
+    pub camera: Camera,
+    pub time: f32,
+    pub opened: &'a Doors,
+    pub preview: Option<(Point, BrushId, usize)>,
+}
+impl View<'_> {
+    fn tile_uv(&self, point: Point, id: BrushId) -> Rect {
+        if let Some((p, brush, frame)) = self.preview
+            && p == point
+            && brush == id
+        {
+            return self.lib.uv(id, frame);
+        }
+        self.lib.animated(id, self.time)
+    }
+    pub fn plan(&self, c: &mut Canvas, g: Plan, selected: Option<Point>, mouse: Option<[f32; 2]>) {
+        let r = g.area;
+        let k = g.tile;
+        c.clip = r;
+        c.slate(r, 0.44, 0.30);
+        let [l, t] = g.at([r.x, r.y]);
+        let [right, b] = g.at([r.right(), r.bottom()]);
+        let [ox, oy] = g.xy(l as f32 - 0.5, t as f32 - 0.5);
+        let line = if k < 14. {
+            rgb(0x151e25)
+        } else {
+            rgb(0x1c262e)
+        };
+        for x in 0..=right - l + 1 {
+            c.fill(rect(ox + x as f32 * k, r.y, 1., r.h), line);
+        }
+        for y in 0..=b - t + 1 {
+            c.fill(rect(r.x, oy + y as f32 * k, r.w, 1.), line);
+        }
+        let tile = |[x, y]: Point| {
+            let [u, v] = g.xy(x as f32, y as f32);
+            rect(u - k / 2., v - k / 2., k, k)
+        };
+        let map = self.map;
+        let level = self.camera.level;
+        let cells = map.layer(level);
+        let ghost = map.layer(if level > 0 { level - 1 } else { level + 1 });
+        for (&p, cell) in ghost {
+            if !cells.contains_key(&p) {
+                c.world_sprite(tile(p), self.lib.uv(cell.floor, 0), [0.44, 0.55, 0.65, 0.5]);
+                c.edge(tile(p), 0.6, EDGE);
+            }
+        }
+        let mut walls = BTreeSet::new();
+        for (&p @ [x, y], cell) in cells {
+            let a = tile(p);
+            if a.right() < r.x - k
+                || a.x > r.right() + k
+                || a.bottom() < r.y - k
+                || a.y > r.bottom() + k
+            {
+                continue;
+            }
+            for i in -1..=1 {
+                for j in -1..=1 {
+                    let q = [x + i, y + j];
+                    if !map.visual.outdoors && !cells.contains_key(&q) && !ghost.contains_key(&q) {
+                        walls.insert(q);
+                    }
+                }
+            }
+            if cell.wall.is_some() {
+                walls.insert(p);
+            }
+            let floor = map.floor_art(level, p, *cell);
+            c.world_sprite(a, self.lib.animated(floor, self.time), floor_tint(floor));
+            if let Some(incline) = cell.surface.incline {
+                let [dx, dz] = DIRECTIONS[incline.direction as usize].map(|n| n as f32);
+                let at = |u: f32, v: f32| {
+                    [
+                        a.cx() + k * (dx * v - dz * u),
+                        a.cy() + k * (dz * v + dx * u),
+                    ]
+                };
+                c.fill(a, [0.05, 0.04, 0.02, 0.52]);
+                if incline.stairs {
+                    for i in 0..4 {
+                        let [x, y] = at(0., i as f32 / 4. - 0.375);
+                        c.fill(
+                            rect(
+                                x - dz.abs() * k * 0.43,
+                                y - dx.abs() * k * 0.43,
+                                1. + dz.abs() * k * 0.86,
+                                1. + dx.abs() * k * 0.86,
+                            ),
+                            MUTED,
+                        );
+                    }
+                }
+                if r.inset(k).has([a.cx(), a.cy()]) {
+                    c.tri([at(-0.2, -0.2), at(0.2, -0.2), at(0., 0.27)], GOLD);
+                }
+            } else if cell.surface.lift != 0 {
+                c.edge(
+                    a.inset(1.),
+                    1.4,
+                    if cell.surface.lift > 0 { GOLD } else { MUTED },
+                );
+            }
+            c.edge(a, 0.52, [0., 0., 0., 0.28]);
+        }
+        for &p in &walls {
+            let a = tile(p);
+            let id = cells.get(&p).and_then(|s| s.wall).unwrap_or(WALL);
+            c.world_sprite(a, self.lib.animated(id, self.time), WHITE);
+            c.edge(a, 0.7, INK);
+        }
+        if level == 0 && map.visual.outdoors {
+            for (&p, deck) in map.layer(1) {
+                if deck.wall.is_none() && deck.floor == art::PLANKS {
+                    let a = tile(p);
+                    c.world_sprite(a, self.lib.uv(deck.floor, 0), [1.3, 1.15, 1., 0.77]);
+                    c.edge(a, 0.7, GOLD);
+                }
+            }
+        }
+        let [u, v] = g.xy(self.camera.x, self.camera.y);
+        let yaw = self.camera.yaw;
+        let at = |dx: f32, d: f32| {
+            [
+                u + k * (yaw.cos() * dx + yaw.sin() * d),
+                v + k * (yaw.sin() * dx - yaw.cos() * d),
+            ]
+        };
+        let cone = [[u, v], at(-1.4, 2.8), at(1.4, 2.8)];
+        if cells.contains_key(&self.camera.point()) && cone.iter().all(|&p| r.has(p)) {
+            c.tri(cone, [0.61, 0.86, 0.72, 0.12]);
+        }
+        for (&p, cell) in cells {
+            let Some(id) = cell.object else { continue };
+            let a = tile(p);
+            let uv = self.tile_uv(p, id);
+            if self.lib.is_door(id) {
+                let a = if self.opened.contains(&(self.camera.level, p)) {
+                    rect(a.x, a.y, a.w * 0.23, a.h)
+                } else {
+                    a
+                };
+                c.world_sprite(a, uv, WHITE);
+                c.edge(a, 1.8, INK);
+            } else {
+                // One centered symbol per cell. Keep the plan independent
+                // of the height, lighting and billboard size of the 3D art.
+                let bounds = a.fit(uv.w, uv.h);
+                c.world_sprite(bounds, uv, WHITE);
+            }
+        }
+        if cells.contains_key(&self.camera.point()) && r.inset(k).has([u, v]) {
+            c.tri([at(-0.52, -0.47), at(0.52, -0.47), at(0., 0.66)], INK);
+            c.tri(
+                [at(-0.4, -0.35), at(0., -0.17), at(0., 0.49)],
+                rgb(0xb9ebce),
+            );
+            c.tri([at(0., -0.17), at(0.4, -0.35), at(0., 0.49)], rgb(0x5bb899));
+        }
+        if let Some(p) = selected {
+            let a = tile(p);
+            for x in [a.x, a.right() - k * 0.55] {
+                for y in [a.y, a.bottom() - 3.] {
+                    for line in [
+                        rect(x, y, k * 0.55, 3.),
+                        rect(
+                            if x == a.x { x } else { a.right() - 3. },
+                            if y == a.y { y } else { a.bottom() - k * 0.55 },
+                            3.,
+                            k * 0.55,
+                        ),
+                    ] {
+                        c.edge(line.inset(-1.), 1., INK);
+                        c.fill(line, GOLD);
+                    }
+                }
+            }
+        }
+        if let Some(p) = mouse.filter(|&p| r.has(p)) {
+            let a = tile(g.at(p));
+            c.edge(a, 1.8, GOLD);
+            c.fill(a, [1., 0.7, 0., 0.14]);
+        }
+        c.clip = c.screen;
+    }
+}
+
+// Scene modes share the vertex layout with the UI. The color slot holds
+// world position and surface brightness. Keep the values in sync with ui.wgsl.
+#[derive(Clone, Copy)]
+#[repr(u32)]
+enum Material {
+    Floor = 3,
+    Ceiling,
+    WallX,
+    WallZ,
+    Door,
+    Actor,
+    Prop,
+    Emitter,
+    Outline,
+}
+
+const CEILING: f32 = 1.5;
+type Quad = [[f32; 3]; 4];
+type DrawFace<'a> = dyn FnMut(Quad, BrushId, Material, f32) -> [[f32; 4]; 2] + 'a;
+
+fn beam(x: f32, z: f32, face: &mut DrawFace<'_>) {
+    let (l, r, a, b) = (x - 0.10, x + 0.10, z - 0.5, z + 0.5);
+    let y = CEILING - 0.18;
+    for u in [l, r] {
+        face(
+            [[u, CEILING, a], [u, CEILING, b], [u, y, a], [u, y, b]],
+            art::PLANKS,
+            Material::WallX,
+            1.52,
+        );
+    }
+    face(
+        [[l, y, a], [r, y, a], [l, y, b], [r, y, b]],
+        art::PLANKS,
+        Material::Ceiling,
+        1.1,
+    );
+}
+
+// Build the cemetery entrance in local coordinates. Six courses flank
+// the recessed door. Each stone has a return so it also reads in profile.
+fn portal(x: f32, z: f32, horizontal: bool, draw: &mut dyn FnMut(Quad, Material, f32)) {
+    let at = |u: f32, y: f32, d: f32| {
+        if horizontal {
+            [x + u, y, z + d]
+        } else {
+            [x + d, y, z + u]
+        }
+    };
+    let (front, side) = if horizontal {
+        (Material::WallZ, Material::WallX)
+    } else {
+        (Material::WallX, Material::WallZ)
+    };
+    let mut stone = |center: f32, y: f32, width: f32, depth: f32| {
+        let l = center - width / 2.;
+        let r = center + width / 2.;
+        let h = y + 1. / 3.;
+        for d in [-depth, depth] {
+            draw(
+                [at(l, h, d), at(r, h, d), at(l, y, d), at(r, y, d)],
+                front,
+                1.05,
+            );
+            for u in [l, r] {
+                draw(
+                    [at(u, h, d), at(u, h, 0.), at(u, y, d), at(u, y, 0.)],
+                    side,
+                    0.76,
+                );
+            }
+        }
+        draw(
+            [
+                at(l, y, -depth),
+                at(r, y, -depth),
+                at(l, y, depth),
+                at(r, y, depth),
+            ],
+            Material::Ceiling,
+            0.6,
+        );
+        draw(
+            [
+                at(l, h, -depth),
+                at(r, h, -depth),
+                at(l, h, depth),
+                at(r, h, depth),
+            ],
+            Material::Floor,
+            0.98,
+        );
+    };
+    for row in 0..6 {
+        for sign in [-1., 1.] {
+            stone(
+                sign * 0.725,
+                -1. + row as f32 / 3.,
+                0.5,
+                if row == 0 || row == 5 { 0.71 } else { 0.61 },
+            );
+        }
+    }
+    for (row, count) in [5, 4, 3, 2].into_iter().enumerate() {
+        for i in 0..count {
+            stone(
+                (i as f32 - (count - 1) as f32 / 2.) * 0.5,
+                1. + row as f32 / 3.,
+                0.5,
+                0.74 - 0.08 * row as f32,
+            );
+        }
+    }
+}
+
+// Frame each side of a door in its local horizontal, vertical and depth axes.
+// The inner opening clears the player's collision radius.
+fn arch(x: f32, z: f32, horizontal: bool, face: &mut DrawFace<'_>) {
+    let at = |u: f32, y: f32, d: f32| {
+        if horizontal {
+            [x + u, y, z + d]
+        } else {
+            [x + d, y, z + u]
+        }
+    };
+    let front = if horizontal {
+        Material::WallZ
+    } else {
+        Material::WallX
+    };
+    let side = if horizontal {
+        Material::WallX
+    } else {
+        Material::WallZ
+    };
+    face(
+        [
+            at(-0.5, CEILING, 0.),
+            at(0.5, CEILING, 0.),
+            at(-0.5, 1., 0.),
+            at(0.5, 1., 0.),
+        ],
+        WALL,
+        front,
+        0.65,
+    );
+    for d in [-0.55, 0.55] {
+        for sign in [-1., 1.] {
+            let u = sign * 0.46;
+            let v = sign * 0.69;
+            for j in 0..5 {
+                let y = -1. + j as f32 * 0.30;
+                face(
+                    [
+                        at(u, y + 0.3, d),
+                        at(v, y + 0.3, d),
+                        at(u, y, d),
+                        at(v, y, d),
+                    ],
+                    FLOOR,
+                    front,
+                    1.24,
+                );
+                face(
+                    [
+                        at(u, y + 0.3, d),
+                        at(u, y + 0.3, 0.),
+                        at(u, y, d),
+                        at(u, y, 0.),
+                    ],
+                    FLOOR,
+                    side,
+                    0.84,
+                );
+            }
+        }
+        let arc = |i: i32, radius: f32, depth: f32| {
+            let (s, c) = (i as f32 * std::f32::consts::PI / 11.).sin_cos();
+            at(c * radius, 0.5 + s * radius, depth)
+        };
+        for i in 0..11 {
+            let arch = |j, r| arc(j, r, d);
+            let key = if i == 5 { 0.75 } else { 0.69 };
+            face(
+                [
+                    arch(i, key),
+                    arch(i + 1, key),
+                    arch(i, 0.46),
+                    arch(i + 1, 0.46),
+                ],
+                FLOOR,
+                front,
+                1.3,
+            );
+            face(
+                [
+                    arch(i, 0.46),
+                    arch(i + 1, 0.46),
+                    arc(i, 0.46, 0.),
+                    arc(i + 1, 0.46, 0.),
+                ],
+                FLOOR,
+                Material::Ceiling,
+                0.66,
+            );
+        }
+        // Close the space above the curve. The seams fall behind the stones.
+        let back = d * 0.9;
+        face(
+            [
+                at(-0.5, CEILING, back),
+                at(0.5, CEILING, back),
+                at(-0.5, 0.98, back),
+                at(0.5, 0.98, back),
+            ],
+            WALL,
+            front,
+            1.,
+        );
+        for sign in [-1., 1.] {
+            let u = sign * 0.5;
+            face(
+                [
+                    at(u, 0.98, back),
+                    at(0.18 * sign, 0.98, back),
+                    at(u, 0.68, back),
+                    at(0.48 * sign, 0.68, back),
+                ],
+                WALL,
+                front,
+                0.85,
+            );
+        }
+    }
+}
+
+// Project world vertices in homogeneous coordinates. The GPU clips the near
+// plane and interpolates UVs and world coordinates in perspective.
+impl View<'_> {
+    pub fn scene(&self, c: &mut Canvas, r: Rect, selected: Option<Point>, asset: &styles::Asset) {
+        let style = asset.technique;
+        let camera = self.camera;
+        let [dx, dz] = camera.forward();
+        let (sin, cos) = camera.pitch.sin_cos();
+        let focus = r.w.min(r.h * 1.6) * 0.61;
+        c.lighting = Some(lighting::Lighting::new(
+            self,
+            style,
+            asset.settings(),
+            r.w * c.scale,
+            &mut c.spaces,
+        ));
+        let outdoors = self.map.visual.outdoors;
+        if outdoors {
+            let sun = rpg_visual::daylight(c.minute);
+            c.lighting.as_mut().unwrap().sky = [
+                1.,
+                sun,
+                c.minute * std::f32::consts::TAU / 1440.,
+                camera.yaw,
+            ];
+        }
+        let eye = self.map.elevation(camera);
+        let corner = |[x, world_y, z]: [f32; 3],
+                      uv: [f32; 2],
+                      material: Material,
+                      brightness: f32,
+                      base: f32| {
+            let y = world_y - eye;
+            let x0 = x - camera.x;
+            let z0 = z - camera.y;
+            let forward = x0 * dx + z0 * dz;
+            let depth = forward * cos + y * sin;
+            let pos = [
+                (2. * r.cx() / c.screen.w - 1.) * depth
+                    + 2. * focus * (z0 * dx - x0 * dz) / c.screen.w,
+                (1. - 2. * r.cy() / c.screen.h) * depth
+                    + 2. * focus * (y * cos - forward * sin) / c.screen.h,
+                depth - 0.045,
+                depth,
+            ];
+            Vertex {
+                pos,
+                uv,
+                color: [x, world_y, z, brightness],
+                base,
+                mode: material as u32,
+            }
+        };
+        let mut highlight = None;
+        let mut emit = |p: Quad, uv: Rect, mat: Material, f: f32, base: f32| {
+            let a = uv.inset(0.01);
+            let vs = [
+                corner(p[0], [a.x, a.y], mat, f, base),
+                corner(p[1], [a.right(), a.y], mat, f, base),
+                corner(p[2], [a.x, a.bottom()], mat, f, base),
+                corner(p[3], [a.right(), a.bottom()], mat, f, base),
+            ];
+            const QUAD: [usize; 6] = [0, 1, 2, 1, 2, 3];
+            // Stamp the same cutout behind the sprite. Keeping the offsets in
+            // clip space avoids sampling adjacent frames from the atlas.
+            if matches!(style, Style::Storybook | Style::Woodcut | Style::Classic)
+                && asset.settings().get(styles::Control::Outline) > 0
+                && matches!(mat, Material::Actor | Material::Emitter | Material::Prop)
+            {
+                let stroke = (r.w / 660.).clamp(1., 3.)
+                    * f32::from(asset.settings().get(styles::Control::Outline))
+                    / 100.;
+                for (dx, dy) in [(stroke, 0.), (-stroke, 0.), (0., stroke), (0., -stroke)] {
+                    for i in QUAD {
+                        let mut v = vs[i];
+                        v.mode = Material::Outline as u32;
+                        v.pos[0] += 2. * dx / c.screen.w * v.pos[3];
+                        v.pos[1] += 2. * dy / c.screen.h * v.pos[3];
+                        v.pos[2] += 0.0001 * v.pos[3];
+                        c.vertices.push(v);
+                    }
+                }
+            }
+            c.vertices.extend(QUAD.map(|i| vs[i]));
+            [vs[0].pos, vs[3].pos]
+        };
+        for (level, cells) in self.map.layers() {
+            for (&p @ [i, j], cell) in cells {
+                let x = i as f32;
+                let z = j as f32;
+                if (x - camera.x).hypot(z - camera.y) > if outdoors { 38. } else { 22. }
+                    || cell.wall.is_some()
+                {
+                    continue;
+                }
+                let base = self.map.floor_at(level, p, *cell, 0., 0.);
+                self.structure(p, level, *cell, &mut |q, uv, mat, f| {
+                    emit(q, uv, mat, f, base);
+                });
+                let mut face = |mut quad: Quad, id, mat, f| {
+                    for v in &mut quad {
+                        v[1] += base;
+                    }
+                    emit(quad, self.lib.uv(id, 0), mat, f, base)
+                };
+                let Some(id) = cell.object else { continue };
+                let door = self.lib.is_door(id);
+                if outdoors && id == TORCH {
+                    // Outdoor torches have a wooden stake below the flame.
+                    let post = |u: f32, h: f32| [x + dx * 0.03 - dz * u, h, z + dz * 0.03 + dx * u];
+                    face(
+                        [
+                            post(-0.055, 0.09),
+                            post(0.055, 0.09),
+                            post(-0.065, -1.08),
+                            post(0.065, -1.08),
+                        ],
+                        211,
+                        Material::Prop,
+                        0.85,
+                    );
+                }
+                let actor = self.lib.brush(id).sheet == "actors";
+                let (bottom, h) = if door {
+                    (-1., 2.)
+                } else if matches!(id, 25..=27) {
+                    (-1., 3.4 + ((i * 7 + j * 3).rem_euclid(10) as f32) * 0.18)
+                } else if id == FIREPLACE {
+                    (-1., 1.25)
+                } else if id == 37 {
+                    (-1., 0.32)
+                } else if actor {
+                    (-1., 1.65)
+                } else if id == TORCH {
+                    (-0.2, 1.18)
+                } else {
+                    (-1., 0.8)
+                };
+                let (sx, sz) = if door {
+                    let open = |p| cells.get(&p).is_some_and(|n| n.wall.is_none());
+                    if open([i, j - 1]) || (!open([i - 1, j]) && !open([i + 1, j])) {
+                        (0.50, 0.)
+                    } else {
+                        (0., 0.50)
+                    }
+                } else {
+                    let uv = self.lib.uv(id, 0);
+                    let w = 0.5 * h * uv.w / uv.h;
+                    (-dz * w, dx * w)
+                };
+                if door
+                    && outdoors
+                    && cell.gate.is_some()
+                    && !timber::entrance(p, cells, sx != 0., &mut face)
+                {
+                    // One complete block per face, taken from the top course.
+                    let wall = self.lib.uv(WALL, 0);
+                    let block = rect(wall.x, wall.y, wall.w / 2., wall.h / 4.);
+                    portal(x, z, sx != 0., &mut |q, m, f| {
+                        emit(q.map(|[x, y, z]| [x, y + base, z]), block, m, f, base);
+                    });
+                } else if door && !outdoors {
+                    arch(x, z, sx != 0., &mut face);
+                }
+                let mut face = |mut quad: Quad, id, mat, f| {
+                    for v in &mut quad {
+                        v[1] += base;
+                    }
+                    let uv = if level == camera.level {
+                        self.tile_uv(p, id)
+                    } else {
+                        self.lib.animated(id, self.time)
+                    };
+                    emit(quad, uv, mat, f, base)
+                };
+                let (x, z, sx, sz) = if door && self.opened.contains(&(level, p)) {
+                    (
+                        x + 0.76 * sx + sz,
+                        z + 0.76 * sz - sx,
+                        -sz + 0.24 * sx,
+                        sx + 0.24 * sz,
+                    )
+                } else {
+                    (x, z, sx, sz)
+                };
+                let [a, b] = face(
+                    [
+                        [x - sx, bottom + h, z - sz],
+                        [x + sx, bottom + h, z + sz],
+                        [x - sx, bottom, z - sz],
+                        [x + sx, bottom, z + sz],
+                    ],
+                    id,
+                    if door {
+                        Material::Door
+                    } else if actor {
+                        Material::Actor
+                    } else if cell.light.is_some() {
+                        Material::Emitter
+                    } else {
+                        Material::Prop
+                    },
+                    1.,
+                );
+                if id == FIREPLACE && cell.light.is_some() {
+                    let flame =
+                        |u: f32, h: f32| [x - dx * 0.025 - dz * u, h - 1., z - dz * 0.025 + dx * u];
+                    face(
+                        [
+                            flame(-0.3, 0.63),
+                            flame(0.3, 0.63),
+                            flame(-0.3, 0.03),
+                            flame(0.3, 0.03),
+                        ],
+                        LOG_FIRE,
+                        Material::Emitter,
+                        1.,
+                    );
+                }
+                if level == camera.level && selected == Some(p) && a[3] > 0.2 && b[3] > 0.2 {
+                    highlight = Some((a, b, id));
+                }
+            }
+        }
+        // Fill uncovered pixels at the far plane before editor overlays.
+        if outdoors || c.colors.output[0] != 0 {
+            let start = c.vertices.len();
+            let background = [0.025, 0.065, 0.1, 1.];
+            c.quad(
+                r,
+                rect(
+                    -r.w * 0.5 / focus,
+                    -r.h * 0.5 / focus,
+                    r.w / focus,
+                    r.h / focus,
+                ),
+                background,
+                background,
+                19,
+            );
+            for v in &mut c.vertices[start..] {
+                v.pos[2] = 1.;
+            }
+        }
+        if let Some((a, b, id)) = highlight {
+            let x = (1. + a[0] / a[3]) * c.screen.w * 0.5;
+            let y = (1. - a[1] / a[3]) * c.screen.h * 0.5;
+            let w = (1. + b[0] / b[3]) * c.screen.w * 0.5 - x;
+            let h = (1. - b[1] / b[3]) * c.screen.h * 0.5 - y;
+            let pad = if id == TORCH { w * 0.22 } else { 0. };
+            let area = rect(x + pad, y, w - 2. * pad, h).inset(-7.);
+            if w > 0. && h > 0. && r.has([area.cx(), area.cy()]) {
+                c.clip = r;
+                for (u, sign) in [(area.x, 1.), (area.right(), -1.)] {
+                    for (v, dir) in [(area.y, 1.), (area.bottom(), -1.)] {
+                        for edge in [
+                            rect(u.min(u + 19. * sign), v - 1.5, 19., 3.),
+                            rect(u - 1.5, v.min(v + 19. * dir), 3., 19.),
+                        ] {
+                            c.fill(edge.inset(-1.), INK);
+                            c.fill(edge, GOLD);
+                        }
+                    }
+                }
+                c.clip = c.screen;
+            }
+        }
+    }
+}
+
+impl Editor {
+    // Ray through a viewport pixel in the same basis as scene(). Stop at
+    // the first occupied cell or floor instead of painting through a wall.
+    pub(super) fn pick_scene(&self, r: Rect) -> Option<Point> {
+        let camera = self.camera;
+        let [dx, dz] = camera.forward();
+        let (s, c) = camera.pitch.sin_cos();
+        let f = r.w.min(r.h * 1.6) * 0.61;
+        let u = (self.mouse[0] - r.cx()) / f;
+        let v = (r.cy() - self.mouse[1]) / f;
+        let forward = c - v * s;
+        let mut previous = None;
+        let eye = self.map().elevation(camera);
+        for i in 1..=440 {
+            let d = i as f32 * 0.05;
+            let world_y = eye + (s + v * c) * d;
+            let x = camera.x + d * (forward * dx - u * dz);
+            let z = camera.y + d * (forward * dz + u * dx);
+            let p = [x.round() as i32, z.round() as i32];
+            // A ray into a different storey must never paint a hidden floor.
+            if !self.map().storeys.is_empty()
+                && self.map().layers().any(|(level, _)| {
+                    level != camera.level
+                        && self
+                            .map()
+                            .span(level, p, x, z)
+                            .is_some_and(|s| (s.floor - 1. ..s.top - 1.).contains(&world_y))
+                })
+            {
+                return None;
+            }
+            let Some(cell) = self.cells().get(&p) else {
+                return if self.tool == Tool::Paint
+                    && (self.lib.is_door(self.brush)
+                        || matches!(self.lib.rules.get(&self.brush), Some(Placement::Wall)))
+                {
+                    Some(p)
+                } else {
+                    previous
+                };
+            };
+            let y = world_y
+                - self
+                    .map()
+                    .floor_at(camera.level, p, *cell, x - p[0] as f32, z - p[1] as f32);
+            if self.map().visual.outdoors && y >= CEILING {
+                if matches!(cell.object, Some(25..=27)) && y < 3. {
+                    return Some(p);
+                }
+                continue;
+            }
+            if cell.wall.is_some()
+                || y < -1.
+                || world_y >= self.map().cap(camera.level, p, *cell) - 1.
+            {
+                return Some(p);
+            }
+            if let Some(id) = cell.object
+                && !self.opened.contains(&(self.camera.level, p))
+            {
+                let actor = self.lib.brush(id).sheet == "actors";
+                if self.lib.is_door(id)
+                    || matches!(id, 25..=27)
+                    || actor && y < 0.65
+                    || id == TORCH && (-0.2..0.98).contains(&y)
+                    || y < -0.2
+                {
+                    return Some(p);
+                }
+            }
+            previous = Some(p);
+        }
+        None
+    }
+}

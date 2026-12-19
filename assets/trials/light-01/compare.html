@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eldiron · Crypt artwork trial</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1540px;padding:3vh 3vw;background:#080f18;color:#f5e7cd;font:15px system-ui}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+h1{font:italic clamp(22px,3vw,36px) Georgia,serif;margin:0}
+button{font:inherit;color:inherit;border:1px solid #645340;background:#131f2d;padding:8px 15px;cursor:pointer;border-radius:4px}
+button[aria-pressed=true]{background:#ffbc54;color:#151312}
+figure{position:relative;overflow:hidden;margin:2vh auto;width:fit-content;border:1px solid #836542;--cut:50%}
+img{display:block;max-width:100%;max-height:74vh;image-rendering:pixelated}
+#before{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+figure:after{content:"";position:absolute;left:var(--cut);top:0;bottom:0;width:2px;background:#ffce76;pointer-events:none}
+input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+figure:focus-within{outline:2px solid #ffce76}
+footer{justify-content:center;gap:16px;color:#d2c9b2;font-size:14px}
+</style>
+<header><h1>Eldiron · First Light</h1>
+<nav aria-label="View"><button data-view="crypt" aria-pressed="true">Crypt</button><button data-view="torch">Torch &amp; wall</button><button data-view="chest">Chest</button><button data-view="doorway">Skeleton</button></nav></header>
+<figure><img id="after" alt="Trial artwork" src="crypt-after.png"><img id="before" alt="Original artwork" src="crypt-before.png"><input type="range" min="0" max="100" value="50" aria-label="Percentage showing original artwork"></figure>
+<footer><button data-cut="100">Original</button><span>Drag the divider to compare</span><button data-cut="0">Trial</button></footer>
+<script>
+const range=document.querySelector("input");
+function update(){range.parentElement.style.setProperty("--cut",range.value+"%")}
+range.oninput=update;
+for (const b of document.querySelectorAll("[data-cut]")) b.onclick=()=>{range.value=b.dataset.cut;update()};
+const views=document.querySelectorAll("[data-view]");
+for(const b of views) b.onclick=()=>{
+  for(const v of views) v.setAttribute("aria-pressed",String(v===b));
+  for(const img of document.images) img.src=b.dataset.view+"-"+img.id+".png";
+};
+</script>
+</html>

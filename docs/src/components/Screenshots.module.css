@@ -1,0 +1,91 @@
+.galleryGrid {
+  display: grid;
+  gap: 1.35rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.screenshot {margin: 0}
+.screenshot a {
+  background: #0c1117;
+  border: 1px solid #826241;
+  cursor: zoom-in;
+  display: block;
+  padding: 4px;
+}
+.screenshot a:hover {border-color: var(--ifm-color-primary)}
+.screenshot img {display: block; width: 100%; height: auto}
+.screenshot figcaption {
+  padding-top: .55rem;
+  text-align: center;
+  color: #dfd6c9;
+  line-height: 1.35;
+  font-size: .95rem;
+}
+body:has(.screenshotViewer[open]) {overflow: hidden}
+.screenshotViewer {
+  background: #151e26;
+  border: 1px solid #947149;
+  color: #f1e5d0;
+  padding: 0;
+  margin: auto;
+  width: min(96vw, 155dvh);
+  height: min(95dvh, 66vw + 8rem);
+  max-width: calc(100vw - .5rem);
+  max-height: calc(100dvh - .5rem);
+}
+.screenshotViewer[open] {display: flex; flex-direction: column}
+.screenshotViewer::backdrop {background: #05090eeb}
+.viewerToolbar {
+  display: flex;
+  flex: none;
+  gap: .75rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: .6rem .85rem;
+  margin: 0;
+}
+.viewerToolbar h3 {font-size: 1.15rem; margin: 0}
+.viewerToolbar button {
+  background: #222e38;
+  border: 1px solid #5c6570;
+  min-height: 44px;
+  min-width: 44px;
+  padding: .35rem .85rem;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.viewerToolbar button:hover {color: #ffc181; border-color: #ab814f}
+.imagePane {
+  background: #080e13;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.imagePane img {
+  cursor: zoom-in;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  margin: auto;
+}
+.imagePane .zoomed {
+  cursor: zoom-out;
+  flex: none;
+  width: auto;
+  min-width: 150%;
+  max-width: none;
+  height: auto;
+  align-self: flex-start;
+}
+@media (max-width: 980px) {
+  .galleryGrid {grid-template-columns: repeat(2, minmax(0, 1fr))}
+  .screenshot:first-child {grid-column: 1 / -1}
+}
+@media (max-width: 600px) {
+  .galleryGrid {gap: 1rem .75rem}
+  .screenshot figcaption {font-size: .87rem}
+  .screenshotViewer {width: 100%; height: min(95dvh, 92vw + 10rem)}
+  .viewerToolbar {gap: .4rem; padding: .5rem}
+  .viewerToolbar h3 {font-size: 1rem}
+}
