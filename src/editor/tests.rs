@@ -2240,6 +2240,55 @@ fn paint_tiles_preserves_geometry_objects_and_doorways() {
 }
 
 #[test]
+fn mixed_plan_resizes_from_the_corner_without_editing_the_map() {
+    let mut e = Editor::new();
+    let project = e.encode();
+    e.mode = Mode::Mixed;
+    e.tool = Tool::Paint;
+    let draw = |e: &mut Editor| e.compose([1536, 960], 1., [0.; 3]);
+    let hit = |e: &Editor, a| e.hits.iter().find(|h| h.action == a).unwrap().rect;
+    draw(&mut e);
+    let world = hit(&e, Action::Look);
+    let start = e.plan.area;
+    let grip = hit(&e, Action::ResizePlan);
+    let mouse = [grip.cx() - 3., grip.cy() + 5.];
+    e.motion(mouse);
+    assert!(e.resizing_plan());
+    e.press(false);
+    for (dx, dy) in [(100., 0.), (0., 80.), (105., -77.)] {
+        e.motion([mouse[0] + dx, mouse[1] + dy]);
+        draw(&mut e);
+        let r = e.plan.area;
+        assert!((r.x - world.x).abs() < 0.01);
+        assert!((r.bottom() - world.bottom()).abs() < 0.01);
+        assert!((r.w - start.w - dx).abs() < 0.01);
+        assert!((r.h - start.h + dy).abs() < 0.01);
+        assert!(hit(&e, Action::ResizePlan).has(e.mouse));
+    }
+    e.release();
+    let resized = e.plan.area;
+    for mode in [Mode::Plan, Mode::Three] {
+        e.mode = mode;
+        draw(&mut e);
+        assert!(!e.hits.iter().any(|h| h.action == Action::ResizePlan));
+    }
+    e.mode = Mode::Mixed;
+    draw(&mut e);
+    assert_eq!([e.plan.area.w, e.plan.area.h], [resized.w, resized.h]);
+    e.press(false);
+    e.motion([5000., -5000.]);
+    draw(&mut e);
+    assert!(e.plan.area.right() < world.right());
+    assert!(hit(&e, Action::ResizePlan).y > hit(&e, Action::Tool(Tool::Room)).bottom());
+    e.motion([-5000., 5000.]);
+    draw(&mut e);
+    e.release();
+    assert!(e.plan.area.w > 150. && e.plan.area.h > 100.);
+    assert_eq!(e.encode(), project);
+    assert!(!e.dirty());
+}
+
+#[test]
 fn shared_plan_and_compact_view_controls_fit_the_viewport() {
     let mut e = Editor::new();
     for size in [[850, 580], [1152, 740], [1536, 960], [1024, 1366]] {

@@ -5,13 +5,14 @@ import {execFileSync} from 'node:child_process';
 
 const project = new URL('../', import.meta.url);
 const captures = {
+  render_feature_art: ['tiles', 'actors', 'items', 'spells', 'terrain', 'buildings', 'lighting', 'behavior'].map(name => 'feature-' + name),
   render_art_sets: ['artwork', 'art-first-light', 'art-classic'],
   render_desktop_menu: ['desktop-menu'],
   render_libraries: ['actors', 'actor-art', 'actor-events', 'watch-graph', 'items', 'spells', 'tavern-trade','spell-aim'],
   render_event_graph: ['event-graph', 'vault-graph'],
   render_crypt_encounter: ['crypt-encounter', 'crypt-rules'],
   terrain_previews: ['valley', 'terrain-paint', 'under-bridge'],
-  render_authoring: ['timber-house', 'fencing', 'door-landing'],
+  render_authoring_materials: ['timber-house', 'house-materials', 'fencing', 'door-landing'],
   render_tavern: ['tavern', 'gallery', 'tavern-plan'],
   render_overland: ['map-settings', 'overland-dusk'],
   render_overland_header: ['overland-header'],
@@ -25,6 +26,7 @@ execFileSync('cargo', ['test', '--locked', '--lib', '--', '--ignored', ...Object
   cwd: fileURLToPath(project), stdio: 'inherit',
 });
 copyFileSync(new URL('target/starter-plans.txt', project), new URL('./static/starter-plans.txt', import.meta.url));
+copyFileSync(new URL('target/library-counts.json', project), new URL('./src/library-counts.json', import.meta.url));
 const images = new URL('./static/img/', import.meta.url);
 mkdirSync(new URL('styles/', images), {recursive: true});
 for (const name of Object.values(captures).flat()) {

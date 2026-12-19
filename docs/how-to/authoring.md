@@ -51,9 +51,9 @@ The ten railing sections come from the drops along the sides. Automatic rails ap
 
 ## Add a garden fence
 
-<Screenshot file="fencing.png" alt="Two fence runs flank the path to the tavern. East and Fence are selected in the Edges panel." />
+<Screenshot file="fencing.png" alt="A timber fence beside the tavern path with separate Posts and Boards choices in Edges." />
 
-On Overland, open **Ground → Edges**, choose **E** and **Fence**, then drag from (3, 0) to (3, 1). Repeat from (3, 3) to (3, 4). This leaves the path at Z 2 open. Try **Railing** or **Low wall** on the same run. Use **Auto** to return to the starter layout.
+On Overland, open **Ground → Edges**, choose **E** and **Fence**. For the example above, select **Posts** and choose Dark Wood (`#211`), then **Boards** and Wood Slats (`#207`). Drag from (3, 0) to (3, 1). Repeat from (3, 3) to (3, 4). This leaves the path at Z 2 open. Try **Railing** or **Low wall** on the same run. To return to the starter layout, select **Auto**, click **Reset** and repaint both runs. You can also [sample materials from an existing edge](./floors.md#edge-tiles).
 
 ## Build the tavern exterior
 
@@ -68,6 +68,8 @@ To recreate the building on a different outdoor map, make a level pad first. The
 **Auto** looks for matching timber walls on both sides and at least one solid row behind them. Five tiles of frontage give two windows. A barrel in the row just outside the front adds the mug sign. If you see a stone portal, check the link, the center of the front wall and any gaps behind it.
 
 To change the design, choose **Timber** to accept other wall materials, set **Front faces** and try a flat roof. You can change the gable height or turn the windows and sign on or off independently. **Plain** removes the entrance trim. **Stone** forces the portal.
+
+The starter uses the default tiles. To try a different trade at this address, open [**Building → Materials…**](./floors.md#building-materials). Choose Reinforced Door (`#390`), Cut Stone (`#113`) for the roof, Red Brick (`#115`) for the gable, Carved Wood (`#223`) for trim, Ivory Window (`#155`) for windows and Green Potion (`#427`) for the sign. The door still leads to Tavern.
 
 ## Lay out the interiors
 

@@ -97,8 +97,129 @@ impl Boundary {
         matches!(self, Self::Rail | Self::Fence | Self::LowWall)
     }
 }
-fn auto_edges(edges: &[Boundary; 4]) -> bool {
-    *edges == [Boundary::Auto; 4]
+
+// Keep bare boundary names for the usual case. A painted edge still uses the
+// same geometry and movement rules, including automatic rails on exposed drops.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CellEdge {
+    Plain(Boundary),
+    Painted { kind: Boundary, tiles: EdgeTiles },
+}
+impl Default for CellEdge {
+    fn default() -> Self {
+        Self::Plain(Boundary::Auto)
+    }
+}
+impl CellEdge {
+    pub fn new(kind: Boundary, tiles: EdgeTiles) -> Self {
+        if kind == Boundary::Open || tiles == kind.tiles() {
+            Self::Plain(kind)
+        } else {
+            Self::Painted { kind, tiles }
+        }
+    }
+    pub fn kind(self) -> Boundary {
+        match self {
+            Self::Plain(k) | Self::Painted { kind: k, .. } => k,
+        }
+    }
+    pub fn tiles(self) -> EdgeTiles {
+        match self {
+            Self::Plain(k) => k.tiles(),
+            Self::Painted { tiles, .. } => tiles,
+        }
+    }
+    pub fn valid(self, valid: impl Fn(BrushId) -> bool) -> bool {
+        match self {
+            Self::Plain(_) => true,
+            Self::Painted { kind, tiles } => {
+                kind != Boundary::Open && valid(tiles.posts) && valid(tiles.boards)
+            }
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EdgeTiles {
+    pub posts: BrushId,
+    pub boards: BrushId,
+}
+impl Boundary {
+    pub fn tiles(self) -> EdgeTiles {
+        match self {
+            Self::Fence => EdgeTiles {
+                posts: art::PLANKS,
+                boards: 211,
+            },
+            Self::LowWall => EdgeTiles {
+                posts: WALL,
+                boards: WALL,
+            },
+            _ => EdgeTiles {
+                posts: art::PLANKS,
+                boards: art::PLANKS,
+            },
+        }
+    }
+}
+fn auto_edges(edges: &[CellEdge; 4]) -> bool {
+    *edges == [CellEdge::default(); 4]
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HouseTiles {
+    pub roof: BrushId,
+    pub gable: BrushId,
+    pub timber: BrushId,
+    pub trim: BrushId,
+    pub window: BrushId,
+    pub panes: BrushId,
+    pub sill: BrushId,
+    pub sign: BrushId,
+    pub board: BrushId,
+    pub stone: BrushId,
+    pub arch: BrushId,
+    pub lit: bool,
+}
+impl Default for HouseTiles {
+    fn default() -> Self {
+        Self {
+            roof: 690,
+            gable: art::PLANKS,
+            timber: TIMBER,
+            trim: 211,
+            window: 191,
+            panes: 67,
+            sill: art::PLANKS,
+            sign: 447,
+            board: art::PLANKS,
+            stone: WALL,
+            arch: FLOOR,
+            lit: true,
+        }
+    }
+}
+impl HouseTiles {
+    fn unchanged(&self) -> bool {
+        *self == Self::default()
+    }
+    pub fn valid(&self, valid: impl Fn(BrushId) -> bool) -> bool {
+        [
+            self.roof,
+            self.gable,
+            self.timber,
+            self.trim,
+            self.window,
+            self.panes,
+            self.sill,
+            self.sign,
+            self.board,
+            self.stone,
+            self.arch,
+        ]
+        .into_iter()
+        .all(valid)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,6 +255,8 @@ impl Feature {
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Facade {
+    #[serde(default, skip_serializing_if = "HouseTiles::unchanged")]
+    pub tiles: HouseTiles,
     pub entrance: Entrance,
     pub roof: Roof,
     pub rise: i8,
@@ -153,7 +276,7 @@ impl Facade {
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize, Debug)]
 pub struct Cell {
     #[serde(default, skip_serializing_if = "auto_edges")]
-    pub edges: [Boundary; 4],
+    pub edges: [CellEdge; 4],
     #[serde(default, skip_serializing_if = "Facade::unchanged")]
     pub facade: Facade,
     #[serde(default, skip_serializing_if = "Option::is_none")]

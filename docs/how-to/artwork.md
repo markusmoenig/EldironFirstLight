@@ -39,6 +39,10 @@ The replacement affects that brush and frame everywhere in this project. **Undo*
 
 For a color change across all frames, try an [Artwork color rule](./styles.md#choose-where-to-apply-color).
 
+## Replace a building tile
+
+With a part highlighted in [Building → Materials](./floors.md#building-materials) or [Edges](./floors.md#edge-tiles), **Edit → Copy Artwork** copies that tile’s first frame. Pasting changes that frame everywhere the tile appears in this project. To change only the selected house or fence run, choose a different tile from the palette instead.
+
 ## Check the result in Play
 
 Play shows the idle cycle for characters with named clips in First Light. The other poses are previews in the editor. A wall torch loops four flame frames independently of its [light settings](./lighting.md). You can change its drawing without changing how far it lights the room.

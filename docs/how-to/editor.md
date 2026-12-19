@@ -5,6 +5,8 @@ description: Switch between Plan and 3D, navigate with the keyboard or trackpad,
 
 Use **Plan** for the layout, **3D** for the view at eye level and **Plan + 3D** to keep both on screen. **Tab** switches between Plan and 3D.
 
+In **Plan + 3D**, drag the diagonal arrow at the upper right of the plan. Drag up to make it taller, right to make it wider, or diagonally to change both. The lower-left corner stays put. First Light remembers the size when you switch views during the session.
+
 <Screenshot file="mixed.png" alt="Plan + 3D with the Crypt plan over the first-person view, brushes on the left and the light inspector on the right." />
 
 ## Move around the map

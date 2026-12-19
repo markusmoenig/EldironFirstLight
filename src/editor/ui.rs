@@ -573,16 +573,13 @@ impl Editor {
             return;
         }
         let inset = self.mode == Mode::Mixed;
-        // Reserve enough room alongside the plan for touch controls on iPad.
-        let map_width = (world.w * 0.5 - 16.).min(world.w - 368.);
-        let map_height = world.h * 0.46;
         let plan_area = if inset {
-            rect(
-                world.x + 16.,
-                world.bottom() - map_height - 16.,
-                map_width,
-                map_height,
-            )
+            // Keep the lower left fixed. Leave the tool row and iPad movement buttons accessible.
+            let right = if cfg!(target_os = "ios") { 352. } else { 64. };
+            let [width, height] = self.inset_size.unwrap_or([world.w * 0.5, world.h * 0.46]);
+            let width = width.clamp(210., (world.w - right).max(210.));
+            let height = height.clamp(158., (world.h - 76.).max(158.));
+            rect(world.x, world.bottom() - height, width, height)
         } else {
             world
         };
@@ -604,17 +601,19 @@ impl Editor {
                     width,
                     34.,
                 );
-                ui.c.fill(band, [0.01, 0.04, 0.08, 0.8]);
-                ui.c.label(
-                    if width < 420. {
-                        "W/S Walk   A/D Turn   Q/E Strafe   F Use"
-                    } else {
-                        "W/S  Walk    A/D  Turn    Q/E  Strafe    Drag  Look    F  Use"
-                    },
-                    band,
-                    16.,
-                    TEXT,
-                );
+                if width >= 330. {
+                    ui.c.fill(band, [0.01, 0.04, 0.08, 0.8]);
+                    ui.c.label(
+                        if width < 420. {
+                            "W/S Walk   A/D Turn   Q/E Strafe   F Use"
+                        } else {
+                            "W/S  Walk    A/D  Turn    Q/E  Strafe    Drag  Look    F  Use"
+                        },
+                        band,
+                        16.,
+                        TEXT,
+                    );
+                }
             }
         }
         if self.mode != Mode::Three {
@@ -708,6 +707,20 @@ impl Editor {
             }
             ui.hit(area, Action::Plan, "");
             ui.c.frame(area);
+            if inset {
+                let size = if cfg!(target_os = "ios") { 52. } else { 36. };
+                ui.icon(
+                    rect(area.right() - size + 8., area.y - 8., size, size),
+                    Action::ResizePlan,
+                    &[
+                        0x03f, 0x007, 0x00f, 0x01b, 0x031, 0x061, 0x860, 0x8c0, 0xd80, 0xf00,
+                        0xe00, 0xfc0,
+                    ],
+                    "Drag to resize the plan",
+                    matches!(self.drag, Some(Drag::ResizePlan { .. })),
+                    false,
+                );
+            }
         }
         if self.mode != Mode::Plan {
             ui.c.frame(world);
@@ -1110,6 +1123,7 @@ impl Editor {
         }
     }
     fn palette_ui(&mut self, panel: Rect, time: f32) {
+        let palette_brush = self.current_material().unwrap_or(self.brush);
         let mut ui = Panel {
             c: &mut self.canvas,
             hits: &mut self.hits,
@@ -1227,7 +1241,7 @@ impl Editor {
                     ui.artwork(
                         a,
                         uv,
-                        id == self.brush,
+                        id == palette_brush,
                         Action::Brush(id),
                         &self.lib.brush(id).name,
                     );

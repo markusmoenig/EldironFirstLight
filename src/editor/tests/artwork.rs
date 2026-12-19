@@ -238,3 +238,50 @@ fn character_pose_picker_covers_the_native_frames_and_preserves_the_baseline() {
     e.choose(758);
     assert_eq!(e.copy().dimensions(), (32, 64));
 }
+
+#[test]
+#[ignore = "Exports the website feature illustrations and library counts to target/."]
+fn render_feature_art() {
+    use art::{ITEMS, SPELLS};
+    use image::GenericImageView;
+    let e = Editor::new();
+    let rules = &e.state.project.rules;
+    let stats = serde_json::json!({
+        "brushes": e.lib.groups.iter().map(|g| g.all.len()).sum::<usize>(),
+        "categories": e.lib.groups.len(),
+        "actors": rules.actors.len(),
+        "items": rules.items.len(),
+        "spells": rules.spells.len(),
+    });
+    std::fs::write("target/library-counts.json", format!("{stats:#}\n")).unwrap();
+
+    // Use the same first frames as the palette, including the tall door and actor art.
+    let strip = |name: &str, ids: &[BrushId], columns: u32| {
+        let mut pixels = RgbaImage::new(136, 68);
+        for (i, &id) in ids.iter().enumerate() {
+            let r = e.lib.uv(id, 0);
+            let frame = e
+                .lib
+                .pixels
+                .view(r.x as u32, r.y as u32, r.w as u32, r.h as u32);
+            let cell = 136 / columns;
+            let x = (i as u32 % columns) * cell + (cell - frame.width()) / 2;
+            let h = 68 / (ids.len() as u32 / columns);
+            let y = (i as u32 / columns) * h + (h - frame.height()) / 2;
+            image::imageops::overlay(&mut pixels, &*frame, x.into(), y.into());
+        }
+        pixels.save(format!("target/feature-{name}.png")).unwrap();
+    };
+    strip(
+        "tiles",
+        &[171, 113, 246, 115, art::PLANKS, 392, 70, FLOOR],
+        4,
+    );
+    strip("actors", &[739, 747, 737], 3);
+    strip("items", &[ITEMS + 2, ITEMS + 3, ITEMS + 5], 3);
+    strip("spells", &[SPELLS + 26, SPELLS + 100, SPELLS + 12], 3);
+    strip("terrain", &[581, 534, 582], 3);
+    strip("buildings", &[155, art::OAK_DOOR, 155], 3);
+    strip("lighting", &[TORCH, 504, 327], 3);
+    strip("behavior", &[ITEMS + 1, 712, ITEMS + 65], 3);
+}

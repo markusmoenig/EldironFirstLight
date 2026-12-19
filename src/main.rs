@@ -16,7 +16,7 @@ use winit::{
     event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{Key, ModifiersState, NamedKey},
-    window::{Theme, Window, WindowId},
+    window::{CursorIcon, Theme, Window, WindowId},
 };
 
 const LANTERN: &[u8] = include_bytes!("../apple/Assets.xcassets/AppIcon.appiconset/Mac-256@1x.png");
@@ -290,9 +290,15 @@ impl ApplicationHandler<(char, bool)> for App {
             }
             WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
             WindowEvent::KeyboardInput { event, .. } => self.keyboard(event),
-            WindowEvent::CursorMoved { position, .. } => self
-                .editor
-                .motion(self.editor.to_ui([position.x as f32, position.y as f32])),
+            WindowEvent::CursorMoved { position, .. } => {
+                self.editor
+                    .motion(self.editor.to_ui([position.x as f32, position.y as f32]));
+                window.set_cursor(if self.editor.resizing_plan() {
+                    CursorIcon::NeswResize
+                } else {
+                    CursorIcon::Default
+                });
+            }
             WindowEvent::MouseInput { button, state, .. } => {
                 if state == ElementState::Released {
                     self.editor.release()

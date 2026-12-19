@@ -386,8 +386,8 @@ fn authoring_edges_corner_and_timber_with_pointer() {
     ] {
         click_action(&mut e, floor(FloorAction::Paint(Build::Edge(b))));
         stroke(&mut e, [-1., -2.], [0., 2.]);
-        assert_eq!(e.cells()[&[0, 0]].edges[1], b);
-        assert_eq!(e.cells()[&[-1, 0]].edges[1], Boundary::Auto);
+        assert_eq!(e.cells()[&[0, 0]].edges[1].kind(), b);
+        assert_eq!(e.cells()[&[-1, 0]].edges[1].kind(), Boundary::Auto);
         assert_eq!(e.map().barrier(0, [1, 0], [0, 0]), b.solid());
         e.camera = Default::default();
         for i in 1..=10 {
@@ -432,7 +432,8 @@ fn authoring_edges_corner_and_timber_with_pointer() {
             roof: Roof::None,
             rise: -1,
             windows: Feature::Off,
-            sign: Feature::Off
+            sign: Feature::Off,
+            ..Default::default()
         }
     );
 }
@@ -499,7 +500,7 @@ fn authoring_manage_links_and_undo() {
 
 #[test]
 #[ignore]
-fn render_authoring() {
+fn render_authoring_materials() {
     let mut gpu = gpu::Gpu::new(
         gpu::Gpu::adapter(&wgpu::Instance::default(), None).unwrap(),
         wgpu::TextureFormat::Rgba8Unorm,
@@ -528,10 +529,28 @@ fn render_authoring() {
     e.center = [5., 2.];
     e.zoom = 2.2;
     capture(&mut e, "timber-house");
+    use materials::Slot;
+    e.floor_action(FloorAction::Page(FloorPage::Materials));
+    for (slot, id) in [
+        (Slot::Door, 390),
+        (Slot::Roof, 113),
+        (Slot::Gable, 115),
+        (Slot::Trim, 223),
+        (Slot::Window, 155),
+        (Slot::Sign, 427),
+    ] {
+        e.floor_action(FloorAction::Material(slot));
+        e.use_material(Some(id));
+    }
+    capture(&mut e, "house-materials");
     e.floor_action(FloorAction::Page(FloorPage::Edges));
     e.floor_action(FloorAction::Direction(1));
     let fence = Build::Edge(Boundary::Fence);
     e.floor_action(FloorAction::Paint(fence));
+    for (slot, id) in [(Slot::Posts, 211), (Slot::Boards, 207)] {
+        e.floor_action(FloorAction::Material(slot));
+        e.use_material(Some(id));
+    }
     for z in [0, 3] {
         e.build_region(fence, [3, z], [3, z + 1]);
     }
@@ -671,4 +690,141 @@ in order using Select. See the guide for styles and transitions.
         }
     }
     std::fs::write("target/starter-plans.txt", out.trim_end().to_owned() + "\n").unwrap();
+}
+
+fn choose_tile(e: &mut Editor, id: BrushId) {
+    e.key("/");
+    e.key("Escape");
+    e.key("/");
+    e.type_query(&format!("#{id}"));
+    click_action(e, Action::Brush(id));
+}
+
+#[test]
+fn material_edits_keep_the_door_and_target_one_entrance() {
+    use materials::Slot;
+    let mut e = Editor::new();
+    let floor = Action::Floor;
+    e.mode = Mode::Plan;
+    let p = [6, 2];
+    let gate = e.cells()[&p].gate;
+    click_action(&mut e, floor(FloorAction::Toggle));
+    click_action(&mut e, floor(FloorAction::Page(FloorPage::Building)));
+    click_plan_tile(&mut e, p);
+    click_action(&mut e, floor(FloorAction::Page(FloorPage::Materials)));
+    for (slot, id) in Slot::HOUSE
+        .into_iter()
+        .zip([390, 113, 115, 177, 207, 211, 155, 115, 427, 223, 105, 113])
+    {
+        click_action(&mut e, floor(FloorAction::Material(slot)));
+        if slot == Slot::Door {
+            choose_tile(&mut e, 113);
+            assert_eq!(e.cells()[&p].object, Some(389));
+        }
+        choose_tile(&mut e, id);
+        assert_eq!(slot.on_door(&e.cells()[&p]), Some(id));
+        assert_eq!(e.artwork_target(), (id, 0));
+        assert_eq!(e.selected, Some(p));
+        assert_eq!(e.cells()[&p].gate, gate);
+        assert_eq!(e.tool, Tool::Select);
+    }
+    let image = e.copy();
+    e.paste(image);
+    assert_eq!(e.state.project.art.last().unwrap().brush, 113);
+    e.history(false);
+    click_action(&mut e, floor(FloorAction::PaneLight));
+    let c = e.cells()[&p];
+    assert!(!c.facade.tiles.lit);
+    assert_eq!(e.cells()[&[0, -6]].facade, Facade::default());
+    let mut loaded = Editor::new();
+    loaded.load(&e.encode()).unwrap();
+    assert_eq!(loaded.cells()[&p], c);
+    click_action(&mut e, floor(FloorAction::ResetTiles));
+    assert_eq!(e.cells()[&p].facade.tiles.arch, FLOOR);
+    assert_eq!(e.cells()[&p].facade.tiles.roof, 113);
+    e.history(false);
+    assert_eq!(e.cells()[&p], c);
+    click_action(&mut e, floor(FloorAction::Material(Slot::Arch)));
+    click_action(&mut e, floor(FloorAction::ResetTiles));
+    assert_eq!(e.cells()[&p].facade.tiles, HouseTiles::default());
+    assert_eq!(e.cells()[&p].object, Some(390));
+    assert_eq!(e.cells()[&p].gate, gate);
+    e.switch_map(1);
+    let old = e.cells()[&[6, 0]].binding;
+    e.select([6, 0]);
+    e.floor_action(FloorAction::Material(Slot::Door));
+    choose_tile(&mut e, 390);
+    assert_eq!(e.cells()[&[6, 0]].binding, old);
+    assert!(old.is_some());
+}
+
+#[test]
+fn material_edge_brush_samples_the_far_side_and_paints_independent_runs() {
+    use materials::Slot;
+    let mut e = Editor::new();
+    let floor = Action::Floor;
+    e.new_blank_project();
+    stroke(&mut e, [-3., -3.], [3., 3.]);
+    click_action(&mut e, floor(FloorAction::Toggle));
+    click_action(&mut e, floor(FloorAction::Page(FloorPage::Edges)));
+    click_action(&mut e, floor(FloorAction::Direction(1)));
+    for (i, b) in [
+        Boundary::Fence,
+        Boundary::Rail,
+        Boundary::Auto,
+        Boundary::LowWall,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let x = i as i32 - 2;
+        click_action(&mut e, floor(FloorAction::Paint(Build::Edge(b))));
+        let t = EdgeTiles {
+            posts: if b == Boundary::LowWall { 115 } else { 113 },
+            boards: 115,
+        };
+        if b != Boundary::LowWall {
+            click_action(&mut e, floor(FloorAction::Material(Slot::Posts)));
+            choose_tile(&mut e, t.posts);
+        }
+        click_action(
+            &mut e,
+            floor(FloorAction::Material(if b == Boundary::LowWall {
+                Slot::Block
+            } else {
+                Slot::Boards
+            })),
+        );
+        choose_tile(&mut e, t.boards);
+        stroke(&mut e, [x as f32, -2.], [x as f32, 2.]);
+        let expected = CellEdge::new(b, t);
+        assert_eq!(e.cells()[&[x, 1]].edges[1], expected);
+        assert_eq!(e.map().barrier(0, [x, 0], [x + 1, 0]), b.solid());
+        click_action(&mut e, floor(FloorAction::ResetTiles));
+        click_plan_tile(&mut e, [x, 1]);
+        assert_eq!(e.cells()[&[x, 1]].edges[1], CellEdge::Plain(b));
+        assert_eq!(e.cells()[&[x, 0]].edges[1], expected);
+        click_action(&mut e, floor(FloorAction::Direction(3)));
+        click_action(&mut e, floor(FloorAction::SampleEdge));
+        click_plan_tile(&mut e, [x + 1, 0]);
+        assert_eq!(e.materials.tiles(b), t);
+        click_plan_tile(&mut e, [x + 1, 1]);
+        assert_eq!(e.cells()[&[x + 1, 1]].edges[3], expected);
+        assert_eq!(e.cells()[&[x, 1]].edges[1], CellEdge::default());
+        e.history(false);
+        assert_eq!(e.cells()[&[x, 1]].edges[1], CellEdge::Plain(b));
+        e.history(true);
+        click_action(&mut e, floor(FloorAction::Direction(1)));
+    }
+    let mut loaded = Editor::new();
+    loaded.load(&e.encode()).unwrap();
+    assert_eq!(loaded.cells(), e.cells());
+    e.cells_mut().get_mut(&[0, 0]).unwrap().edges[2] = CellEdge::new(
+        Boundary::Rail,
+        EdgeTiles {
+            posts: u32::MAX,
+            boards: 105,
+        },
+    );
+    assert!(loaded.load(&e.encode()).is_err());
 }

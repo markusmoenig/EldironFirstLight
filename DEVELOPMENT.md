@@ -2,7 +2,7 @@
 
 Run `cargo run` to open the native editor. New Project starts in Plan on the Overland hill above the bridge. New Blank Project starts with one empty map and stock libraries. The desktop host uses winit. The [Xcode project](apple/EldironFirstLight.xcodeproj) uses Swift and a Metal layer for macOS and iPad. Both hosts use the same Rust editor, wgpu renderer and Swash text.
 
-The [First Light interface artwork](assets/first-light-ui.png) includes the lantern, view icons, controls, slate texture and dawn skyline. The editor uses the bundled Cinzel and Roboto fonts on all platforms. The map strip shows each map’s floors, walls and objects.
+The [First Light interface artwork](assets/first-light-ui.png) includes the lantern, view icons, controls, slate texture and dawn skyline. The editor uses the bundled Cinzel and Roboto fonts on all platforms. The map strip shows each map’s floors, walls and objects. In Plan + 3D, the plan’s upper-right handle resizes both dimensions. This is editor session state, so dragging the handle leaves the project and undo history untouched.
 
 If the lantern changes, run `cargo run --example app_icons` to refresh the [app icons](apple/Assets.xcassets/AppIcon.appiconset) for macOS, iPad and the desktop host.
 
@@ -23,6 +23,12 @@ For changes to an editor workflow, update its chapter in `docs/how-to/`. The [si
 Keep the [starter plans](docs/how-to/authoring.md) reproducible through the editor. Run `cargo test --locked --lib authoring` to exercise the [rebuild and pointer tests](src/editor/tests/authoring.rs). The rebuild uses the starter as its reference, begins with the blank project, uses the valley command and editor tools, then saves and reloads before comparing the entire project. A separate check rebuilds Overland by hand, including all 1,152 corner heights, floor materials, objects and lights. The bridge test also walks above and below a crossing made from pointer strokes. Run `npm run refresh-images` in `docs/` to regenerate the plans and screenshots with a GPU.
 
 Keep the valley construction in `Map::valley` shared between the generator and starter. The generator leaves doors local. Link destinations by map ID only after the maps exist. Automatic rail geometry is derived from adjoining spans. Explicit edge overrides live on one side of a shared edge. Movement and interaction checks must consult both sides on the current storey.
+
+### Architectural materials
+
+[Material selection](src/editor/materials.rs) keeps temporary edge brushes separate from saved [cell data](src/editor/world.rs). A `CellEdge` stores the boundary kind alone when the materials match its defaults. A custom assignment adds post and board IDs. A `Facade` stores the doorway’s `HouseTiles`. The renderer resolves tile IDs against the current atlas. Keep the default material IDs in the model so the inspector, rendering and reset actions agree.
+
+Run `cargo test --locked --lib material` for pointer, persistence and geometry checks. The ignored `render_authoring_materials` capture shows the automatic tavern, the same entrance with custom materials and a fence with separate post and board tiles.
 
 ### One crate for First Light
 

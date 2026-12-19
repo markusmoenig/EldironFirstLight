@@ -58,6 +58,7 @@ const config = {
       items: [
         {to: '/#downloads', label: 'Download', position: 'right', className: 'download-link', activeBaseRegex: '^$'},
         {to: '/guide/', label: 'Guide', position: 'right'},
+        {to: '/#features', label: 'Features', position: 'right', activeBaseRegex: '^$'},
         {to: '/#screenshots', label: 'Screenshots', position: 'right', activeBaseRegex: '^$'},
         {to: '/#styles', label: 'Styles', position: 'right', activeBaseRegex: '^$'},
         {to: '/journal/', label: 'Journal', position: 'right'},

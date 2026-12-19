@@ -316,7 +316,8 @@ impl View<'_> {
             }
             c.edge(a, 0.52, [0., 0., 0., 0.28]);
             for (dir, edge) in cell.edges.iter().enumerate() {
-                let color = match edge {
+                let color = match edge.kind() {
+                    Boundary::Auto if *edge != CellEdge::default() => GOLD,
                     Boundary::Auto => continue,
                     Boundary::Open => rgb(0x76d7c8),
                     Boundary::Rail => GOLD,
@@ -535,7 +536,7 @@ fn portal(x: f32, z: f32, horizontal: bool, draw: &mut dyn FnMut(Quad, Material,
 
 // Frame each side of a door in its local horizontal, vertical and depth axes.
 // The inner opening clears the player's collision radius.
-fn arch(x: f32, z: f32, horizontal: bool, face: &mut DrawFace<'_>) {
+fn arch(x: f32, z: f32, horizontal: bool, tiles: HouseTiles, face: &mut DrawFace<'_>) {
     let at = |u: f32, y: f32, d: f32| {
         if horizontal {
             [x + u, y, z + d]
@@ -560,7 +561,7 @@ fn arch(x: f32, z: f32, horizontal: bool, face: &mut DrawFace<'_>) {
             at(-0.5, 1., 0.),
             at(0.5, 1., 0.),
         ],
-        WALL,
+        tiles.stone,
         front,
         0.65,
     );
@@ -577,7 +578,7 @@ fn arch(x: f32, z: f32, horizontal: bool, face: &mut DrawFace<'_>) {
                         at(u, y, d),
                         at(v, y, d),
                     ],
-                    FLOOR,
+                    tiles.arch,
                     front,
                     1.24,
                 );
@@ -588,7 +589,7 @@ fn arch(x: f32, z: f32, horizontal: bool, face: &mut DrawFace<'_>) {
                         at(u, y, d),
                         at(u, y, 0.),
                     ],
-                    FLOOR,
+                    tiles.arch,
                     side,
                     0.84,
                 );
@@ -608,7 +609,7 @@ fn arch(x: f32, z: f32, horizontal: bool, face: &mut DrawFace<'_>) {
                     arch(i, 0.46),
                     arch(i + 1, 0.46),
                 ],
-                FLOOR,
+                tiles.arch,
                 front,
                 1.3,
             );
@@ -619,7 +620,7 @@ fn arch(x: f32, z: f32, horizontal: bool, face: &mut DrawFace<'_>) {
                     arc(i, 0.46, 0.),
                     arc(i + 1, 0.46, 0.),
                 ],
-                FLOOR,
+                tiles.arch,
                 Material::Ceiling,
                 0.66,
             );
@@ -633,7 +634,7 @@ fn arch(x: f32, z: f32, horizontal: bool, face: &mut DrawFace<'_>) {
                 at(-0.5, 0.98, back),
                 at(0.5, 0.98, back),
             ],
-            WALL,
+            tiles.stone,
             front,
             1.,
         );
@@ -646,7 +647,7 @@ fn arch(x: f32, z: f32, horizontal: bool, face: &mut DrawFace<'_>) {
                     at(u, 0.68, back),
                     at(0.48 * sign, 0.68, back),
                 ],
-                WALL,
+                tiles.stone,
                 front,
                 0.85,
             );
@@ -831,13 +832,13 @@ impl View<'_> {
                         || !timber::entrance(p, cells, sx != 0., cell.facade, &mut face))
                 {
                     // One complete block per face, taken from the top course.
-                    let wall = self.lib.uv(WALL, 0);
+                    let wall = self.lib.uv(cell.facade.tiles.stone, 0);
                     let block = rect(wall.x, wall.y, wall.w / 2., wall.h / 4.);
                     portal(x, z, sx != 0., &mut |q, m, f| {
                         emit(q.map(|[x, y, z]| [x, y + base, z]), block, m, f, base);
                     });
                 } else if door && !outdoors && trim == Entrance::Auto {
-                    arch(x, z, sx != 0., &mut face);
+                    arch(x, z, sx != 0., cell.facade.tiles, &mut face);
                 }
                 let mut face = |mut quad: Quad, id, mat, f| {
                     for v in &mut quad {

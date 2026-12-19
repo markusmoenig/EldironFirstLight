@@ -10,6 +10,7 @@ pub(super) fn entrance(
     facade: Facade,
     draw: &mut DrawFace<'_>,
 ) -> bool {
+    let tiles = facade.tiles;
     let axis = if horizontal { [0, 1] } else { [1, 0] };
     let timber = |u: i32, d: i32| {
         let q = [
@@ -76,7 +77,7 @@ pub(super) fn entrance(
                             at(a, 1.49, d),
                             at(b, 1.49, d),
                         ],
-                        art::PLANKS,
+                        tiles.gable,
                         front,
                         0.86,
                     );
@@ -97,7 +98,7 @@ pub(super) fn entrance(
                         at(edge, height(edge), l),
                         at(edge, height(edge), r),
                     ],
-                    690,
+                    tiles.roof,
                     Material::Floor,
                     0.81,
                 );
@@ -110,7 +111,7 @@ pub(super) fn entrance(
                         at(a, height(a) - 0.13, d),
                         at(edge, height(edge) - 0.13, d),
                     ],
-                    211,
+                    tiles.trim,
                     front,
                     1.,
                 );
@@ -124,7 +125,7 @@ pub(super) fn entrance(
                 at(u, height(u) - 0.13, -0.82),
                 at(u, height(u) - 0.13, back + 0.26),
             ],
-            211,
+            tiles.trim,
             side,
             1.,
         );
@@ -137,12 +138,12 @@ pub(super) fn entrance(
             brightness,
         );
     };
-    panel(-0.5, 0.5, 1., 1.5, -0.5, TIMBER, 1.);
-    panel(-half, half, 1.38, 1.55, -0.52, 211, 0.88);
+    panel(-0.5, 0.5, 1., 1.5, -0.5, tiles.timber, 1.);
+    panel(-half, half, 1.38, 1.55, -0.52, tiles.trim, 0.88);
     if pitch > 0. {
-        panel(-0.08, 0.08, 1.5, ridge, -0.53, 211, 1.);
+        panel(-0.08, 0.08, 1.5, ridge, -0.53, tiles.trim, 1.);
     }
-    panel(-0.68, 0.68, 0.98, 1.18, -0.6, 211, 1.);
+    panel(-0.68, 0.68, 0.98, 1.18, -0.6, tiles.trim, 1.);
     // A cask beside the entry marks an inn. Reuse the catalog mug as its sign.
     if facade.sign.enabled((-width..=width).any(|u| {
         let q = [
@@ -159,7 +160,7 @@ pub(super) fn entrance(
             1.59 - drop,
             2.51 - drop,
             -0.62,
-            211,
+            tiles.trim,
             1.2,
         );
         panel(
@@ -168,7 +169,7 @@ pub(super) fn entrance(
             1.64 - drop,
             2.46 - drop,
             -0.64,
-            art::PLANKS,
+            tiles.board,
             1.15,
         );
         panel(
@@ -177,31 +178,83 @@ pub(super) fn entrance(
             1.67 - drop,
             2.43 - drop,
             -0.66,
-            447,
+            tiles.sign,
             2.,
         );
     }
     for s in [-1., 1.] {
-        panel(0.46 * s, 0.59 * s, -1., 1., -0.57, 211, 1.);
+        panel(0.46 * s, 0.59 * s, -1., 1., -0.57, tiles.trim, 1.);
         if facade.windows.enabled(width >= 2) {
             let u = (half - 0.54) * s;
-            panel(u - 0.38, u + 0.38, -0.32, 0.67, -0.52, 211, 1.);
-            panel(u - 0.31, u + 0.31, -0.25, 0.60, -0.53, 191, 1.45);
-            for du in [-0.092, 0.092] {
-                for v in [0.06, 0.29] {
-                    panel(
-                        u + du - 0.073,
-                        u + du + 0.073,
-                        v - 0.095,
-                        v + 0.095,
-                        -0.54,
-                        67,
-                        2.8,
-                    );
+            panel(u - 0.38, u + 0.38, -0.32, 0.67, -0.52, tiles.trim, 1.);
+            panel(u - 0.31, u + 0.31, -0.25, 0.60, -0.53, tiles.window, 1.45);
+            if tiles.lit {
+                for du in [-0.092, 0.092] {
+                    for v in [0.06, 0.29] {
+                        panel(
+                            u + du - 0.073,
+                            u + du + 0.073,
+                            v - 0.095,
+                            v + 0.095,
+                            -0.54,
+                            tiles.panes,
+                            2.8,
+                        );
+                    }
                 }
             }
-            panel(u - 0.42, u + 0.42, -0.34, -0.25, -0.59, art::PLANKS, 1.3);
+            panel(u - 0.42, u + 0.42, -0.34, -0.25, -0.59, tiles.sill, 1.3);
         }
     }
     true
+}
+
+#[test]
+fn material_defaults_and_custom_tiles_reach_each_timber_face() {
+    let map = Map::valley();
+    let mut f = Facade::default();
+    let emitted = |f| {
+        let mut ids = BTreeSet::new();
+        assert!(entrance(
+            [6, 2],
+            &map.cells,
+            false,
+            f,
+            &mut |_, id, _, _| {
+                ids.insert(id);
+                [[0.; 4]; 2]
+            }
+        ));
+        ids
+    };
+    assert_eq!(
+        emitted(f),
+        BTreeSet::from([67, 105, 191, 211, 252, 447, 690])
+    );
+    f.tiles = HouseTiles {
+        roof: 113,
+        gable: 115,
+        timber: 116,
+        trim: 223,
+        window: 155,
+        panes: 114,
+        sill: 207,
+        sign: 427,
+        board: 208,
+        ..Default::default()
+    };
+    assert_eq!(
+        emitted(f),
+        BTreeSet::from([113, 114, 115, 116, 155, 207, 208, 223, 427])
+    );
+    f.tiles.lit = false;
+    f.roof = Roof::Flat;
+    assert_eq!(
+        emitted(f),
+        BTreeSet::from([113, 116, 155, 207, 208, 223, 427])
+    );
+    f.windows = Feature::Off;
+    f.sign = Feature::Off;
+    f.roof = Roof::None;
+    assert_eq!(emitted(f), BTreeSet::from([116, 223]));
 }

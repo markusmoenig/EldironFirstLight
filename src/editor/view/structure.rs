@@ -122,8 +122,13 @@ impl View<'_> {
             } else {
                 low + 2.5
             };
-            let edge = cell.edges[dir];
-            let opposite = near.map_or(Boundary::Auto, |c| c.edges[(dir + 2) % 4]);
+            let edge = cell.edges[dir].kind();
+            let opposite = near.map_or(CellEdge::default(), |c| c.edges[(dir + 2) % 4]);
+            let tiles = if cell.edges[dir] == CellEdge::default() {
+                opposite.tiles()
+            } else {
+                cell.edges[dir].tiles()
+            };
             if edge.solid() && surface.incline.is_none() {
                 let point = |u, h: f32| {
                     let [vx, _, vz] = at(u, 0.);
@@ -138,17 +143,17 @@ impl View<'_> {
                     )
                 };
                 match edge {
-                    Boundary::LowWall => board(0., 1., 0., 0.78, WALL),
+                    Boundary::LowWall => board(0., 1., 0., 0.78, tiles.boards),
                     Boundary::Fence => {
                         for b in [0.22, 0.76] {
-                            board(0., 1., b, b + 0.09, 211);
+                            board(0., 1., b, b + 0.09, tiles.boards);
                         }
                         for i in 0..5 {
                             let u = (i as f32 + 0.5) / 5.;
-                            board(u - 0.063, u + 0.063, 0., 1.04, art::PLANKS);
+                            board(u - 0.063, u + 0.063, 0., 1.04, tiles.posts);
                         }
                     }
-                    _ => railing(&mut |l, r, b, t| board(l, r, b, t, art::PLANKS)),
+                    _ => railing(tiles, &mut board),
                 }
             }
             if map.visual.outdoors && wall.is_none() && openings.is_empty() {
@@ -235,7 +240,7 @@ impl View<'_> {
                 cover(bottom, upper, draw);
             }
             if edge == Boundary::Auto
-                && opposite == Boundary::Auto
+                && opposite.kind() == Boundary::Auto
                 && surface.incline.is_none()
                 && (level != 0 || !map.visual.outdoors)
                 && openings
@@ -243,23 +248,27 @@ impl View<'_> {
                     .any(|s| s.floor < base + 0.4 && s.top > base + 1.9)
                 && !openings.iter().any(|s| (s.floor - 1. - base).abs() < 0.5)
             {
-                let wood = self.lib.uv(art::PLANKS, 0);
-                let mut board = |l, r, b, t| {
+                let mut board = |l, r, b, t, id| {
                     let y = base + b;
                     let h = base + t;
-                    draw([at(l, h), at(r, h), at(l, y), at(r, y)], wood, mat, 1.5);
+                    draw(
+                        [at(l, h), at(r, h), at(l, y), at(r, y)],
+                        self.lib.uv(id, 0),
+                        mat,
+                        1.5,
+                    );
                 };
-                railing(&mut board);
+                railing(tiles, &mut board);
             }
         }
     }
 }
 
-fn railing(board: &mut impl FnMut(f32, f32, f32, f32)) {
-    board(0., 1., 0.67, 0.76);
-    board(0., 1., 0.11, 0.19);
+fn railing(tiles: EdgeTiles, board: &mut impl FnMut(f32, f32, f32, f32, BrushId)) {
+    board(0., 1., 0.67, 0.76, tiles.boards);
+    board(0., 1., 0.11, 0.19, tiles.boards);
     for u in [0.08, 0.5, 0.92] {
-        board(u - 0.032, u + 0.032, 0., 0.71);
+        board(u - 0.032, u + 0.032, 0., 0.71, tiles.posts);
     }
 }
 
@@ -299,5 +308,46 @@ fn bridge_has_ten_railings_and_respects_manual_overrides() {
         e.build_region(Build::Edge(edge), [1, 7], [1, 7]);
         e.commit();
         assert_eq!(boards(&e), count);
+    }
+}
+
+#[test]
+fn material_boards_and_posts_use_separate_tiles_on_automatic_and_manual_edges() {
+    let e = Editor::new();
+    let p = [1, 7];
+    let v = View {
+        lib: &e.lib,
+        rules: &e.state.project.rules,
+        map: e.map(),
+        camera: e.camera,
+        time: 0.,
+        opened: &e.opened,
+        preview: None,
+    };
+    let mut cell = e.map().layer(1)[&p];
+    let t = EdgeTiles {
+        posts: 113,
+        boards: 115,
+    };
+    for (kind, count) in [
+        (Boundary::Auto, 3),
+        (Boundary::Rail, 3),
+        (Boundary::Fence, 5),
+        (Boundary::LowWall, 0),
+    ] {
+        cell.edges[1] = CellEdge::new(kind, t);
+        let mut ids = vec![];
+        v.structure(p, 1, cell, &mut |_, uv, _, power| {
+            if power == 1.5 {
+                ids.push((uv.x, uv.y));
+            }
+        });
+        let uv = |id| {
+            let r = e.lib.uv(id, 0);
+            (r.x, r.y)
+        };
+        let mut expected = vec![uv(t.boards); if kind == Boundary::LowWall { 1 } else { 2 }];
+        expected.extend(vec![uv(t.posts); count]);
+        assert_eq!(ids, expected, "{kind:?}");
     }
 }

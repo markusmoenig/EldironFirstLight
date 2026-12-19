@@ -5,44 +5,9 @@
     "alt": "A wall torch selected beside the floor plan, with light and animation controls on the right"
   },
   {
-    "file": "terrain-paint",
-    "title": "Painting the valley floor",
-    "alt": "Sand selected in the Terrain inspector above a view of the bridge and tavern"
-  },
-  {
-    "file": "tavern-plan",
-    "title": "Planning the tavern",
-    "alt": "The hall, stairs and tables seen from above with the floor tools open"
-  },
-  {
-    "file": "overland-dusk",
-    "title": "Crossing the valley at dusk",
-    "alt": "Torches mark the path across the bridge in the evening light"
-  },
-  {
-    "file": "artwork",
-    "title": "First Light pixel art",
-    "alt": "The Scout, Warden, Crypt knight and other characters above two rows of item and spell icons"
-  },
-  {
-    "file": "actors",
-    "title": "The Warden’s character sheet",
-    "alt": "The Warden in the Actors sidebar with the Crypt in the middle and the Stats inspector on the right"
-  },
-  {
-    "file": "items",
-    "title": "Who uses the brass key?",
-    "alt": "The Items library shows the Crypt chest and lock that use the brass key"
-  },
-  {
-    "file": "spells",
-    "title": "Choosing spell reagents",
-    "alt": "The Draw mana spell costs one rune stone"
-  },
-  {
-    "file": "spell-aim",
-    "title": "Aiming a fireball",
-    "alt": "A gold reticle marks the Warden and small markers show the blast radius in the Crypt."
+    "file": "house-materials",
+    "title": "Choosing a new sign for the tavern",
+    "alt": "A reinforced door, red brick gable and potion sign with the individual tile choices beside the building"
   },
   {
     "file": "vault-graph",
@@ -50,48 +15,18 @@
     "alt": "A Dexterity check opens the vault door or explains what the player needs"
   },
   {
-    "file": "watch-graph",
-    "title": "Watching for low health",
-    "alt": "An On Change event sets a flag when the player falls below 15 HP"
+    "file": "terrain-paint",
+    "title": "Painting the valley floor",
+    "alt": "Sand selected in the Terrain inspector above a view of the bridge and tavern"
   },
   {
-    "file": "event-graph",
-    "title": "Wiring the Crypt door",
-    "alt": "The On Interact graph checks the player’s inventory before unlocking an oak door"
-  },
-  {
-    "file": "crypt-rules",
-    "title": "The Warden’s events",
-    "alt": "The Warden with a separate graph for each event and editable dialogue and health cost under On Interact"
-  },
-  {
-    "file": "skeleton",
-    "title": "Editing a skeleton’s animation",
-    "alt": "The skeleton selected in the Crypt with its animation frames in the inspector"
-  },
-  {
-    "file": "timber-house",
-    "title": "Building the roadside tavern",
-    "alt": "A timber facade with a mug sign and two lit windows beside the Building controls"
+    "file": "spell-aim",
+    "title": "Aiming a fireball",
+    "alt": "A gold reticle marks the Warden and small markers show the blast radius in the Crypt."
   },
   {
     "file": "gallery",
     "title": "Upstairs in the tavern",
     "alt": "A first-person view from the gallery above the main hall"
-  },
-  {
-    "file": "style-inspector",
-    "title": "Creating a rendering style",
-    "alt": "The Style inspector alongside the torchlit arch in the Crypt"
-  },
-  {
-    "file": "map-settings",
-    "title": "Setting up an outdoor map",
-    "alt": "Map settings for Overland beside a daylight preview of the valley"
-  },
-  {
-    "file": "output",
-    "title": "Choosing an output palette",
-    "alt": "Output color swatches and dithering controls beside a preview of the Crypt"
   }
 ]

@@ -2,7 +2,7 @@
   background: radial-gradient(ellipse at 30% 22%, #1b252c, transparent 52%), #10151b;
   color: #c3c8c9;
 }
-.wrap, .screenshots {width: min(87%, 1190px); margin-inline: auto}
+.wrap, .showcase {width: min(87%, 1190px); margin-inline: auto}
 .hero {
   position: relative;
   isolation: isolate;
@@ -123,14 +123,52 @@
   align-items: center;
   padding-block: clamp(54px, 5.8vw, 86px);
 }
-.screenshots {
+.showcase {
   position: relative;
   border-top: 1px solid #544535;
   padding-block: clamp(36px, 3vw, 48px);
   scroll-margin-top: var(--ifm-navbar-height);
 }
-.screenshots h2 {text-align: center; margin-bottom: 1.5rem}
-.note::before, .spread::before, .screenshots::before, .downloads::before, .credits::before {
+.showcase h2 {text-align: center; margin-bottom: 1.5rem}
+.features {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.features li {margin: 0}
+.features a {
+  display: block;
+  height: 100%;
+  padding: 1rem;
+  background: #182129;
+  border: 1px solid #4e4840;
+  border-radius: 4px;
+  color: inherit;
+  text-decoration: none;
+}
+.features a:is(:hover, :focus-visible) {border-color: #cc975e; background: #1c2730}
+.features img {
+  display: block;
+  width: min(100%, 208px);
+  height: auto;
+  margin: 0 auto 1rem;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 4px 3px #070b10aa);
+}
+.features h3 {font-size: 1.23rem; color: var(--ifm-color-primary); margin: 0 0 .5rem}
+.features p {font-size: .97rem; line-height: 1.5; margin: 0; text-wrap: pretty}
+@media(max-width: 1050px) {
+  .features {grid-template-columns: repeat(2, minmax(0, 1fr))}
+}
+@media(max-width: 580px) {
+  .features {grid-template-columns: 1fr; gap: .75rem}
+  .features img {float: right; width: 31%; margin: 0 0 .2rem .7rem}
+  .features h3 {font-size: 1.08rem}
+}
+.note::before, .spread::before, .showcase::before, .downloads::before, .credits::before {
   content: '';
   position: absolute;
   left: 50%;
@@ -290,7 +328,7 @@
   .title p {max-width: 43vw}
   .spread, .spread + .spread {grid-template-columns: 1fr; gap: 32px}
   .frame, .spread:first-child .frame {grid-area: 2 / 1}
-  .wrap, .screenshots {width: min(89%, 730px)}
+  .wrap, .showcase {width: min(89%, 730px)}
 }
 @media(max-width: 700px) {
   .hero {--scene-height: clamp(240px, 68.75vw, 350px)}

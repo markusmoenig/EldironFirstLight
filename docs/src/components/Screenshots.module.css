@@ -80,7 +80,6 @@ body:has(.screenshotViewer[open]) {overflow: hidden}
 }
 @media (max-width: 980px) {
   .galleryGrid {grid-template-columns: repeat(2, minmax(0, 1fr))}
-  .screenshot:first-child {grid-column: 1 / -1}
 }
 @media (max-width: 600px) {
   .galleryGrid {gap: 1rem .75rem}

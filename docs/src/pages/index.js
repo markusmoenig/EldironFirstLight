@@ -5,6 +5,7 @@ import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import Link from '@docusaurus/Link';
 import patrons from '../patrons.json';
+import counts from '../library-counts.json';
 import githubSponsors from '../github-sponsors.json';
 import Screenshots from '../components/Screenshots';
 import css from './index.module.css';
@@ -62,6 +63,45 @@ function CreatorNote() {
   );
 }
 
+const features = [
+  ['tiles', 'Built-in tiles', '/guide/artwork/',
+    `Paint with ${counts.brushes} pixel-art brushes in ${counts.categories} categories. Copy a tile or animation frame, edit it and paste it back to replace it across your game.`],
+  ['actors', 'Actors', '/guide/libraries/',
+    `Start with ${counts.actors} actors or create your own. Post a guard at the gate, put a merchant behind the bar or recruit a companion.`],
+  ['items', 'Items', '/guide/libraries/#place-an-item',
+    `Choose from ${counts.items} starter items. Stock a shop, hide a key in a chest or turn grain into flour and bake a loaf of bread.`],
+  ['spells', 'Spells', '/guide/libraries/#make-a-spell-that-consumes-an-item',
+    `Customize ${counts.spells} spells or invent your own. Choose the ingredients, mana cost and how far a fireball reaches.`],
+  ['terrain', 'Terrain', '/guide/terrain/',
+    'Raise a hill, carve a valley and paint a road through it. Keep the plan open as you walk the route in 3D.'],
+  ['buildings', 'Buildings', '/guide/floors/',
+    'Build a tavern with stairs to a gallery. Pick the roof tiles, hang a sign and choose different wood for the fence posts and boards.'],
+  ['lighting', 'Light and time', '/guide/lighting/',
+    'Drag the clock from noon to dusk. Set the color, reach and flicker of each torch along the road.'],
+  ['behavior', 'Visual scripting', '/guide/behavior/',
+    'Give each event its own graph. Check for a key, test the player’s dexterity or leave a clue when the lock won’t budge.'],
+];
+
+function Features() {
+  const path = useBaseUrl('/img/feature-');
+  return (
+    <section id="features" className={css.showcase} aria-labelledby="features-title">
+      <h2 id="features-title">Features</h2>
+      <ul className={css.features}>
+        {features.map(([art, title, guide, text]) => (
+          <li key={art}>
+            <Link to={guide}>
+              <img src={path + art + '.png'} width={136} height={68} loading="lazy" alt="" />
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Tour() {
   const [place, visit] = useState(0);
   const [, src, , alt] = locations[place];
@@ -79,7 +119,7 @@ function Tour() {
           ))}
         </div>
         <p>Try the <Link to="/guide/libraries/">starter libraries</Link>. Place the Scout in the tavern, recruit a companion or aim a fireball in the Crypt.</p>
-        <p>Curious how the bridge works? <Link to="/guide/authoring/">Rebuild the starter world</Link> with floor plans, brush numbers and a guide to the timber tavern.</p>
+        <p>Curious how the bridge works? <Link to="/guide/authoring/">Rebuild the starter world</Link> with floor plans and brush numbers. Then <Link to="/guide/floors/#building-materials">give the tavern a new sign</Link>.</p>
         <Link to="/guide/first-walk/">Take your first walk →</Link>
       </div>
       <Frame src={src} alt={alt} play />
@@ -227,6 +267,7 @@ export default function Home() {
   const links = useBrokenLinks();
   links.collectAnchor('downloads');
   links.collectAnchor('styles');
+  links.collectAnchor('features');
   links.collectAnchor('screenshots');
   links.collectAnchor('world');
   links.collectAnchor('notes-on-ai');
@@ -254,7 +295,8 @@ export default function Home() {
           </div>
         </header>
         <CreatorNote />
-        <section id="screenshots" className={css.screenshots} aria-labelledby="screenshots-title">
+        <Features />
+        <section id="screenshots" className={css.showcase} aria-labelledby="screenshots-title">
           <h2 id="screenshots-title">Screenshots</h2>
           <Screenshots />
         </section>

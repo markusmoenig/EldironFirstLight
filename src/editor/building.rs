@@ -6,10 +6,10 @@ impl Map {
         let cells = self.layer(level);
         let blocked = |p: Point, d: usize| {
             let [dx, dz] = DIRECTIONS[d];
-            cells.get(&p).is_some_and(|c| c.edges[d].solid())
+            cells.get(&p).is_some_and(|c| c.edges[d].kind().solid())
                 || cells
                     .get(&[p[0] + dx, p[1] + dz])
-                    .is_some_and(|c| c.edges[(d + 2) % 4].solid())
+                    .is_some_and(|c| c.edges[(d + 2) % 4].kind().solid())
         };
         if from == to {
             return false;
@@ -345,6 +345,10 @@ pub(super) enum Build {
 pub(super) enum FloorAction {
     Page(FloorPage),
     Appearance(Detail, i32),
+    Material(materials::Slot),
+    ResetTiles,
+    PaneLight,
+    SampleEdge,
     Toggle,
     Switch(Level),
     Add(Level),
@@ -356,6 +360,7 @@ pub(super) enum FloorPage {
     Floors,
     Edges,
     Building,
+    Materials,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Detail {
@@ -398,6 +403,7 @@ impl Build {
 impl Editor {
     pub(super) fn close_floors(&mut self) {
         self.floor_panel = false;
+        self.materials.clear_focus();
         self.floor_page = FloorPage::Floors;
         if matches!(self.tool, Tool::Build(_) | Tool::Sculpt(_)) {
             self.tool = Tool::Select;
@@ -406,7 +412,25 @@ impl Editor {
     pub(super) fn floor_action(&mut self, action: FloorAction) {
         use FloorAction::*;
         self.clear_entry();
+        if matches!(action, Page(_) | Paint(_) | Switch(_) | Add(_) | Toggle) {
+            self.materials.clear_focus();
+        }
         match action {
+            Material(slot) => {
+                self.materials.sampling = false;
+                self.materials.slot = (self.materials.slot != Some(slot)).then_some(slot);
+            }
+            SampleEdge => {
+                self.materials.slot = None;
+                self.materials.sampling = !self.materials.sampling;
+                self.selected = None;
+                self.tool = Tool::Select;
+                if self.mode == Mode::Three {
+                    self.mode = Mode::Mixed;
+                }
+            }
+            ResetTiles => self.use_material(None),
+            PaneLight => self.pane_light(),
             Page(page) => {
                 self.floor_page = page;
                 self.tool = Tool::Select;
@@ -528,15 +552,16 @@ impl Editor {
                         continue;
                     }
                     let [dx, dz] = DIRECTIONS[dir];
+                    let tiles = self.materials.tiles(edge);
                     let Some(c) = self.cells_mut().get_mut(&q) else {
                         continue;
                     };
                     if c.wall.is_some() || c.surface.incline.is_some() {
                         continue;
                     }
-                    c.edges[dir] = edge;
+                    c.edges[dir] = CellEdge::new(edge, tiles);
                     if let Some(other) = self.cells_mut().get_mut(&[i + dx, j + dz]) {
-                        other.edges[(dir + 2) % 4] = Boundary::Auto;
+                        other.edges[(dir + 2) % 4] = CellEdge::default();
                     }
                     continue;
                 }

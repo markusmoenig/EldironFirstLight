@@ -30,6 +30,7 @@ mod updates;
 use updates::UpdateAction;
 mod lighting;
 mod lospec;
+mod materials;
 mod style_editor;
 mod styles;
 mod travel;
@@ -158,6 +159,7 @@ enum Action {
     Tint,
     Flicker,
     Plan,
+    ResizePlan,
     Look,
     Walk(f32, f32),
     Interact,
@@ -383,6 +385,7 @@ enum Drag {
     Control(Rect, styles::Control),
     Compare,
     Pan,
+    ResizePlan { start: [f32; 2], size: [f32; 2] },
     Turn([f32; 2], Rect, bool),
     Player,
     Palette,
@@ -425,6 +428,7 @@ pub struct Editor {
     playing: Option<Session>,
     floor_panel: bool,
     floor_page: building::FloorPage,
+    materials: materials::Materials,
     sculpt: Sculpt,
     paint_radius: i32,
     direction: u8,
@@ -449,6 +453,7 @@ pub struct Editor {
     animate: bool,
     light: Light,
     plan: Plan,
+    inset_size: Option<[f32; 2]>,
     center: [f32; 2],
     extent: [i32; 4],
     zoom: f32,
@@ -513,6 +518,7 @@ impl Editor {
             entry: None,
             floor_panel: false,
             floor_page: building::FloorPage::Floors,
+            materials: Default::default(),
             sculpt: Sculpt::default(),
             paint_radius: 1,
             direction: 0,
@@ -538,6 +544,7 @@ impl Editor {
             animate: true,
             light: Light::default(),
             plan: Plan::default(),
+            inset_size: None,
             center: [(l + r) as f32 / 2., (t + b) as f32 / 2.],
             extent,
             zoom: 1.,
@@ -662,6 +669,8 @@ impl Editor {
                                 || (c.fixture.art != 0 && !valid(c.fixture.art))
                                 || !c.surface.valid()
                                 || !c.facade.valid()
+                                || !c.facade.tiles.valid(valid)
+                                || c.edges.iter().any(|edge| !edge.valid(valid))
                                 || c.binding.is_some_and(|b| {
                                     b.placement == 0
                                         || b.placement >= project.next_placement
@@ -726,6 +735,7 @@ impl Editor {
         self.playing = None;
         self.setup = Default::default();
         self.library_tabs = [None; 3];
+        self.materials = Default::default();
         self.book = None;
         self.graph = None;
         self.map_panel = false;
@@ -798,6 +808,8 @@ impl Editor {
     fn artwork_target(&self) -> (BrushId, usize) {
         if let Some(b) = self.book.filter(|b| b.id != 0) {
             (b.tab.entry(&self.state.project.rules, b.id).1, 0)
+        } else if let Some(id) = self.current_material() {
+            (id, 0)
         } else {
             (self.brush, self.frame)
         }
@@ -866,7 +878,11 @@ impl Editor {
         });
         self.lib.apply(&self.state.project, &mut self.canvas);
         self.commit();
-        self.message("Artwork updated");
+        if self.current_material().is_some() {
+            self.message(format!("Updated tile #{brush} throughout this project"));
+        } else {
+            self.message("Artwork updated");
+        }
     }
     fn begin(&mut self) {
         self.state.level = self.camera.level;
@@ -964,6 +980,7 @@ impl Editor {
     fn switch_map(&mut self, i: usize) {
         self.clear_entry();
         self.state.map = i;
+        self.materials.clear_focus();
         self.corner = None;
         self.number = None;
         self.map_page = travel::Page::Main;
@@ -1132,7 +1149,10 @@ impl Editor {
                 c.wall = None;
             }
         }
-        if c.object != self.cells().get(&p).and_then(|old| old.object) {
+        let old = self.cells().get(&p).and_then(|old| old.object);
+        let changing_door = old.is_some_and(|id| self.lib.is_door(id))
+            && c.object.is_some_and(|id| self.lib.is_door(id));
+        if c.object != old && !changing_door {
             c.facade = Facade::default();
             c.binding = None;
             c.fixture = Default::default();
@@ -1185,6 +1205,10 @@ impl Editor {
             &mut self.scroll
         };
         *scroll = (*scroll - dy).clamp(0., self.limit);
+    }
+    pub fn resizing_plan(&self) -> bool {
+        matches!(self.drag, Some(Drag::ResizePlan { .. }))
+            || (self.drag.is_none() && self.hit().is_some_and(|h| h.action == Action::ResizePlan))
     }
     fn over_plan(&self) -> bool {
         self.playing.is_none()
@@ -1286,6 +1310,9 @@ impl Editor {
             Some(Drag::Grade(r, index)) => self.adjust_grade(r, index),
             Some(Drag::Slider(r, radius)) => self.slide(r, radius),
             Some(Drag::Pan) => self.pan_plan([dx, dy]),
+            Some(Drag::ResizePlan { start, size }) => {
+                self.inset_size = Some([size[0] + (p[0] - start[0]), size[1] + (start[1] - p[1])]);
+            }
             Some(Drag::Palette) => self.scroll_palette(dy),
             Some(Drag::Turn(start, r, turned)) => {
                 self.drag = Some(Drag::Turn(
@@ -1418,6 +1445,7 @@ impl Editor {
                 | Action::Rule(..)
                 | Action::Event(events::Command::Scroll(_))
                 | Action::Plan
+                | Action::ResizePlan
                 | Action::Look
                 | Action::Book(library::Cmd::Select(_))
         ) {
@@ -1579,6 +1607,13 @@ impl Editor {
                 self.mode = Mode::Plan;
                 self.commit();
             }
+            Action::Brush(id)
+                if self.floor_panel
+                    && (self.floor_page == building::FloorPage::Materials
+                        || matches!(self.tool, Tool::Build(Build::Edge(_)))) =>
+            {
+                self.use_material(Some(id));
+            }
             Action::Brush(id) => {
                 self.choose(id);
                 self.tool = if self.floor_panel
@@ -1678,10 +1713,18 @@ impl Editor {
             Action::Rule(field, delta) => self.edit_rule(field, delta),
             Action::Walk(f, s) => self.drag = Some(Drag::Walk(f, s)),
             Action::Look => self.drag = Some(Drag::Turn(self.mouse, hit.rect, secondary)),
+            Action::ResizePlan => {
+                self.drag = Some(Drag::ResizePlan {
+                    start: self.mouse,
+                    size: [self.plan.area.w, self.plan.area.h],
+                });
+            }
             Action::Plan => {
                 let p = self.plan.at(self.mouse);
                 if secondary {
                     self.drag = Some(Drag::Pan);
+                } else if self.floor_panel && self.materials.sampling {
+                    self.sample_edge(p);
                 } else if self.tool == Tool::Paint
                     && let Some(book) = self.book
                 {
