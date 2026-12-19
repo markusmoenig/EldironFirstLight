@@ -71,6 +71,14 @@ html[data-theme='dark'] {
   -webkit-mask: var(--brand) center / contain no-repeat;
   mask: var(--brand) center / contain no-repeat;
 }
+.community-ultimate-rpg-creator::before {
+  width: 28px;
+  height: 28px;
+  background: url('./icons/ultimate-rpg.png') center / contain no-repeat;
+  -webkit-mask: none;
+  mask: none;
+}
+.community-ultimate-rpg-creator:is(:hover, :focus-visible)::before {filter: brightness(1.3)}
 .community-link svg {display: none}
 .footer__link-item.community-link,
 .navbar__link.community-link {

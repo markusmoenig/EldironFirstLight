@@ -8,9 +8,10 @@ const communityLinks = [
   {label: 'Patreon', href: 'https://www.patreon.com/eldiron'},
   {label: 'YouTube', href: 'https://www.youtube.com/channel/UCCmrO356zLQv_m8dPEqBUfA'},
   {label: 'GitHub', href: 'https://github.com/markusmoenig/EldironFirstLight'},
+  {label: 'Ultimate RPG Creator', href: 'https://ultimaterpg.app/'},
 ].map(link => ({
   ...link,
-  className: 'community-link community-' + link.label.toLowerCase(),
+  className: 'community-link community-' + link.label.toLowerCase().replaceAll(' ', '-'),
   title: link.label,
   'aria-label': link.label,
 }));
@@ -69,7 +70,6 @@ const config = {
         {label: 'Creator’s guide', to: '/guide/'},
         {label: 'Development journal', to: '/journal/'},
         ...communityLinks,
-        {label: 'Ultimate RPG Creator', href: 'https://ultimaterpg.app/'},
       ],
       copyright: 'Eldiron: First Light by Markus Moenig',
     },
