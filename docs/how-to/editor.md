@@ -36,3 +36,18 @@ For a wide patch of ground, use the [terrain brush](./terrain.md).
 Choose **Save** on the toolbar before closing. The local `.efl` file stores maps, links, arrivals, clock settings, styles and replacement artwork. The camera, preview doors and selection are temporary.
 
 This prototype has no autosave. Keep a backup of projects you care about while the file format is evolving.
+
+## Menus and shortcuts
+
+The menu bar lists the shortcuts beside each command. Use **⌘** in place of **Ctrl** on Apple keyboards. The single-letter tools above also work without modifiers in Plan.
+
+| Menu | Commands |
+| --- | --- |
+| File | **Ctrl+N** New Project · **Ctrl+O** Open · **Ctrl+S** Save · **Ctrl+Shift+S** Save As |
+| Edit | **Ctrl+Z** Undo · **Ctrl+Shift+Z** Redo · **Ctrl+C** Copy Artwork · **Ctrl+V** Paste · **Ctrl+F** Find Brush |
+| View | **Ctrl+1** Plan · **Ctrl+2** 3D · **Ctrl+3** Plan + 3D · **Ctrl+0** Fit Plan |
+| Tools | **Ctrl+Shift** with **V** Select, **B** Paint, **E** Erase, **I** Pick or **R** Room |
+| Play | **Ctrl+P** Start Play · **Ctrl+.** Stop Play |
+| Help | **Ctrl+/** Creator’s Guide |
+
+On Windows and Linux, use **Ctrl+U** for [Check for Updates](./updates.md) and **Ctrl+Q** to quit. On Mac, use **⌘Q** to quit.

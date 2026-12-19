@@ -40,3 +40,9 @@ The [First Light artwork](assets/first-light/README.md) includes upgraded walls,
 - For Xcode, install the Rust targets for the destinations you use. On Apple silicon these include `aarch64-apple-darwin`, `aarch64-apple-ios-sim` and `aarch64-apple-ios`. Open the project and select the EldironFirstLight scheme. Device signing is configured locally.
 
 The [concept](CONCEPT.md) describes the wider design. The bundled Roboto and Cinzel fallback fonts have their OFL notices in [assets/fonts](assets/fonts).
+
+## Desktop distribution
+
+The [release instructions](docs/README.md#publish-desktop-downloads) cover GitHub Actions, signing and Pages. Run `cargo test --lib -- updates::tests menu::tests` to check the updater and keyboard dispatch. The portable Windows and Linux editors check signed releases at startup. Debian installations use APT.
+
+Keep [editor commands](src/editor/menu.rs), the Xcode command groups in [EditorApp.swift](apple/EditorApp.swift) and the [shortcut reference](docs/how-to/editor.md#menus-and-shortcuts) together. The winit Mac host uses AppKit menus. The Swift host sends shortcuts through the same Rust dispatch via `fl_shortcut`.

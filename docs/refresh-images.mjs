@@ -5,6 +5,7 @@ import {execFileSync} from 'node:child_process';
 
 const project = new URL('../', import.meta.url);
 const captures = {
+  render_desktop_menu: ['desktop-menu'],
   terrain_previews: ['valley', 'terrain-paint', 'under-bridge'],
   render_tavern: ['tavern', 'gallery', 'tavern-plan'],
   render_overland: ['map-settings', 'overland-dusk'],

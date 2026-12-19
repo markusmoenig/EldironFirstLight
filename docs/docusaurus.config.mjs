@@ -1,3 +1,7 @@
+import {existsSync, readFileSync} from 'node:fs';
+
+const manifest = new URL('./static/downloads/desktop/manifest.json', import.meta.url);
+const desktopRelease = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) : null;
 const site = new URL(process.env.SITE_URL || 'http://localhost:3000/');
 
 const communityLinks = [
@@ -13,6 +17,7 @@ const config = {
   url: site.origin,
   baseUrl: site.pathname,
   trailingSlash: true,
+  customFields: {desktopRelease},
   favicon: 'img/lantern.png',
   onBrokenLinks: 'throw',
   onBrokenAnchors: 'throw',
@@ -43,7 +48,7 @@ const config = {
     navbar: {
       title: 'Eldiron: First Light',
       items: [
-        {to: '/', exact: true, label: 'Home', position: 'right'},
+        {to: '/#downloads', label: 'Download', position: 'right', className: 'download-link', activeBaseRegex: '^$'},
         {to: '/guide/', label: 'Guide', position: 'right'},
         {to: '/#screenshots', label: 'Screenshots', position: 'right', activeBaseRegex: '^$'},
         {to: '/#styles', label: 'Styles', position: 'right', activeBaseRegex: '^$'},
@@ -55,6 +60,7 @@ const config = {
       style: 'dark',
       links: [
         {label: 'Home', to: '/'},
+        {label: 'Download', to: '/#downloads'},
         {label: 'Creator’s guide', to: '/guide/'},
         {label: 'Development journal', to: '/journal/'},
         ...communityLinks,

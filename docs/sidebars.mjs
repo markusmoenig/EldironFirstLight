@@ -1,6 +1,7 @@
 export default {
   guide: [
     'index',
+    'updates',
     'first-walk',
     'editor',
     {

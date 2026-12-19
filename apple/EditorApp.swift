@@ -32,6 +32,7 @@ final class Session: ObservableObject {
     @Published var lospec = false
     var pending: FLCommand = FLNone
     var project: Adventure?
+    var projectURL: URL?
     var host: UnsafeMutableRawPointer?
     var layer: CAMetalLayer?
     var scale: CGFloat = 1
@@ -50,6 +51,11 @@ final class Session: ObservableObject {
     func pointer(_ p: CGPoint, _ phase: UInt32) {
         guard let host else { return }
         let cmd = fl_pointer(host, phase, Float(p.x * scale), Float(p.y * scale))
+        if cmd != FLNone { perform(cmd) }
+    }
+    func shortcut(_ key: Character, shift: Bool) {
+        guard let host, let code = key.asciiValue else { return }
+        let cmd = fl_shortcut(host, UInt32(code), shift)
         if cmd != FLNone { perform(cmd) }
     }
     func scroll(at p: CGPoint, dx: CGFloat, dy: CGFloat, precise: Bool = true, zoom: Bool = false) {
@@ -81,7 +87,15 @@ final class Session: ObservableObject {
             discard = true
             return
         }
-        if cmd == FLNew { fl_reset(host) }
+        if cmd == FLNew { fl_reset(host); projectURL = nil }
+        if cmd == FLGuide {
+            let guide = URL(string: "https://markusmoenig.github.io/EldironFirstLight/guide/")!
+            #if os(macOS)
+            NSWorkspace.shared.open(guide)
+            #else
+            UIApplication.shared.open(guide)
+            #endif
+        }
         if cmd == FLOpen { opening = true }
         if cmd == FLRename { renaming = true }
         if cmd == FLLospec { lospec = true }
@@ -90,11 +104,26 @@ final class Session: ObservableObject {
             searching = true
             #endif
         }
-        if cmd == FLSave || cmd == FLCopy {
+        if cmd == FLSave || cmd == FLSaveAs || cmd == FLCopy {
             var count = 0
             guard let ptr = fl_bytes(host, cmd == FLCopy, &count) else { problem = true; return }
             let data = Data(bytes: ptr, count: count)
-            if cmd == FLSave { project = Adventure(data); saving = true; return }
+            if cmd == FLSave || cmd == FLSaveAs {
+                if cmd == FLSave, let url = projectURL {
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    do {
+                        try data.write(to: url, options: .atomic)
+                        fl_saved(host)
+                        return
+                    } catch {
+                        // A provider may grant read access only. Offer Save As.
+                    }
+                }
+                project = Adventure(data)
+                saving = true
+                return
+            }
             #if os(macOS)
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setData(data, forType: .png)
@@ -153,6 +182,7 @@ final class MetalView: NSView {
         return special[event.keyCode] ?? event.charactersIgnoringModifiers?.lowercased() ?? ""
     }
     override func keyDown(with event: NSEvent) {
+        guard !event.modifierFlags.contains(.command) else { super.keyDown(with: event); return }
         let key = input(event)
         if !event.isARepeat || key == "Backspace" { session?.key(key, phase: 1) }
     }
@@ -297,6 +327,7 @@ struct Workspace: View {
     let timer = Timer.publish(every: 1.0/30, on: .main, in: .common).autoconnect()
     var body: some View {
         Surface(session: session)
+            .focusedSceneObject(session)
             .onReceive(timer) { _ in if phase == .active { session.render() } }
             .onChange(of: phase) { _, _ in session.clearKeys() }
             .alert("Discard unsaved changes?", isPresented: $session.discard) {
@@ -335,13 +366,70 @@ struct Workspace: View {
                 guard let url = try? result.get() else { return }
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                do { session.read(try Data(contentsOf: url), artwork: false) }
+                do {
+                    session.read(try Data(contentsOf: url), artwork: false)
+                    if !session.problem { session.projectURL = url }
+                }
                 catch { session.problem = true }
             }
             .fileExporter(isPresented: $session.saving, document: session.project,
                           contentType: .data, defaultFilename: "Adventure.efl") { result in
-                if case .success = result, let h = session.host { fl_saved(h) }
+                if case .success(let url) = result, let h = session.host {
+                    session.projectURL = url
+                    fl_saved(h)
+                }
             }
+    }
+}
+
+struct EditorCommands: Commands {
+    @FocusedObject private var session: Session?
+
+    private func command(_ title: String, _ key: Character, shift: Bool = false) -> some View {
+        Button(title) { session?.shortcut(key, shift: shift) }
+            .keyboardShortcut(KeyEquivalent(key), modifiers: shift ? [.command, .shift] : .command)
+            .disabled(session == nil)
+    }
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            command("New Project", "n")
+            command("Open…", "o")
+        }
+        CommandGroup(replacing: .saveItem) {
+            command("Save", "s")
+            command("Save As…", "s", shift: true)
+        }
+        CommandGroup(replacing: .undoRedo) {
+            command("Undo", "z")
+            command("Redo", "z", shift: true)
+        }
+        CommandGroup(replacing: .pasteboard) {
+            command("Copy Artwork", "c")
+            command("Paste", "v")
+            command("Find Brush…", "f")
+        }
+        CommandGroup(after: .toolbar) {
+            command("Plan", "1")
+            command("3D", "2")
+            command("Plan + 3D", "3")
+            command("Fit Plan", "0")
+        }
+        CommandMenu("Tools") {
+            command("Select", "v", shift: true)
+            command("Paint", "b", shift: true)
+            command("Erase", "e", shift: true)
+            command("Pick", "i", shift: true)
+            command("Room", "r", shift: true)
+        }
+        CommandMenu("Play") {
+            command("Start Play", "p")
+            command("Stop Play", ".")
+        }
+        CommandGroup(replacing: .help) {
+            command("Creator’s Guide", "/")
+            Link("Downloads and Updates", destination: URL(string: "https://markusmoenig.github.io/EldironFirstLight/#downloads")!)
+        }
     }
 }
 
@@ -355,6 +443,7 @@ struct FirstLight: App {
                 .frame(minWidth: 850, minHeight: 580)
                 #endif
         }
+        .commands { EditorCommands() }
         #if os(macOS)
         .defaultSize(width: 1280, height: 800)
         #endif

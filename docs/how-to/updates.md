@@ -1,0 +1,44 @@
+---
+title: Downloads and updates
+description: Install First Light on Windows or Linux, check for updates, restart safely or update through APT on Debian and Ubuntu.
+---
+
+Choose a [desktop download](/#downloads) for a 64-bit Intel or AMD computer. These are early development builds. Keep backup copies of your `.efl` projects as the file format evolves.
+
+## Windows and portable Linux
+
+- **Windows** — Extract the ZIP to a folder you can write to. Open **Eldiron First Light.exe**.
+- **Linux** — Extract the portable archive in your home directory. Open the extracted folder and run `./bin/eldiron-first-light`.
+
+First Light checks for updates in the background when you open it. Click **Update available** in the top right, or choose **File → Check for Updates…** (**Ctrl+U**) at any time.
+
+<Screenshot file="desktop-menu.png" alt="File menu with Check for Updates highlighted and an example Update available button on the right." />
+
+Choose **Update & Restart** to download the new editor. First Light checks the signed release information, file size and checksum before replacing the executable. If you have unsaved changes, choose **Save** to keep them. **Cancel** leaves the current version running. After the restart, First Light reopens your saved project.
+
+Choose **Later** to keep working. If the check fails, you can still use the editor and try again from the File menu.
+
+## Debian and Ubuntu
+
+Download the `.deb` and open a terminal in the folder where you saved it. Install it with APT so it can fetch any missing dependencies.
+
+```sh
+sudo apt install ./eldiron-first-light_amd64.deb
+```
+
+The package adds a signed First Light repository. Use your system’s software updater for future versions, or run the following commands.
+
+```sh
+sudo apt update
+sudo apt install --only-upgrade eldiron-first-light
+```
+
+Save your work and reopen First Light after upgrading. **Check for Updates…** points you to APT for this installation.
+
+## Other Linux packages
+
+If you installed First Light through another package manager, update it there. For in-app updates on distributions such as Arch Linux, use the [portable archive](#windows-and-portable-linux) in your home directory.
+
+## macOS and iPad
+
+The Apple builds are in development. The Windows and Linux updater does not run on Apple devices.

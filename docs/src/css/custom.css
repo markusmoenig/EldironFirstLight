@@ -34,6 +34,7 @@ html[data-theme='dark'] {
   --ifm-color-content-secondary: #acb7c0;
 }
 .navbar {border-bottom: 1px solid #584536; box-shadow: none}
+.navbar__link.download-link {color: #ffbb72; font-weight: 650}
 .navbar__brand {gap: 14px; margin: 0}
 .navbar__brand::before {
   content: '';
@@ -96,7 +97,8 @@ html[data-theme='dark'] {
   .theme-doc-markdown, .theme-doc-breadcrumbs, .pagination-nav {padding-inline: min(2vw, 36px)}
   .theme-doc-sidebar-menu {padding: 20px 10px}
 }
-@media(min-width: 997px) and (max-width: 1100px) {
+@media(min-width: 997px) and (max-width: 1190px) {
+  .navbar__items--right {--link-space: .42rem; font-size: .96rem}
   html[data-theme='dark'] {--ifm-navbar-padding-horizontal: 3.5vw}
 }
 @media(max-width: 996px) {

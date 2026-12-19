@@ -41,7 +41,7 @@ pub const GROUPS: &[(&str, &[Item])] = &[
                 'u',
                 Action::Update(UpdateAction::Check),
             ),
-            #[cfg(all(feature = "desktop", not(target_vendor = "apple")))]
+            #[cfg(all(feature = "desktop", any(test, not(target_vendor = "apple"))))]
             item("Quit", 'q', Action::Host(Command::Quit)),
         ],
     ),
@@ -134,6 +134,9 @@ impl Editor {
         self.finish_name(true);
         self.search = false;
         if item.action == Action::Search {
+            if let Some(draft) = &mut self.draft {
+                draft.lospec = None;
+            }
             self.search = true;
             self.scroll = 0.;
             return None;
@@ -351,6 +354,32 @@ mod tests {
             Some(Command::Open)
         );
         assert!(!e.dirty());
+    }
+
+    #[test]
+    fn edit_menu_preserves_lospec_paste_target() {
+        let mut e = Editor::new();
+        e.desktop_bar = true;
+        e.style_action(StyleAction::Open, Rect::default());
+        e.style_action(StyleAction::Lospec, Rect::default());
+        assert!(e.finding_palette());
+        for action in [Action::Menu(Some(1)), Action::Shortcut('v', false)] {
+            e.compose([1000, 680], 1., [0.; 3]);
+            let r = e.hits.iter().find(|h| h.action == action).unwrap().rect;
+            e.motion([r.cx(), r.cy()]);
+            let result = e.press(false);
+            if matches!(action, Action::Shortcut(_, _)) {
+                assert_eq!(result, Some(Command::Paste));
+            }
+            assert!(e.finding_palette());
+        }
+        e.key("Ink3");
+        assert_eq!(
+            e.draft.as_ref().unwrap().lospec.as_ref().unwrap().query,
+            "Ink3"
+        );
+        e.shortcut('f', false);
+        assert!(e.search && !e.finding_palette());
     }
 
     #[test]

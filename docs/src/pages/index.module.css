@@ -127,7 +127,7 @@
   scroll-margin-top: var(--ifm-navbar-height);
 }
 .screenshots h2 {text-align: center; margin-bottom: 1.5rem}
-.note::before, .spread::before, .screenshots::before, .credits::before {
+.note::before, .spread::before, .screenshots::before, .downloads::before, .credits::before {
   content: '';
   position: absolute;
   left: 50%;
@@ -137,6 +137,32 @@
   height: 18px;
   background: url('/img/interface.png') -160px -160px / 512px 448px;
   image-rendering: pixelated;
+}
+.downloads {
+  position: relative;
+  border-top: 1px solid #544535;
+  scroll-margin-top: var(--ifm-navbar-height);
+  text-align: center;
+  padding-block: clamp(38px, 4vw, 60px);
+}
+.downloads h2, .downloads h3, .downloads > p {margin: 0 0 .5rem}
+.platforms {display: grid; grid-template-columns: repeat(3, 1fr); margin-block: 2rem}
+.platforms > div {display: flex; flex-direction: column; align-items: center; padding-inline: 1.5rem}
+.platforms > div + div {border-left: 1px solid #544535}
+.platforms p {max-width: 28ch; text-wrap: pretty}
+.platforms a {
+  margin-top: auto;
+  padding: .58rem 1.2rem;
+  border: 1px solid #b88850;
+  border-radius: 3px;
+  background: #271e19;
+  color: #ffcb8c;
+  font-weight: 600;
+}
+.platforms a:hover {background: #47311e; color: #fff1d5; text-decoration: none}
+@media(max-width: 860px) {
+  .platforms {grid-template-columns: 1fr; gap: 2rem}
+  .platforms > div + div {border: none}
 }
 .spread:first-child .frame {grid-area: 1 / 1}
 .spread + .spread {

@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import useBrokenLinks from '@docusaurus/useBrokenLinks';
 import Layout from '@theme/Layout';
+import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import Link from '@docusaurus/Link';
 import patrons from '../patrons.json';
@@ -105,6 +106,43 @@ function StyleGallery() {
   );
 }
 
+function Downloads() {
+  const {siteConfig: {customFields: {desktopRelease}}} = useDocusaurusContext();
+  const base = useBaseUrl('/downloads/desktop/');
+  return (
+    <section id="downloads" className={css.downloads} aria-labelledby="downloads-title">
+      <h2 id="downloads-title">Download First Light</h2>
+      {desktopRelease ? (
+        <>
+          <p>Version {desktopRelease.version} · Free development build for 64-bit Intel and AMD computers</p>
+          <div className={css.platforms}>
+            <div>
+              <h3>Windows</h3>
+              <p>Extract the ZIP and run Eldiron First Light.exe.</p>
+              <a download href={base + 'eldiron-first-light-x86_64-pc-windows-msvc.zip'}>Windows ZIP</a>
+            </div>
+            <div>
+              <h3>Linux</h3>
+              <p>Unpack the archive and run eldiron-first-light from the bin folder.</p>
+              <a download href={base + 'eldiron-first-light-x86_64-unknown-linux-gnu.tar.gz'}>Portable .tar.gz</a>
+            </div>
+            <div>
+              <h3>Debian &amp; Ubuntu</h3>
+              <p>Install the package to get future updates through APT.</p>
+              <a download href={base + 'eldiron-first-light_amd64.deb'}>Debian package .deb</a>
+            </div>
+          </div>
+          <p>
+            <Link to="/guide/updates/">Installation and updates</Link> ·{' '}
+            <a href={base + 'SHA256SUMS.txt'}>SHA-256 checksums</a>
+          </p>
+        </>
+      ) : <p>Windows and Linux downloads will appear here with the first desktop release.</p>}
+      <p>macOS and iPad versions are in development.</p>
+    </section>
+  );
+}
+
 function SupporterCredits() {
   return (
     <section className={css.credits} aria-labelledby="credits-title">
@@ -166,6 +204,7 @@ function NotesOnAI() {
 
 export default function Home() {
   const links = useBrokenLinks();
+  links.collectAnchor('downloads');
   links.collectAnchor('styles');
   links.collectAnchor('screenshots');
   links.collectAnchor('world');
@@ -179,8 +218,8 @@ export default function Home() {
               <h1>Eldiron<span>First Light</span></h1>
               <p>A first-person RPG maker. Paint your world tile by tile, then walk through it.</p>
               <div className={css.actions}>
-                <Link className={css.start} to="/guide/"><i aria-hidden="true" />Open the guide</Link>
-                <Link to="#world">Explore the world ↓</Link>
+                <Link className={css.start} to="#downloads"><i aria-hidden="true" />Download</Link>
+                <Link to="/guide/">Open the guide →</Link>
               </div>
             </div>
           </div>
@@ -193,6 +232,7 @@ export default function Home() {
         <div className={css.wrap}>
           <Tour />
           <StyleGallery />
+          <Downloads />
           <aside className={css.journal}>
             <div>
               <div className={css.kicker}>Development journal</div>

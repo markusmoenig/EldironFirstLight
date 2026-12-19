@@ -1002,17 +1002,24 @@ impl Editor {
         self.activate(hit, secondary)
     }
     fn activate(&mut self, hit: Hit, secondary: bool) -> Option<Command> {
+        // Opening Edit, then choosing Paste must keep the palette query active.
+        #[cfg(feature = "desktop")]
+        let navigating_menu = matches!(hit.action, Action::Menu(_) | Action::Shortcut(_, _));
+        #[cfg(not(feature = "desktop"))]
+        let navigating_menu = false;
         if let Some(d) = &mut self.draft
+            && !navigating_menu
             && !matches!(
                 hit.action,
-                Action::Inspect(
-                    StyleAction::Lospec
-                        | StyleAction::Find
-                        | StyleAction::Result(_)
-                        | StyleAction::Results(_)
-                        | StyleAction::Back
-                        | StyleAction::Cancel
-                )
+                Action::Host(Command::Paste)
+                    | Action::Inspect(
+                        StyleAction::Lospec
+                            | StyleAction::Find
+                            | StyleAction::Result(_)
+                            | StyleAction::Results(_)
+                            | StyleAction::Back
+                            | StyleAction::Cancel
+                    )
             )
         {
             d.lospec = None;

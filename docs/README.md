@@ -38,3 +38,14 @@ The homepage gallery uses [screenshots.json](src/screenshots.json) for its order
 Review the affected pages and keep the updated captures with the guide. For a new screenshot, add a render to [the editor tests](../src/editor/tests.rs) and register the output under its test name in the refresh script. The website build uses the saved PNGs directly.
 
 The site bundles the editor fonts with their OFL notices under `static/fonts/`. If the fonts change, update both copies.
+
+## Publish desktop downloads
+
+1. Set the new version in `Cargo.toml` and update `Cargo.lock`. The editor offers an update only when the version increases. Keep the release notes in the journal.
+2. Push a matching tag such as `rust-v0.1.0`, or run **First Light desktop builds** on `main` with **Update the website downloads** selected. Leave the box clear for a test build that only uploads workflow artifacts.
+3. The workflow tests and packages both platforms, signs the update metadata and APT index, tests the repository with APT and replaces `website-desktop.zip` on the rolling `website-desktop-downloads` release. It then triggers **First Light website** on `main`.
+4. Check the [download buttons](https://markusmoenig.github.io/EldironFirstLight/#downloads), checksums and **File → Check for Updates…**. Ordinary site deployments reuse the current bundle. Before the first release the site omits the file links.
+
+The publish job requires the repository secrets `FL_UPDATE_SIGNING_KEY` (Ed25519 PEM) and `FL_APT_SIGNING_KEY` (armored OpenPGP secret key). Keep offline backups. The public keys under `packaging/` are pinned by existing installations. Changing either key requires a migration for installed clients.
+
+For a local preview with downloads, extract the current website bundle into `static/downloads/desktop/` before building the site. The directory is ignored by Git. The updater and APT source use the GitHub Pages project URL, so keep those paths available if the site moves.

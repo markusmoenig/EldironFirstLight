@@ -2207,3 +2207,25 @@ fn shared_plan_and_compact_view_controls_fit_the_viewport() {
         assert!(first.x > hit(Action::Host(Command::Redo)).right());
     }
 }
+
+#[cfg(feature = "desktop")]
+#[test]
+#[ignore = "Requires a GPU. Captures the Windows and Linux File menu."]
+fn render_desktop_menu() {
+    let mut gpu = gpu::Gpu::new(
+        gpu::Gpu::adapter(&wgpu::Instance::default(), None).unwrap(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    )
+    .unwrap();
+    let mut e = Editor::new();
+    e.desktop_bar = true;
+    e.updates = Some(updates::Updates::fixture());
+    e.mode = Mode::Mixed;
+    e.menu = Some(0);
+    e.mouse = [130., 198.];
+    e.compose([1152, 740], 1., [0.; 3]);
+    RgbaImage::from_raw(1152, 740, read_frame(&mut gpu, &mut e.canvas, 1152, 740))
+        .unwrap()
+        .save("target/desktop-menu.png")
+        .unwrap();
+}
