@@ -59,6 +59,19 @@ impl Editor {
             ui.c.text(name, row(y, 27.), 16., Face::Body, GOLD, false)
         };
         ui.c.text("Map", row(3., 40.), 22., Face::Title, TEXT, false);
+        use travel::Page;
+        let page = self.map_page;
+        let nav = |page| Action::MapSettings(MapAction::Page(page));
+        ui.button(
+            rect(x + w - 151., p.y + 7., 84., 32.),
+            nav(if page == Page::Main {
+                Page::Manage
+            } else {
+                Page::Main
+            }),
+            if page == Page::Main { "Manage" } else { "Back" },
+            false,
+        );
         ui.button(
             rect(x + w - 62., p.y + 7., 62., 32.),
             Action::MapSettings(Toggle),
@@ -83,6 +96,148 @@ impl Editor {
         ui.c.label(&name_text, name.inset(2.), 17., TEXT);
         ui.hit(name, Action::MapSettings(Rename), "Rename map");
         let half = (w - 4.) / 2.;
+        let cell = |i: f32, y| rect(x + i * (half + 4.), p.y + y, half, 35.);
+        let settings = Action::MapSettings;
+        if page == Page::Manage || page == Page::ConfirmDelete {
+            let n = self.state.project.maps.len();
+            let i = self.state.map;
+            title(&mut ui, 93., &format!("Map {} of {}", i + 1, n));
+            if i > 0 {
+                ui.button(
+                    cell(0., 126.),
+                    settings(MapAction::Order(-1)),
+                    "Move left",
+                    false,
+                );
+            }
+            if i + 1 < n {
+                ui.button(
+                    cell(1., 126.),
+                    settings(MapAction::Order(1)),
+                    "Move right",
+                    false,
+                );
+            }
+            ui.c.label("First map opens on load", row(170., 28.), 16., MUTED);
+            ui.button(row(211., 36.), Action::Add, "Add empty map", false);
+            ui.button(
+                row(254., 36.),
+                Action::Host(Command::Blank),
+                "New blank project",
+                false,
+            );
+            if map.cells.is_empty() && map.storeys.is_empty() && map.terrain.is_empty() {
+                title(&mut ui, 313., "Starter landscape");
+                ui.button(
+                    row(345., 36.),
+                    settings(MapAction::Valley),
+                    "Build Overland valley",
+                    false,
+                );
+                ui.c.label("Includes two local doors", row(388., 26.), 16., MUTED);
+            } else {
+                ui.c.label("Add an empty map to", row(328., 25.), 16., MUTED);
+                ui.c.label("build the starter valley.", row(353., 25.), 16., MUTED);
+            }
+            if n > 1 {
+                if page == Page::ConfirmDelete {
+                    title(&mut ui, 437., "Delete this map?");
+                    ui.button(cell(0., 474.), nav(Page::Manage), "Cancel", false);
+                    ui.button(cell(1., 474.), settings(MapAction::Delete), "Delete", true);
+                } else {
+                    ui.button(
+                        row(474., 36.),
+                        nav(Page::ConfirmDelete),
+                        "Delete map…",
+                        false,
+                    );
+                }
+            }
+            return;
+        }
+        let door = self
+            .selected
+            .and_then(|p| map.layer(self.camera.level).get(&p))
+            .filter(|c| c.object.is_some_and(|id| self.lib.is_door(id)));
+        if page == Page::Landing {
+            let Some(g) = door.and_then(|c| c.gate) else {
+                title(&mut ui, 100., "Select a linked door");
+                return;
+            };
+            let dest = &self.state.project.maps[self.state.project.index(g.map).unwrap()];
+            let a = g.arrival.unwrap_or(dest.arrival);
+            title(&mut ui, 93., "Door landing");
+            ui.c.label(&dest.name, row(124., 34.), 19., TEXT);
+            for (i, name) in [
+                format!("X   {}", a.point[0]),
+                format!("Z   {}", a.point[1]),
+                format!("Floor  {:+}", a.level),
+                ["North", "East", "South", "West"][a.facing as usize].to_owned(),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let y = 172. + i as f32 * 43.;
+                if i < 2 {
+                    ui.number(
+                        rect(x + 42., p.y + y, w - 84., 36.),
+                        Number::Coordinate(i),
+                        &name,
+                        &self.number,
+                    );
+                } else {
+                    ui.c.label(&name, row(y, 36.), 17., TEXT);
+                }
+                for d in [-1, 1] {
+                    ui.button(
+                        rect(if d < 0 { x } else { x + w - 38. }, p.y + y, 38., 36.),
+                        settings(MapAction::Landing(i, d)),
+                        if d < 0 { "‹" } else { "›" },
+                        false,
+                    );
+                }
+            }
+            ui.button(
+                row(365., 36.),
+                settings(MapAction::DefaultArrival),
+                "Use map arrival",
+                g.arrival.is_none(),
+            );
+            if self.landing_mark.is_some_and(|(id, _)| id == g.map) {
+                ui.button(
+                    row(409., 36.),
+                    settings(MapAction::UseMark),
+                    "Use marked landing",
+                    false,
+                );
+            } else {
+                ui.c.label("Mark a camera position", row(412., 25.), 16., MUTED);
+                ui.c.label("on the destination map.", row(437., 25.), 16., MUTED);
+            }
+            let target = dest.layer(a.level).get(&a.point);
+            let warning = if target.is_none_or(|c| {
+                c.wall.is_some()
+                    || c.gate.is_some()
+                    || c.field == Some(crate::rpg_rules::encounter::Magic::Barrier)
+                    || c.object.is_some_and(|id| {
+                        matches!(id, 25..=27)
+                            || self.lib.is_door(id)
+                            || matches!(
+                                self.lib.rules.get(&id),
+                                Some(Placement::SolidProp | Placement::Chest)
+                            )
+                    })
+            }) || !dest.ground(a.level, a.point).walkable()
+            {
+                "Check blocked landing"
+            } else if g.arrival.is_some() {
+                "Custom landing"
+            } else {
+                "Map arrival"
+            };
+            ui.c.label(warning, row(492., 28.), 16., GOLD);
+            return;
+        }
         for (i, label) in ["Interior", "Outdoors"].into_iter().enumerate() {
             ui.button(
                 rect(x + i as f32 * (half + 4.), p.y + 86., half, 34.),
@@ -146,26 +301,32 @@ impl Editor {
             replay.w = 86.;
         }
         ui.button(replay, Action::MapSettings(Replay), "Replay", false);
-        ui.c.fill(row(352., 1.), EDGE);
-        title(&mut ui, 360., "Project style");
-        ui.map_cycle(row(390., 34.), &book.current().name, ProjectStyle);
-        title(&mut ui, 445., "World clock speed");
+        ui.c.fill(row(343., 1.), EDGE);
+        ui.map_cycle(
+            row(349., 34.),
+            &format!("World · {}", book.current().name),
+            ProjectStyle,
+        );
+
         let speed = if clock.ms_per_minute == 0 {
             "Clock paused".into()
         } else {
             format!("1 min every {} s", clock.ms_per_minute as f32 / 1000.)
         };
-        ui.button(row(477., 38.), Action::MapSettings(Rate), &speed, false);
-        ui.c.fill(row(535., 1.), EDGE);
-        if let Some(c) = self
-            .selected
-            .and_then(|p| map.layer(self.camera.level).get(&p))
-            && c.object.is_some_and(|id| self.lib.is_door(id))
-        {
+        ui.button(row(391., 34.), Action::MapSettings(Rate), &speed, false);
+        ui.c.fill(row(438., 1.), EDGE);
+        if let Some(c) = door {
+            title(&mut ui, 448., "Selected door leads to");
+            let project = &self.state.project;
+            let target = c
+                .gate
+                .and_then(|g| project.index(g.map))
+                .map_or("Local door", |i| project.maps[i].name.as_str());
+            ui.map_cycle(row(482., 34.), target, Link);
             if let Some(g) = c.gate {
                 ui.button(
-                    row(543., 34.),
-                    Action::MapSettings(MapAction::WalkIn),
+                    row(524., 35.),
+                    settings(MapAction::WalkIn),
                     if g.walk_in {
                         "Walk in or use door"
                     } else {
@@ -173,23 +334,31 @@ impl Editor {
                     },
                     g.walk_in,
                 );
-            } else {
-                title(&mut ui, 547., "Selected door leads to");
+                ui.button(
+                    row(564., 33.),
+                    nav(Page::Landing),
+                    if g.arrival.is_some() {
+                        "Custom landing…"
+                    } else {
+                        "Map arrival…"
+                    },
+                    false,
+                );
             }
-            let project = &self.state.project;
-            let target = c
-                .gate
-                .and_then(|g| project.index(g.map))
-                .map_or("Local door", |i| project.maps[i].name.as_str());
-            ui.map_cycle(row(584., 34.), target, Link);
         } else {
-            ui.c.label("Select a door to link maps", row(547., 28.), 15., MUTED);
             ui.button(
-                row(584., 34.),
-                Action::MapSettings(MapAction::SetArrival),
+                row(450., 35.),
+                settings(MapAction::SetArrival),
                 "Set arrival at camera",
                 false,
             );
+            ui.button(
+                row(493., 35.),
+                settings(MapAction::Mark),
+                "Mark door landing",
+                false,
+            );
+            ui.c.label("Select a door to link maps", row(545., 30.), 15., MUTED);
         }
     }
 }

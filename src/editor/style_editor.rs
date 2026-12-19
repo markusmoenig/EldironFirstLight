@@ -158,10 +158,17 @@ impl Editor {
     }
     pub fn renaming(&self) -> bool {
         self.rule_text.is_some()
+            || self.number.is_some()
             || self.map_name.is_some()
             || self.draft.as_ref().is_some_and(|d| d.rename.is_some())
     }
     pub(super) fn finish_name(&mut self, accept: bool) {
+        if let Some((field, text)) = self.number.take() {
+            if accept && !text.trim().is_empty() {
+                self.apply_number(field, text.trim());
+            }
+            return;
+        }
         if let Some((field, text)) = self.rule_text.take() {
             if accept {
                 self.commit_rule_text(field, &text);

@@ -33,7 +33,11 @@ Open [the homepage](http://127.0.0.1:3000/) or [the guide](http://127.0.0.1:3000
 
 Run `npm run refresh-images` here after changing the editor or renderer. This step requires the [native build dependencies](../DEVELOPMENT.md) and a GPU. The [refresh script](refresh-images.mjs) runs the relevant Rust tests, copies their PNGs into `static/img/` and refreshes the UI sheet and app icon. Regenerate the app icons first if the lantern changed.
 
+The homepage header uses the starter camera in Overland at midnight. The `render_overland_header` test captures the scene without the Play interface. The refresh script saves it as a lossless WebP. Keep shading for the title in the homepage CSS so the capture stays unchanged.
+
 The homepage gallery uses [screenshots.json](src/screenshots.json) for its order, captions and alt text. Use the PNG filename without its extension. The refresh command also builds compact WebP thumbnails.
+
+The `render_authoring` test also generates the [printable starter plans](static/starter-plans.txt) from the example maps. Check the placement list and [rebuild guide](how-to/authoring.md) together after changing the starter.
 
 Review the affected pages and keep the updated captures with the guide. For a new screenshot, add a render to [the editor tests](../src/editor/tests.rs) and register the output under its test name in the refresh script. The website build uses the saved PNGs directly.
 

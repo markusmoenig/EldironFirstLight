@@ -1,6 +1,27 @@
 use super::*;
 
 impl Map {
+    // Explicit barriers belong to one side of the shared edge. Inspect from either side.
+    pub(super) fn barrier(&self, level: Level, from: Point, to: Point) -> bool {
+        let cells = self.layer(level);
+        let blocked = |p: Point, d: usize| {
+            let [dx, dz] = DIRECTIONS[d];
+            cells.get(&p).is_some_and(|c| c.edges[d].solid())
+                || cells
+                    .get(&[p[0] + dx, p[1] + dz])
+                    .is_some_and(|c| c.edges[(d + 2) % 4].solid())
+        };
+        if from == to {
+            return false;
+        }
+        let dx = (to[0] - from[0]).signum();
+        let dz = (to[1] - from[1]).signum();
+        let x = if dx > 0 { 1 } else { 3 };
+        let z = if dz > 0 { 2 } else { 0 };
+        (dx != 0 && (blocked(from, x) || (dz != 0 && blocked([from[0], to[1]], x))))
+            || (dz != 0 && (blocked(from, z) || (dx != 0 && blocked([to[0], from[1]], z))))
+    }
+
     pub fn layers(&self) -> impl Iterator<Item = (Level, &Cells)> {
         std::iter::once((0, &self.cells))
             .chain(self.storeys.iter().map(|(&level, s)| (level, &s.cells)))
@@ -110,6 +131,7 @@ impl Map {
             let q = at(n as i32);
             self.layer_mut(level + 1).remove(&q);
             let c = self.layer_mut(level).entry(q).or_default();
+            c.edges = Default::default();
             c.surface = Surface::flight(n, dir, stairs);
             if stairs {
                 c.floor = art::PLANKS;
@@ -181,6 +203,7 @@ impl Editor {
             if let Some(g) = self.cells().get(&q).and_then(|c| c.gate)
                 && g.walk_in
                 && q != self.camera.point()
+                && !map.barrier(old.level, self.camera.point(), q)
                 && map
                     .span(old.level, q, x, z)
                     .is_some_and(|s| old.connects(s))
@@ -193,7 +216,12 @@ impl Editor {
             let p = [x.round() as i32, z.round() as i32];
             map.layers()
                 .filter_map(|(l, _)| map.span(l, p, x, z))
-                .find(|&s| from.connects(s) && self.passable_at(s.level, p))
+                .find(|&s| {
+                    from.connects(s)
+                        && self.passable_at(s.level, p)
+                        && !map.barrier(old.level, self.camera.point(), p)
+                        && (s.level == old.level || !map.barrier(s.level, self.camera.point(), p))
+                })
         };
         let Some(next) = crate::architecture::walk_step(old, x, z, support) else {
             return;
@@ -299,6 +327,9 @@ impl Map {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Build {
+    Wall,
+    Paving,
+    Edge(Boundary),
     Raise,
     Lower,
     CeilingUp,
@@ -312,15 +343,42 @@ pub(super) enum Build {
 }
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum FloorAction {
+    Page(FloorPage),
+    Appearance(Detail, i32),
     Toggle,
     Switch(Level),
     Add(Level),
     Direction(u8),
     Paint(Build),
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FloorPage {
+    Floors,
+    Edges,
+    Building,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Detail {
+    Entrance,
+    Facing,
+    Roof,
+    Height,
+    Windows,
+    Sign,
+}
+
 impl Build {
     pub fn name(self) -> &'static str {
         match self {
+            Self::Wall => "Wall",
+            Self::Paving => "Floor",
+            Self::Edge(b) => match b {
+                Boundary::Auto => "Auto",
+                Boundary::Open => "Open",
+                Boundary::Rail => "Railing",
+                Boundary::Fence => "Fence",
+                Boundary::LowWall => "Low wall",
+            },
             Self::Raise => "Raise",
             Self::Lower => "Lower",
             Self::CeilingUp => "Higher",
@@ -340,6 +398,7 @@ impl Build {
 impl Editor {
     pub(super) fn close_floors(&mut self) {
         self.floor_panel = false;
+        self.floor_page = FloorPage::Floors;
         if matches!(self.tool, Tool::Build(_) | Tool::Sculpt(_)) {
             self.tool = Tool::Select;
         }
@@ -348,6 +407,52 @@ impl Editor {
         use FloorAction::*;
         self.clear_entry();
         match action {
+            Page(page) => {
+                self.floor_page = page;
+                self.tool = Tool::Select;
+                if self.mode == Mode::Three && page == FloorPage::Edges {
+                    self.mode = Mode::Mixed;
+                }
+            }
+            Appearance(k, d) => {
+                let Some(p) = self.selected else { return };
+                if !self
+                    .cells()
+                    .get(&p)
+                    .and_then(|c| c.object)
+                    .is_some_and(|id| self.lib.is_door(id))
+                {
+                    return;
+                }
+                self.begin();
+                let f = &mut self.cells_mut().get_mut(&p).unwrap().facade;
+                use library::next;
+                let features = [Feature::Auto, Feature::On, Feature::Off];
+                match k {
+                    Detail::Entrance => {
+                        f.entrance = next(
+                            &[
+                                Entrance::Auto,
+                                Entrance::Plain,
+                                Entrance::Stone,
+                                Entrance::Timber,
+                            ],
+                            f.entrance,
+                            d,
+                        )
+                    }
+                    Detail::Facing => {
+                        f.facing = next(&[None, Some(0), Some(1), Some(2), Some(3)], f.facing, d)
+                    }
+                    Detail::Roof => {
+                        f.roof = next(&[Roof::Gable, Roof::Flat, Roof::None], f.roof, d)
+                    }
+                    Detail::Height => f.rise = (f.rise + d as i8).clamp(-2, 8),
+                    Detail::Windows => f.windows = next(&features, f.windows, d),
+                    Detail::Sign => f.sign = next(&features, f.sign, d),
+                }
+                self.commit();
+            }
             Toggle => {
                 if self.floor_panel {
                     self.close_floors();
@@ -359,6 +464,11 @@ impl Editor {
             }
             Direction(dir) => self.direction = dir,
             Paint(tool) => {
+                if matches!(tool, Build::Wall | Build::Paving)
+                    && self.lib.brush(self.brush).group != "Surfaces"
+                {
+                    self.choose(if tool == Build::Wall { WALL } else { FLOOR });
+                }
                 if self.mode == Mode::Three {
                     self.mode = Mode::Mixed;
                 }
@@ -401,6 +511,7 @@ impl Editor {
             }
             return;
         }
+        let outdoors = self.map().visual.outdoors && level == 0;
         let [x, y] = p;
         let [u, v] = end;
         if (x - u).unsigned_abs() >= 128 || (y - v).unsigned_abs() >= 128 {
@@ -410,6 +521,50 @@ impl Editor {
         for i in x.min(u)..=x.max(u) {
             for j in y.min(v)..=y.max(v) {
                 let q = [i, j];
+                if let Build::Edge(edge) = tool {
+                    let dir = self.direction as usize;
+                    // A rectangle draws one continuous run on the chosen perimeter only.
+                    if [j != y.min(v), i != x.max(u), j != y.max(v), i != x.min(u)][dir] {
+                        continue;
+                    }
+                    let [dx, dz] = DIRECTIONS[dir];
+                    let Some(c) = self.cells_mut().get_mut(&q) else {
+                        continue;
+                    };
+                    if c.wall.is_some() || c.surface.incline.is_some() {
+                        continue;
+                    }
+                    c.edges[dir] = edge;
+                    if let Some(other) = self.cells_mut().get_mut(&[i + dx, j + dz]) {
+                        other.edges[(dir + 2) % 4] = Boundary::Auto;
+                    }
+                    continue;
+                }
+                if matches!(tool, Build::Wall | Build::Paving) {
+                    let id = self.brush;
+                    if self.lib.brush(id).group != "Surfaces" {
+                        continue;
+                    }
+                    let c = self.cells_mut().entry(q).or_default();
+                    if c.surface.incline.is_some() {
+                        continue;
+                    }
+                    if tool == Build::Wall {
+                        if c.object.is_some() || c.gate.is_some() || c.light.is_some() {
+                            continue;
+                        }
+                        c.edges = Default::default();
+                        c.wall = Some(id);
+                    } else {
+                        c.wall = None;
+                        if c.floor != id {
+                            c.ground = None;
+                        }
+                        c.floor = id;
+                        c.painted_floor = outdoors;
+                    }
+                    continue;
+                }
                 if tool == Build::Opening {
                     if self.cells().get(&q).is_some_and(|c| {
                         c.object.is_none()

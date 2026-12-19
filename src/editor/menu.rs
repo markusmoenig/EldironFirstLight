@@ -29,6 +29,7 @@ pub const GROUPS: &[(&str, &[Item])] = &[
         "File",
         &[
             item("New Project", 'n', Action::Host(Command::New)),
+            shifted("New Blank Project", 'n', Action::Host(Command::Blank)),
             item("Open…", 'o', Action::Host(Command::Open)),
             item("Save", 's', Action::Host(Command::Save)),
             shifted("Save As…", 's', Action::Host(Command::SaveAs)),

@@ -41,6 +41,10 @@ The tools run from left to right in this order.
 
 For a wide patch of ground, use the [terrain brush](./terrain.md).
 
+## Choose a starting point
+
+**New Project** opens the starter world. **New Blank Project** starts with one empty map and the stock libraries and behaviors. Draw a room with **R** or open **Map → Manage** to [build the starter valley](./authoring.md). The **+ Map** button adds an empty map to the current project.
+
 ## Save a project
 
 Choose **Save** on the toolbar before closing. The local `.efl` file stores maps, links, arrivals, clock settings, styles and replacement artwork. The camera, preview doors and selection are temporary.
@@ -53,7 +57,7 @@ The menu bar lists the shortcuts beside each command. Use **⌘** in place of **
 
 | Menu | Commands |
 | --- | --- |
-| File | **Ctrl+N** New Project · **Ctrl+O** Open · **Ctrl+S** Save · **Ctrl+Shift+S** Save As |
+| File | **Ctrl+N** New Project · **Ctrl+Shift+N** New Blank Project · **Ctrl+O** Open · **Ctrl+S** Save · **Ctrl+Shift+S** Save As |
 | Edit | **Ctrl+Z** Undo · **Ctrl+Shift+Z** Redo · **Ctrl+C** Copy Artwork · **Ctrl+V** Paste · **Ctrl+F** Find Brush |
 | View | **Ctrl+1** Plan · **Ctrl+2** 3D · **Ctrl+3** Plan + 3D · **Ctrl+0** Fit Plan |
 | Tools | **Ctrl+Shift** with **B** Place, **E** Erase, **I** Pick, **R** Room or **V** Select |

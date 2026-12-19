@@ -84,7 +84,7 @@ impl Editor {
             for [dx, dz] in DIRECTIONS {
                 let q = [at[0] + dx, at[1] + dz];
                 let next = if at == start { q } else { first };
-                if q == player && q == goal {
+                if q == player && q == goal && !self.map().barrier(self.camera.level, at, q) {
                     return (at != start).then_some(first);
                 }
                 if !visited.contains(&q) && self.npc_can_step(at, q, player) {
@@ -104,6 +104,7 @@ impl Editor {
                 .floor_at(self.camera.level, at, self.cells()[&at], 0., 0.)
         };
         q != player
+            && !self.map().barrier(self.camera.level, p, q)
             && self.passable(q)
             && self.cells()[&q].object.is_none()
             && (floor(p) - floor(q)).abs() <= 0.5

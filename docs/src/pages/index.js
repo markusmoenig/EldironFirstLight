@@ -79,6 +79,7 @@ function Tour() {
           ))}
         </div>
         <p>Try the <Link to="/guide/libraries/">starter libraries</Link>. Place the Scout in the tavern, recruit a companion or aim a fireball in the Crypt.</p>
+        <p>Curious how the bridge works? <Link to="/guide/authoring/">Rebuild the starter world</Link> with floor plans, brush numbers and a guide to the timber tavern.</p>
         <Link to="/guide/first-walk/">Take your first walk →</Link>
       </div>
       <Frame src={src} alt={alt} play />
@@ -222,6 +223,7 @@ function NotesOnAI() {
 }
 
 export default function Home() {
+  const headerImage = useBaseUrl('/img/overland-header.webp');
   const links = useBrokenLinks();
   links.collectAnchor('downloads');
   links.collectAnchor('styles');
@@ -232,6 +234,14 @@ export default function Home() {
     <Layout description="Build a first-person role-playing game with Eldiron: First Light. Visit the starter world, compare rendering styles and read the creator’s guide.">
       <main className={css.home}>
         <header className={css.hero}>
+          <img
+            className={css.heroScene}
+            src={headerImage}
+            width={1024}
+            height={704}
+            fetchPriority="high"
+            alt="Overland at midnight. A torchlit bridge leads to the crypt gate and tavern."
+          />
           <div className={css.wrap}>
             <div className={css.title}>
               <h1>Eldiron<span>First Light</span></h1>

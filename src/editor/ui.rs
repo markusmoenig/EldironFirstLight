@@ -210,6 +210,41 @@ impl Panel<'_> {
         );
         self.hit(r, a, "");
     }
+    fn numeric_value(
+        &mut self,
+        r: Rect,
+        field: Number,
+        value: &str,
+        input: &Option<(Number, String)>,
+    ) {
+        let active = input
+            .as_ref()
+            .filter(|(k, _)| *k == field)
+            .map(|(_, s)| format!("{s}|"));
+        let hover = r.has(self.mouse) || active.is_some();
+        if hover {
+            self.c.fill(r, INK);
+        }
+        self.c.label(
+            active.as_deref().unwrap_or(value),
+            r,
+            16.,
+            if hover { GOLD } else { TEXT },
+        );
+        self.hit(r, Action::Number(field), "Enter a value");
+    }
+    fn number(&mut self, r: Rect, field: Number, label: &str, input: &Option<(Number, String)>) {
+        let text = input
+            .as_ref()
+            .filter(|(k, _)| *k == field)
+            .map(|(_, s)| format!("{s}|"));
+        self.button(
+            r,
+            Action::Number(field),
+            text.as_deref().unwrap_or(label),
+            text.is_some(),
+        );
+    }
     fn panel(&mut self, r: Rect) {
         self.c.slate(r, 1., 0.68);
         self.c.edge(r, 1., INK);
@@ -605,12 +640,7 @@ impl Editor {
             }
             ui.c.clip = r;
             if sculpt {
-                ui.terrain_overlay(
-                    map,
-                    g,
-                    terrain_settings,
-                    matches!(self.tool, Tool::Sculpt(Shape::Tiles(_))),
-                );
+                ui.terrain_overlay(map, g, terrain_settings, self.tool, self.corner);
             }
             let end = g.at(self.mouse);
             let region = match (self.drag, self.tool) {
@@ -640,6 +670,18 @@ impl Editor {
                 ui.c.clip = area;
                 ui.c.fill(selection, [0.2, 0.8, 0.9, 0.24]);
                 ui.c.edge(selection, 2., GOLD);
+                if matches!(self.tool, Tool::Build(Build::Edge(_))) {
+                    let s = selection;
+                    ui.c.fill(
+                        [
+                            rect(s.x, s.y, s.w, 4.),
+                            rect(s.right() - 4., s.y, 4., s.h),
+                            rect(s.x, s.bottom() - 4., s.w, 4.),
+                            rect(s.x, s.y, 4., s.h),
+                        ][self.direction as usize],
+                        WHITE,
+                    );
+                }
                 ui.c.clip = ui.c.screen;
             }
             if let Some(book) = self
@@ -1290,7 +1332,16 @@ impl Editor {
                         if slider.has(self.mouse) { 23. } else { 19. },
                     );
                     let number = rect(x + w - 48., y + 3., 48., 31.);
-                    ui.c.label(&value, number, 17., TEXT);
+                    ui.numeric_value(
+                        number,
+                        if action == Action::Radius {
+                            Number::LightRadius
+                        } else {
+                            Number::LightIntensity
+                        },
+                        &value,
+                        &self.number,
+                    );
                     ui.hit(slider, action, name);
                     y += 41.;
                 }

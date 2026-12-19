@@ -33,7 +33,22 @@ pub(super) struct Entry {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Page {
+    Main,
+    Manage,
+    ConfirmDelete,
+    Landing,
+}
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum MapAction {
+    Page(Page),
+    Order(i32),
+    Delete,
+    Mark,
+    UseMark,
+    DefaultArrival,
+    Landing(usize, i32),
+    Valley,
     Toggle,
     Rename,
     Style(i32),
@@ -174,6 +189,45 @@ impl Editor {
         use MapAction::*;
         self.clear_entry();
         match action {
+            Page(page) => {
+                self.map_page = page;
+                return;
+            }
+            Order(d) => {
+                let i = self.state.map;
+                let j = i.saturating_add_signed(d as isize);
+                if i == j || j >= self.state.project.maps.len() {
+                    return;
+                }
+                self.begin();
+                self.state.project.maps.swap(i, j);
+                self.state.map = j;
+                self.first_map = self.first_map.min(j).max(j.saturating_sub(2));
+                self.previous = None;
+                self.commit();
+                return;
+            }
+            Delete => {
+                self.remove_map();
+                return;
+            }
+            Mark => {
+                if !self.passable(self.camera.point()) {
+                    self.message("Mark a walkable tile");
+                    return;
+                }
+                self.landing_mark = Some((self.map().id, self.camera_arrival()));
+                self.message("Landing marked. Select the source door.");
+                return;
+            }
+            DefaultArrival | UseMark | Landing(..) => {
+                self.edit_landing(action);
+                return;
+            }
+            Valley => {
+                self.generate_valley();
+                return;
+            }
             Toggle => {
                 self.map_panel = !self.map_panel;
                 return;
@@ -268,13 +322,7 @@ impl Editor {
             SetArrival => {
                 let point = self.camera.point();
                 if self.passable(point) {
-                    let facing = ((self.camera.yaw / std::f32::consts::FRAC_PI_2).round() as i32)
-                        .rem_euclid(4) as u8;
-                    self.map_mut().arrival = Arrival {
-                        point,
-                        facing,
-                        level: self.camera.level,
-                    };
+                    self.map_mut().arrival = self.camera_arrival();
                     self.message(format!("Arrival set at {}, {}", point[0], point[1]));
                 } else {
                     self.message("Place the camera on a walkable tile");
@@ -321,6 +369,101 @@ impl Editor {
             }
             _ => unreachable!(),
         }
+        self.commit();
+    }
+}
+
+impl Editor {
+    fn camera_arrival(&self) -> Arrival {
+        Arrival {
+            point: self.camera.point(),
+            level: self.camera.level,
+            facing: ((self.camera.yaw / std::f32::consts::FRAC_PI_2).round() as i32).rem_euclid(4)
+                as u8,
+        }
+    }
+    fn remove_map(&mut self) {
+        use crate::rpg_rules::encounter::{Kind, Step};
+        let id = self.map().id;
+        let project = &self.state.project;
+        if self.map_page != Page::ConfirmDelete || project.maps.len() == 1 {
+            self.message("Keep at least one map");
+            return;
+        }
+        if project.maps.iter().any(|m| {
+            m.layers()
+                .any(|(_, cells)| cells.values().any(|c| c.gate.is_some_and(|g| g.map == id)))
+        }) {
+            self.message("Unlink incoming doors first");
+            return;
+        }
+        if project
+            .rules
+            .catalogs
+            .locations
+            .values()
+            .any(|l| l.map == id)
+            || project
+                .rules
+                .behaviors
+                .values()
+                .flat_map(|b| b.steps())
+                .any(|s| matches!(s,Step::Op(op) if op.kind==Kind::Travel && op.value as u32==id))
+        {
+            self.message("Move named locations or change Travel steps first");
+            return;
+        }
+        self.begin();
+        self.state.project.maps.remove(self.state.map);
+        self.state.project.rules.catalogs.weather.remove(&id);
+        self.previous = None;
+        self.landing_mark = None;
+        self.switch_map(self.state.map.min(self.state.project.maps.len() - 1));
+        self.commit();
+    }
+
+    fn edit_landing(&mut self, action: MapAction) {
+        let Some(p) = self.selected else { return };
+        let Some(gate) = self.cells().get(&p).and_then(|c| c.gate) else {
+            return;
+        };
+        let dest = &self.state.project.maps[self.state.project.index(gate.map).unwrap()];
+        let mut a = gate.arrival.unwrap_or(dest.arrival);
+        let value = match action {
+            MapAction::DefaultArrival => None,
+            MapAction::UseMark => {
+                let Some((id, mark)) = self.landing_mark else {
+                    return;
+                };
+                if gate.map != id || !dest.has_level(mark.level) {
+                    self.message("Mark a landing on the destination map");
+                    return;
+                }
+                Some(mark)
+            }
+            MapAction::Landing(field, d) => {
+                match field {
+                    0 | 1 => a.point[field] = (a.point[field] + d).clamp(-100000, 100000),
+                    2 => {
+                        let mut levels = dest.layers().map(|(l, _)| l).collect::<Vec<_>>();
+                        levels.sort_unstable();
+                        a.level = library::next(&levels, a.level, d);
+                    }
+                    3 => a.facing = (i32::from(a.facing) + d).rem_euclid(4) as u8,
+                    _ => return,
+                }
+                Some(a)
+            }
+            _ => return,
+        };
+        self.begin();
+        self.cells_mut()
+            .get_mut(&p)
+            .unwrap()
+            .gate
+            .as_mut()
+            .unwrap()
+            .arrival = value;
         self.commit();
     }
 }

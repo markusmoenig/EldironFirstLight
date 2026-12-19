@@ -1,0 +1,674 @@
+use super::*;
+use building::{Detail, FloorPage};
+use travel::Page;
+
+fn input(e: &mut Editor, field: Number, value: impl ToString) {
+    click_action(e, Action::Number(field));
+    e.key(&value.to_string());
+    e.key("Enter");
+}
+
+#[test]
+fn authoring_can_find_every_starter_brush_by_number() {
+    let mut e = Editor::new();
+    let ids = e
+        .state
+        .project
+        .maps
+        .iter()
+        .flat_map(Map::layers)
+        .flat_map(|(_, cells)| cells.values())
+        .flat_map(|c| [Some(c.floor), c.wall, c.object].into_iter().flatten())
+        .collect::<BTreeSet<_>>();
+    e.new_blank_project();
+    for id in ids {
+        e.key("/");
+        e.key("Escape");
+        e.key("/");
+        e.type_query(&format!("#{id}"));
+        click_action(&mut e, Action::Brush(id));
+        assert_eq!(e.brush, id);
+        assert_eq!(e.tool, Tool::Paint);
+    }
+}
+
+#[test]
+fn authoring_overland_by_hand_without_generator() {
+    let mut e = Editor::new();
+    e.new_blank_project();
+    let reference = Map::valley();
+    e.map_action(MapAction::Outdoors(true), Rect::default());
+    let [l, t, r, b] = reference.bounds();
+    e.zoom = 0.4;
+    stroke(&mut e, [l as f32, t as f32], [r as f32, b as f32]);
+    e.fit();
+    assert_eq!(e.map().bounds(), reference.bounds());
+    // Set shared corners while the ground is still clear of buildings.
+    for x in l..=r + 1 {
+        for z in t..=b + 1 {
+            let p = [x, z];
+            let h = reference.terrain.get(p);
+            if h != 0. {
+                e.apply_number(Number::Height(p), &h.to_string());
+            }
+        }
+    }
+    assert_eq!(e.map().terrain, reference.terrain);
+    for z in [5, 9] {
+        e.build_region(Build::Opening, [-1, z], [1, z]);
+        e.commit();
+    }
+    click_action(&mut e, Action::Terrain);
+    click_action(&mut e, Action::Brush(49));
+    assert_eq!(e.tool, Tool::Sculpt(Shape::Tiles(49)));
+    click_action(&mut e, Action::TerrainSetting(Adjust::AutoRock));
+    e.begin();
+    for (&[x, z], c) in &reference.cells {
+        e.mouse = e.plan.xy(x as f32, z as f32);
+        e.terrain_stroke(None, 0., Shape::Tiles(c.floor));
+    }
+    e.release();
+    e.set_tool(Tool::Paint);
+    e.begin();
+    for (&p, c) in &reference.cells {
+        if let Some(id) = c.wall.or(c.object) {
+            e.choose(id);
+            e.paint(p);
+        }
+    }
+    e.commit();
+    for (&p, c) in &reference.cells {
+        if let Some(lamp) = c.light
+            && lamp != Light::default()
+        {
+            e.select(p);
+            e.apply_number(Number::LightRadius, &lamp.radius.to_string());
+            e.apply_number(Number::LightIntensity, &lamp.intensity.to_string());
+        }
+    }
+    e.floor_action(FloorAction::Add(1));
+    e.build_region(Build::Deck, [-1, 5], [1, 9]);
+    e.commit();
+    e.camera = reference.arrival.camera();
+    e.map_action(MapAction::SetArrival, Rect::default());
+    let mut loaded = Editor::new();
+    loaded.load(&e.encode()).unwrap();
+    assert_eq!(loaded.map().arrival, reference.arrival);
+    assert_eq!(loaded.map().terrain, reference.terrain);
+    for (l, cells) in reference.layers() {
+        let actual = loaded.map().layer(l);
+        assert_eq!(actual.len(), cells.len());
+        for (p, c) in cells {
+            assert_eq!(actual.get(p), Some(c), "Floor {l}, {p:?}");
+        }
+    }
+}
+
+// Read the example as a plan. All writes go through the tools the editor uses.
+// Group painting by storey to avoid recording hundreds of undo snapshots.
+#[test]
+fn rebuild_starter_from_blank_with_editor_tools() {
+    let target = Project::starter();
+    let mut e = Editor::new();
+    e.new_blank_project();
+    let r = rect(0., 0., 490., 30.);
+    for (idx, m) in target.maps.iter().enumerate() {
+        if idx > 0 {
+            click_action(&mut e, Action::Add);
+        }
+        e.map_action(MapAction::Rename, r);
+        e.key(&m.name);
+        e.key("Enter");
+        if idx == 0 {
+            e.map_action(MapAction::Valley, r);
+        } else {
+            for (level, cells) in m.layers() {
+                e.floor_action(FloorAction::Add(level));
+                e.begin();
+                e.tool = Tool::Paint;
+                for (&p, c) in cells {
+                    e.choose(c.floor);
+                    e.paint(p);
+                    if c.surface.height == 22 && c.surface.incline.is_none() {
+                        e.build_region(Build::Hall, p, p)
+                    }
+                    if let Some(wall) = c.wall {
+                        e.choose(wall);
+                        e.paint(p);
+                    }
+                    if let Some(id) = c.object {
+                        e.choose(id);
+                        e.paint(p);
+                    }
+                }
+                e.commit();
+                e.map_panel = false;
+                for (&p, c) in cells {
+                    let Some(lamp) = c.light else { continue };
+                    e.select(p);
+                    if !e.light_panel {
+                        click_action(&mut e, Action::LightPanel);
+                    }
+                    if e.light.radius != lamp.radius {
+                        input(&mut e, Number::LightRadius, lamp.radius);
+                    }
+                    if e.light.intensity != lamp.intensity {
+                        input(&mut e, Number::LightIntensity, lamp.intensity);
+                    }
+                    for _ in 0..lamp.tint {
+                        click_action(&mut e, Action::Tint);
+                    }
+                    if e.light.flicker != lamp.flicker {
+                        click_action(&mut e, Action::Flicker);
+                    }
+                }
+            }
+            for (level, cells) in m.layers() {
+                e.floor_action(FloorAction::Switch(level));
+                for (&p, c) in cells {
+                    if let Some(f) = c.surface.incline
+                        && c.surface.lift == 0
+                    {
+                        e.floor_action(FloorAction::Direction(f.direction));
+                        e.build_region(if f.stairs { Build::Stairs } else { Build::Ramp }, p, p);
+                        e.commit();
+                    }
+                }
+            }
+        }
+        e.camera = m.arrival.camera();
+        e.map_action(MapAction::SetArrival, r);
+        let v = m.visual;
+        if let Some(id) = v.style {
+            if id == 5 {
+                e.map_panel = true;
+                e.map_action(MapAction::Edit, r);
+                let a = target.styles.get(id);
+                e.style_action(StyleAction::Duplicate, r);
+                e.style_action(StyleAction::Rename, r);
+                e.key(&a.name);
+                e.key("Enter");
+                for (&k, &value) in &a.settings().values {
+                    let section = if Style::FirstLight.controls(true).contains(&k) {
+                        Section::Atmosphere
+                    } else {
+                        Section::Rendering
+                    };
+                    click_action(&mut e, Action::Inspect(StyleAction::Section(section)));
+                    input(&mut e, Number::Control(k), value);
+                }
+                click_action(
+                    &mut e,
+                    Action::Inspect(StyleAction::Section(Section::Rendering)),
+                );
+                for (&i, &col) in &a.settings().inks {
+                    click_action(&mut e, Action::Inspect(StyleAction::Ink(i)));
+                    input(&mut e, Number::Hex, format!("#{col:06X}"));
+                }
+                e.style_action(StyleAction::Apply, r);
+            } else {
+                for _ in 0..=id {
+                    e.map_action(MapAction::Style(1), r);
+                }
+            }
+        }
+        e.map_action(MapAction::Kind(v.entry.kind), r);
+        if v.entry.color != 0 {
+            e.map_action(MapAction::Color(v.entry.color), r);
+        }
+        e.mouse[0] = (v.entry.duration_ms - 100) as f32 / 10.;
+        e.map_action(MapAction::Duration, r);
+        e.release();
+        assert_eq!(e.map().visual, v, "{}", m.name);
+        assert_eq!(e.map().arrival, m.arrival);
+    }
+    let mut bindings = vec![];
+    for (i, m) in target.maps.iter().enumerate() {
+        e.switch_map(i);
+        for (&p, c) in &m.cells {
+            if let Some(b) = c.binding {
+                bindings.push((b.placement, i, p, b.behavior));
+            }
+            if let Some(g) = c.gate {
+                e.select(p);
+                for _ in 0..5 {
+                    e.map_action(MapAction::Link(1), r);
+                    if e.cells()[&p].gate.is_some_and(|t| t.map == g.map) {
+                        break;
+                    }
+                }
+                if g.walk_in {
+                    e.map_action(MapAction::WalkIn, r);
+                }
+                if let Some(a) = g.arrival {
+                    e.map_panel = true;
+                    e.map_action(MapAction::Page(Page::Landing), r);
+                    for j in 0..2 {
+                        input(&mut e, Number::Coordinate(j), a.point[j]);
+                    }
+                    for _ in 0..4 {
+                        if e.cells()[&p].gate.unwrap().arrival.unwrap().facing == a.facing {
+                            break;
+                        }
+                        e.map_action(MapAction::Landing(3, 1), r);
+                    }
+                }
+                assert_eq!(e.cells()[&p].gate, c.gate);
+            }
+        }
+    }
+    bindings.sort();
+    for (_, i, p, b) in bindings {
+        e.switch_map(i);
+        e.map_panel = false;
+        e.select(p);
+        for _ in 0..6 {
+            click_action(&mut e, Action::Behavior(1));
+            if e.cells()[&p].binding.is_some_and(|t| t.behavior == b) {
+                break;
+            }
+        }
+    }
+    let mut reopened = Editor::new();
+    reopened.load(&e.encode()).unwrap();
+    for (map, m) in reopened.state.project.maps.iter().zip(&target.maps) {
+        for (level, cells) in m.layers() {
+            assert_eq!(map.layer(level).len(), cells.len());
+            for (p, c) in cells {
+                assert_eq!(map.layer(level).get(p), Some(c), "{} {level} {p:?}", m.name);
+            }
+        }
+    }
+    assert!(reopened.state.project == target);
+}
+
+#[test]
+fn bridge_from_pointer_strokes_is_walkable_above_and_below() {
+    let mut e = Editor::new();
+    e.mode = Mode::Plan;
+    let drag = |e: &mut Editor, x, y, u, v| stroke(e, [x, y], [u, v]);
+    click_action(&mut e, Action::Add);
+    click_action(&mut e, Action::MapSettings(MapAction::Toggle));
+    click_action(&mut e, Action::MapSettings(MapAction::Outdoors(true)));
+    click_action(&mut e, Action::MapSettings(MapAction::Toggle));
+    e.key("r");
+    drag(&mut e, -3., -3., 3., 3.);
+    click_action(&mut e, Action::Terrain);
+    click_action(&mut e, Action::Tool(Tool::Sculpt(Shape::Raise)));
+    for (a, hi) in [(Adjust::Radius, false), (Adjust::Strength, true)] {
+        e.compose([1152, 740], 1., [0.; 3]);
+        let b = e
+            .hits
+            .iter()
+            .find(|h| h.action == Action::TerrainSetting(a))
+            .unwrap()
+            .rect;
+        e.motion([if hi { b.right() - 1. } else { b.x + 1. }, b.cy()]);
+        e.press(false);
+        e.release();
+    }
+    assert_eq!((e.sculpt.strength, e.sculpt.radius), (1., 1));
+    for z in [-3., 3.] {
+        for _ in 0..3 {
+            drag(&mut e, -3., z, 3., z);
+        }
+    }
+    assert_eq!(e.map().terrain.patch([0, 3]).0, [3.; 4]);
+    click_action(&mut e, Action::Terrain);
+    click_action(&mut e, Action::Floor(FloorAction::Toggle));
+    click_action(&mut e, Action::Floor(FloorAction::Paint(Build::Opening)));
+    for z in [-2., 2.] {
+        drag(&mut e, -1., z, 1., z);
+    }
+    assert_eq!(e.cells().len(), 43);
+    click_action(&mut e, Action::Floor(FloorAction::Add(1)));
+    click_action(&mut e, Action::Floor(FloorAction::Paint(Build::Deck)));
+    drag(&mut e, -1., -2., 1., 2.);
+    assert_eq!(e.cells().len(), 15);
+    e.camera = Camera {
+        y: 3.,
+        ..Default::default()
+    };
+    for i in 1..=60 {
+        e.walk_to(0., 3. - i as f32 / 10.);
+        if i == 30 {
+            assert_eq!(e.camera.level, 1);
+        }
+    }
+    assert_eq!((e.camera.point(), e.camera.level), ([0, -3], 0));
+    e.camera = Camera {
+        x: -3.,
+        ..Default::default()
+    };
+    for i in 1..=60 {
+        e.walk_to(-3. + i as f32 / 10., 0.);
+    }
+    assert_eq!((e.camera.point(), e.camera.level), ([3, 0], 0));
+}
+
+fn stroke(e: &mut Editor, from: [f32; 2], to: [f32; 2]) {
+    e.compose([1152, 740], 1., [0.; 3]);
+    e.motion(e.plan.xy(from[0], from[1]));
+    assert_eq!(e.hit().unwrap().action, Action::Plan);
+    e.press(false);
+    e.motion(e.plan.xy(to[0], to[1]));
+    e.release();
+}
+
+#[test]
+fn authoring_edges_corner_and_timber_with_pointer() {
+    let mut e = Editor::new();
+    assert_eq!(e.shortcut('n', true), Some(Command::Blank));
+    assert_eq!(e.shortcut('n', false), Some(Command::New));
+    e.new_blank_project();
+    let map = Action::MapSettings;
+    let floor = Action::Floor;
+    click_action(&mut e, map(MapAction::Toggle));
+    click_action(&mut e, map(MapAction::Outdoors(true)));
+    click_action(&mut e, map(MapAction::Toggle));
+    stroke(&mut e, [-3., -3.], [3., 3.]);
+    click_action(&mut e, Action::Terrain);
+    click_action(&mut e, Action::Tool(Tool::Sculpt(Shape::Corner)));
+    stroke(&mut e, [-1.5, -1.5], [-1.5, -1.5]);
+    input(&mut e, Number::Height([-1, -1]), "-0.1875");
+    assert_eq!(e.map().terrain.get([-1, -1]), -0.1875);
+    e.history(false);
+    assert_eq!(e.map().terrain.get([-1, -1]), 0.);
+    click_action(&mut e, floor(FloorAction::Toggle));
+    click_action(&mut e, floor(FloorAction::Page(FloorPage::Edges)));
+    click_action(&mut e, floor(FloorAction::Direction(1)));
+    for b in [
+        Boundary::Fence,
+        Boundary::Rail,
+        Boundary::LowWall,
+        Boundary::Open,
+        Boundary::Auto,
+    ] {
+        click_action(&mut e, floor(FloorAction::Paint(Build::Edge(b))));
+        stroke(&mut e, [-1., -2.], [0., 2.]);
+        assert_eq!(e.cells()[&[0, 0]].edges[1], b);
+        assert_eq!(e.cells()[&[-1, 0]].edges[1], Boundary::Auto);
+        assert_eq!(e.map().barrier(0, [1, 0], [0, 0]), b.solid());
+        e.camera = Default::default();
+        for i in 1..=10 {
+            e.walk_to(i as f32 / 10., 0.);
+        }
+        assert_eq!(e.camera.point()[0], i32::from(!b.solid()));
+    }
+    click_action(&mut e, floor(FloorAction::Paint(Build::Wall)));
+    e.key("/");
+    e.type_query("#252");
+    click_action(&mut e, Action::Brush(TIMBER));
+    stroke(&mut e, [-2., -3.], [2., -1.]);
+    assert_eq!(e.cells()[&[-2, -3]].wall, Some(TIMBER));
+    assert!(!e.map().editable_corner([-2, -3]));
+    click_action(&mut e, floor(FloorAction::Toggle));
+    e.key("/");
+    e.key("Escape");
+    e.key("/");
+    e.type_query("#389");
+    click_action(&mut e, Action::Brush(art::OAK_DOOR));
+    click_plan_tile(&mut e, [0, -1]);
+    click_action(&mut e, floor(FloorAction::Toggle));
+    click_action(&mut e, floor(FloorAction::Page(FloorPage::Building)));
+    click_plan_tile(&mut e, [0, -1]);
+    for key in [
+        Detail::Entrance,
+        Detail::Facing,
+        Detail::Height,
+        Detail::Roof,
+        Detail::Windows,
+        Detail::Sign,
+    ] {
+        click_action(&mut e, floor(FloorAction::Appearance(key, -1)));
+    }
+    let mut saved = Editor::new();
+    saved.load(&e.encode()).unwrap();
+    assert_eq!(
+        saved.cells()[&[0, -1]].facade,
+        Facade {
+            entrance: Entrance::Timber,
+            facing: Some(3),
+            roof: Roof::None,
+            rise: -1,
+            windows: Feature::Off,
+            sign: Feature::Off
+        }
+    );
+}
+
+#[test]
+fn authoring_light_precision() {
+    let mut e = Editor::crypt_fixture();
+    e.mode = Mode::Plan;
+    e.light_panel = true;
+    input(&mut e, Number::LightRadius, "7");
+    input(&mut e, Number::LightIntensity, "1.45");
+    let p = e.selected.unwrap();
+    assert_eq!(e.cells()[&p].light.unwrap().intensity, 1.45);
+    e.history(false);
+    assert_eq!(e.cells()[&p].light.unwrap().radius, 7.);
+    assert_eq!(e.cells()[&p].light.unwrap().intensity, 1.);
+}
+
+#[test]
+fn authoring_manage_links_and_undo() {
+    let mut e = Editor::new();
+    e.mode = Mode::Plan;
+    let map = |e: &mut Editor, a| click_action(e, Action::MapSettings(a));
+    use MapAction::*;
+    map(&mut e, Toggle);
+    map(&mut e, Page(travel::Page::Manage));
+    map(&mut e, Page(travel::Page::ConfirmDelete));
+    map(&mut e, Delete);
+    assert_eq!(e.state.project.maps.len(), 5);
+    map(&mut e, Page(travel::Page::Manage));
+    map(&mut e, Order(1));
+    assert_eq!(e.state.map, 1);
+    assert_eq!(e.map().name, "Overland");
+    map(&mut e, Page(travel::Page::Main));
+    map(&mut e, Mark);
+    click_action(&mut e, Action::Map(0));
+    e.key("v");
+    click_plan_tile(&mut e, [0, 8]);
+    map(&mut e, Toggle);
+    map(&mut e, Page(travel::Page::Landing));
+    map(&mut e, UseMark);
+    let landing = |e: &Editor| e.cells()[&[0, 8]].gate.unwrap().arrival;
+    assert_eq!(landing(&e), Some(e.state.project.maps[1].arrival));
+    map(&mut e, DefaultArrival);
+    assert_eq!(landing(&e), None);
+    e.history(false);
+    assert!(landing(&e).is_some());
+    click_action(&mut e, Action::Add);
+    if !e.map_panel {
+        map(&mut e, Toggle);
+    }
+    map(&mut e, Page(travel::Page::Manage));
+    map(&mut e, Valley);
+    assert!(e.map().visual.outdoors && e.cells()[&[6, 2]].gate.is_none());
+    e.history(false);
+    assert!(e.cells().is_empty());
+    map(&mut e, Page(travel::Page::Manage));
+    map(&mut e, Page(travel::Page::ConfirmDelete));
+    map(&mut e, Delete);
+    assert_eq!(e.state.project.maps.len(), 5);
+    e.history(false);
+    assert_eq!(e.state.project.maps.len(), 6);
+}
+
+#[test]
+#[ignore]
+fn render_authoring() {
+    let mut gpu = gpu::Gpu::new(
+        gpu::Gpu::adapter(&wgpu::Instance::default(), None).unwrap(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    )
+    .unwrap();
+    let mut capture = |e: &mut Editor, name: &str| {
+        let (w, h) = (1472, 920);
+        e.compose([w, h], 1.1, [0.; 3]);
+        RgbaImage::from_raw(w, h, read_frame(&mut gpu, &mut e.canvas, w, h))
+            .unwrap()
+            .save(format!("target/{name}.png"))
+            .unwrap();
+    };
+    let mut e = Editor::new();
+    write_plans(&e);
+    e.mode = Mode::Three;
+    e.camera = Camera {
+        y: 2.,
+        yaw: std::f32::consts::FRAC_PI_2,
+        pitch: 0.16,
+        ..Default::default()
+    };
+    e.floor_action(FloorAction::Toggle);
+    e.floor_action(FloorAction::Page(FloorPage::Building));
+    e.select([6, 2]);
+    e.center = [5., 2.];
+    e.zoom = 2.2;
+    capture(&mut e, "timber-house");
+    e.floor_action(FloorAction::Page(FloorPage::Edges));
+    e.floor_action(FloorAction::Direction(1));
+    let fence = Build::Edge(Boundary::Fence);
+    e.floor_action(FloorAction::Paint(fence));
+    for z in [0, 3] {
+        e.build_region(fence, [3, z], [3, z + 1]);
+    }
+    e.commit();
+    e.camera.pitch = 0.10;
+    capture(&mut e, "fencing");
+    e.close_floors();
+    e.mode = Mode::Plan;
+    e.switch_map(1);
+    e.select([0, 8]);
+    e.map_panel = true;
+    e.map_page = Page::Landing;
+    capture(&mut e, "door-landing");
+}
+
+fn write_plans(e: &Editor) {
+    use std::fmt::Write;
+    let mut out = String::from(
+        "ELDIRON   /   FIRST LIGHT                             STARTER PLANS
+
+Use Tiles and search by #number. North is up. X increases to the right,
+Z down. Each grid shows the underlying floor before walls and objects.
+A dot leaves a hole. Each grid has its own key.
+
+Overland comes from Map > Manage > Build Overland valley. Link both
+doors after adding the interiors. For a hand-built valley, start with
+one solid outdoor room. Enter heights before cutting the holes. Turn
+on Auto rock on cliffs in Paint tiles and use Radius 1 for the grid.
+On Tavern Ground, apply Double height to the hall before the flights.
+Build the gallery and basement first. Add stairs at (-4,0) and (-3,0)
+on Ground and a ramp at (5,4) on Floor -1, all heading north.
+
+Lights give radius, intensity, tint and flicker. Bind numbered events
+in order using Select. See the guide for styles and transitions.
+",
+    );
+    let letters = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    let dir = |a: Arrival| ["N", "E", "S", "W"][a.facing as usize];
+    let project = &e.state.project;
+    for m in &project.maps {
+        let a = m.arrival;
+        writeln!(out,"\n====================================================================\n{}     Arrival ({}, {}) facing {}\n",m.name,a.point[0],a.point[1],dir(a)).unwrap();
+        let [left, top, right, bottom] = m.bounds();
+        if !m.terrain.is_empty() {
+            writeln!(out,"Ground corner heights in tiles. Enter the values along each row.\nThe first column is Z. Column headers show X.").unwrap();
+            for start in (left..=right + 1).step_by(8) {
+                let end = (start + 7).min(right + 1);
+                write!(out, "\n   Z ").unwrap();
+                for x in start..=end {
+                    write!(out, "{x:>8}").unwrap();
+                }
+                out.push('\n');
+                for z in top..=bottom + 1 {
+                    write!(out, "{z:>4} ").unwrap();
+                    for x in start..=end {
+                        write!(out, "{:>8}", m.terrain.get([x, z])).unwrap();
+                    }
+                    out.push('\n');
+                }
+            }
+            out.push('\n');
+        }
+        for (l, cells) in m.layers() {
+            let ids = cells.values().map(|c| c.floor).collect::<BTreeSet<_>>();
+            writeln!(
+                out,
+                "Floor {l:+}     X = {left} through {right}     Z = {top} through {bottom}"
+            )
+            .unwrap();
+            for (&id, &letter) in ids.iter().zip(letters) {
+                writeln!(
+                    out,
+                    "  {}    #{id} {}",
+                    letter as char,
+                    e.lib.brush(id).name
+                )
+                .unwrap();
+            }
+            write!(out, "\n   Z   ").unwrap();
+            for x in left..=right {
+                write!(out, "{}", if x == 0 { '|' } else { ' ' }).unwrap();
+            }
+            writeln!(out, "  | marks X = 0").unwrap();
+            for z in top..=bottom {
+                write!(out, "{z:>4}   ").unwrap();
+                for x in left..=right {
+                    out.push(cells.get(&[x, z]).map_or('.', |c| {
+                        letters[ids.iter().position(|&f| f == c.floor).unwrap()] as char
+                    }));
+                }
+                out.push('\n');
+            }
+            writeln!(out, "\n   X    Z      Brush and properties").unwrap();
+            for (&[x, z], c) in cells {
+                for id in [c.wall, c.object].into_iter().flatten() {
+                    write!(out, "{x:>4} {z:>4}      #{id} {}", e.lib.brush(id).name).unwrap();
+                    if c.wall.is_some() {
+                        out.push_str("  (wall)");
+                    }
+                    if let Some(a) = c.light {
+                        write!(
+                            out,
+                            "  /  {}  {}  {}  {}",
+                            a.radius,
+                            a.intensity,
+                            ["amber", "cyan", "purple", "green"][a.tint],
+                            if a.flicker { "flicker" } else { "steady" }
+                        )
+                        .unwrap();
+                    }
+                    if let Some(b) = c.binding {
+                        write!(
+                            out,
+                            "  /  {}. {}",
+                            b.placement, project.rules.behaviors[&b.behavior].prompt
+                        )
+                        .unwrap();
+                    }
+                    if let Some(g) = c.gate {
+                        write!(
+                            out,
+                            "  ->  {}",
+                            project.maps[project.index(g.map).unwrap()].name
+                        )
+                        .unwrap();
+                        if let Some(a) = g.arrival {
+                            write!(out, " ({}, {}) {}", a.point[0], a.point[1], dir(a)).unwrap();
+                        }
+                        if g.walk_in {
+                            out.push_str("  (walk in)");
+                        }
+                    }
+                    out.push('\n');
+                }
+            }
+            out.push('\n');
+        }
+    }
+    std::fs::write("target/starter-plans.txt", out.trim_end().to_owned() + "\n").unwrap();
+}

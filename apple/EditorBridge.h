@@ -2,7 +2,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 typedef enum : uint32_t {
-    FLNone, FLNew, FLOpen, FLSave, FLCopy, FLPaste, FLSearch, FLRename, FLLospec, FLGuide, FLSaveAs
+    FLNone, FLNew, FLOpen, FLSave, FLCopy, FLPaste, FLSearch, FLRename, FLLospec, FLGuide, FLSaveAs, FLBlank
 } FLCommand;
 
 void *fl_create(void *layer);
@@ -16,7 +16,7 @@ void fl_magnify(void *host, float x, float y, float factor);
 void fl_key(void *host, const char *key, uint32_t phase);
 void fl_clear_keys(void *host);
 bool fl_dirty(void *host);
-void fl_reset(void *host);
+void fl_reset(void *host, bool blank);
 void fl_saved(void *host);
 const uint8_t *fl_bytes(void *host, bool image, size_t *length);
 bool fl_read(void *host, bool image, const uint8_t *bytes, size_t length);

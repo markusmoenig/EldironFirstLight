@@ -73,6 +73,12 @@ Select an object to change the few properties that matter in the game. A door mi
 
 For custom interactions, add an event and edit its steps in the right sidebar. For example, **On Talk → Say** gives an actor a line of dialogue. Keep ordinary tasks independent of graph editing, material authoring and rules configuration. Decide how live edits, undo and temporary play state interact after trying the basic loop. Opening a chest in play should not accidentally author an empty chest into the starting world.
 
+## The starter world as an editor test
+
+A creator should be able to start with **New Blank Project** and [rebuild the example](docs/how-to/authoring.md) without editing a file. The blank world keeps the stock artwork, definitions and event graphs. **New Project** gives the finished example. An empty map can generate the Overland valley with its exact terrain, plants, cemetery, crossing and tavern exterior. The result consists of ordinary editable cells, heights and floors. The two doors start local so the creator can choose the destination maps.
+
+The [rebuild test](src/editor/tests/authoring.rs) compares a reopened project against all five original maps, including the eight door links, placement identities, lighting and styles. The guide includes [floor grids and object positions](docs/static/starter-plans.txt) generated from the example. Extend the controls and the test when a new starter feature needs authoring data.
+
 ## Scope of the world
 
 First Light aims for the immediacy of Ultimate RPG Creator, the physical exploration of Ultima Underworld, the atmosphere of Might & Magic VI and the individuality of an Ultima Online player. A creator should be able to make a complete adventure using brushes and supplied artwork.
@@ -91,7 +97,11 @@ Build on a horizontal grid. A storey supplies a base elevation. Each cell descri
 
 **Implemented in the first pass.** The [surface model](src/architecture.rs) stores quarter-tile elevation and headroom. Storeys are three tiles apart. A four-cell flight climbs one storey in any cardinal direction. Stairs have sixteen visible treads and the player follows a continuous slope. Movement checks the centre and four corners of the footprint, allows a quarter-tile step and requires 1.75 tiles of clearance. A slab above clips the room below. The [Floors inspector](src/editor/ui/floors.rs) edits a single storey. Openings and decks shape the spaces between floors. A flight cuts the opening above and creates an upper landing. [Geometry](src/editor/view/structure.rs) adds rails at exposed drops. Drops block walking for now. Existing maps keep their ground cells and default to level zero. Door state is scoped to map, level and position.
 
-The starter Tavern demonstrates this in local Play. It has its own basement in the same map, separate from the Cellar map reached from Crypt. Geometry and walking primitives compile without a GPU. The editor still provides the occupied cells, door checks and map lookup. Server integration, multiplayer testing, falling and editable railing placement remain future work.
+The starter Tavern demonstrates this in local Play. It has its own basement in the same map, separate from the Cellar map reached from Crypt. Geometry and walking primitives compile without a GPU. The editor still provides the occupied cells, door checks and map lookup. Server integration, multiplayer testing and falling remain future work.
+
+**Edges.** Flat exposed edges above a lower open span get automatic plank rails. A matching walking surface keeps the end of a bridge open. In Floors → Edges the creator can paint one side of a rectangle with a railing, fence or low wall. A manual barrier blocks movement from either side on that storey. Open suppresses the rail while respecting the height difference. Auto returns control to the geometry. The same inspector can paint a surface as a wall or floor.
+
+**Buildings.** Timber Frame #252 is a wall brush. A linked outdoor door with a centered timber frontage and solid rows behind it derives a roof from the footprint. A frontage at least five tiles wide gets windows. A barrel along the front adds a mug sign. Floors → Building can override the entrance type, facing, roof shape and rise, windows and sign per door. The starter uses the automatic settings. Its separate interior map contains the playable spaces.
 
 **Acceptance test.** Build a two-storey tavern with a fireplace, an open common room, a stair, a balcony and access to a cellar. Walk beneath the balcony, climb up, look back down and return by the same flight. Test both routes with someone standing at the same plan coordinate on the other floor. Save, reload and check that the room, door states in Play, lighting, arrival floors and collisions agree. A bridge above a path is the smaller regression case.
 
@@ -107,9 +117,9 @@ The starter Tavern demonstrates this in local Play. It has its own basement in t
 
 **First pass implemented.** [Ground elevations](src/terrain.rs) live on the outdoor map. Adjacent tiles share each corner. A hill can rise many storeys without changing the edited floor. The heights use sixteenths of a tile, with a current range of −64 to +64 tiles. Missing values mean zero. Each cell uses two triangles sharing the northeast to southwest diagonal. Rendering, placement, picking and walking sample the same surface. A cell blocks walking if either triangle rises more than 0.875 tiles per horizontal tile. The editor shades steep rock and offers contours at one-tile intervals.
 
-The [Terrain inspector](src/editor/ui/terrain_panel.rs) operates on Ground. Choose a radius, strength and falloff. Raise and Lower build up or dig out an area. Smooth averages nearby corners. Flatten uses the height under the first click as a target. Cliff makes a steep rock slope. Path lays dirt while smoothing the route. A stroke reads its original terrain and applies the strongest influence at each corner once. A single undo reverses the stroke. Walls, linked entrances, existing inclines and the ends of the starter bridge constrain the brush. Check headroom under structures before committing. Later, add direct 3D sculpting with a projected footprint and a path tool that can plan switchbacks.
+The [Terrain inspector](src/editor/ui/terrain_panel.rs) operates on Ground. Use Corner height to set a shared vertex exactly. For sculpting brushes, choose a radius, strength and falloff. Raise and Lower build up or dig out an area. Smooth averages nearby corners. Flatten uses the height under the first click as a target. Cliff makes a steep rock slope. Path lays dirt while smoothing the route. A stroke reads its original terrain and applies the strongest influence at each corner once. A single undo reverses the stroke. Walls, linked entrances, existing inclines and the ends of the starter bridge constrain the brush. Check headroom under structures before committing. Later, add direct 3D sculpting with a projected footprint and a path tool that can plan switchbacks.
 
-**Paint tiles** changes the artwork on existing ground with a separate brush radius. An explicit tile takes precedence over automatic rock on steep slopes in both views. Heights, slope rules and objects stay intact.
+**Paint tiles** changes the artwork on existing ground with a separate brush radius. An explicit tile takes precedence over automatic rock on steep slopes in both views. The Auto rock on cliffs option restores slope-based material selection to painted cells. The [printable plans](docs/static/starter-plans.txt) include every shared corner height for building the valley by hand. Heights, slope rules and objects stay intact.
 
 **Architecture.** Ground elevation and structural floor height are separate. The [starter valley](src/editor/landscape.rs) demonstrates a deck on Floor +1 meeting raised banks on Ground, with a walkable dry channel underneath. The terrace, cemetery, gate and tavern use the existing catalog. The tavern is a linked interior with its own gallery and basement. Each direction of travel has a separate walk-in option. The Crypt still requires Use. Map changes use the destination's transition. Switching walking surfaces keeps the player in the same simulation.
 
@@ -222,6 +232,10 @@ Artwork mapping and Color FX affect the Plan, thumbnails, 3D view and Play. Ligh
 | Cellar | Classic, timber, casks, amber torchlight and ordered pixel shading | Fade through umber over 0.8 s |
 | Vault | Gothic, blue-white fire, pillars and a misty altar | Blend over 1.6 s |
 | Tavern | Hearthlight, a warm editable copy of First Light with a log fire, timber gallery and cellar ramp | Fade through umber over 0.8 s |
+
+**Map → Manage** reorders maps and protects the last map and referenced maps from deletion. Loading opens the first map. Reordering leaves door targets intact. **Mark door landing** copies a walkable camera location and facing for use on one linked door. The landing editor also offers direct X and Z input, floor selection, facing and reset to the map default.
+
+The inspectors accept exact light radius and intensity, numeric rendering and atmosphere controls, and six-digit RGB for rendering inks and Color FX tints. Hearthlight can be recreated from First Light without importing a palette.
 
 A linked door holds the destination map ID. Creators can set the default arrival floor, cell and facing from the camera. A return link can carry its own arrival to place the player beside the corresponding exit. A blocked arrival falls back to the nearest walkable cell. Travel fails if no such cell exists. Doors on different floors at the same coordinates keep independent state for the Play session.
 

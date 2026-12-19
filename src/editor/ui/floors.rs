@@ -100,23 +100,169 @@ impl Editor {
                 );
             }
         };
-        title(&mut ui, 97., "Floor elevation");
-        pair(&mut ui, 126., [Build::Lower, Build::Raise]);
-        title(&mut ui, 169., "Ceiling height");
-        pair(&mut ui, 198., [Build::CeilingDown, Build::CeilingUp]);
-        pair(&mut ui, 238., [Build::Hall, Build::Reset]);
-        title(&mut ui, 282., "Floor and opening");
-        pair(&mut ui, 311., [Build::Deck, Build::Opening]);
-        title(&mut ui, 360., "Ascent direction");
-        for (i, label) in ["N", "E", "S", "W"].into_iter().enumerate() {
-            let step = (w + 4.) / 4.;
+        use building::{Detail, FloorPage};
+        let active = self.floor_page;
+        let third = (w + 4.) / 3.;
+        for (i, (name, page)) in [
+            ("Height", FloorPage::Floors),
+            ("Edges", FloorPage::Edges),
+            ("Building", FloorPage::Building),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             ui.button(
-                rect(x + i as f32 * step, r.y + 390., step - 4., 34.),
-                Action::Floor(Direction(i as u8)),
-                label,
-                self.direction == i as u8,
+                rect(x + i as f32 * third, r.y + 91., third - 4., 33.),
+                Action::Floor(Page(page)),
+                name,
+                page == active,
             );
         }
+        let compass = |ui: &mut Panel<'_>, y| {
+            for (i, label) in ["N", "E", "S", "W"].into_iter().enumerate() {
+                let step = (w + 4.) / 4.;
+                ui.button(
+                    rect(x + i as f32 * step, r.y + y, step - 4., 34.),
+                    Action::Floor(Direction(i as u8)),
+                    label,
+                    self.direction == i as u8,
+                );
+            }
+        };
+        if active == FloorPage::Edges {
+            title(&mut ui, 134., "Paint a surface as");
+            pair(&mut ui, 163., [Build::Wall, Build::Paving]);
+            let material = self.lib.brush(self.brush);
+            if material.group == "Surfaces" {
+                let a = row(205., 36.);
+                ui.c.world_sprite(rect(a.x, a.y, 36., 36.), self.lib.uv(self.brush, 0), WHITE);
+                ui.c.label(
+                    &material.name,
+                    rect(a.x + 40., a.y, w - 40., 36.),
+                    17.,
+                    TEXT,
+                );
+            } else {
+                ui.c.label("Pick from Surfaces", row(205., 36.), 16., MUTED);
+            }
+            title(&mut ui, 255., "Side of the selection");
+            compass(&mut ui, 285.);
+            pair(
+                &mut ui,
+                330.,
+                [Build::Edge(Boundary::Auto), Build::Edge(Boundary::Open)],
+            );
+            pair(
+                &mut ui,
+                370.,
+                [Build::Edge(Boundary::Rail), Build::Edge(Boundary::Fence)],
+            );
+            let low = Build::Edge(Boundary::LowWall);
+            ui.button(
+                row(410., 35.),
+                Action::Floor(Paint(low)),
+                low.name(),
+                self.tool == Tool::Build(low),
+            );
+            let hints = match self.tool {
+                Tool::Build(Build::Wall | Build::Paving) => [
+                    "Choose a surface at left.",
+                    "Drag a rectangle in Plan.",
+                    "Walls skip occupied cells.",
+                ],
+                Tool::Build(Build::Edge(Boundary::Open)) => [
+                    "Remove the barrier.",
+                    "Drops still block travel.",
+                    "Teal marks an open edge.",
+                ],
+                Tool::Build(Build::Edge(Boundary::Auto)) => [
+                    "Restore automatic rails",
+                    "along exposed drops.",
+                    "Drag on the chosen side.",
+                ],
+                _ => [
+                    "Drag in Plan to mark",
+                    "one side of a rectangle.",
+                    "Barriers stop movement.",
+                ],
+            };
+            for (i, line) in hints.iter().enumerate() {
+                ui.c.label(line, row(466. + i as f32 * 24., 24.), 16., MUTED);
+            }
+            return;
+        }
+        if active == FloorPage::Building {
+            let door = self
+                .selected
+                .and_then(|p| map.layer(level).get(&p))
+                .filter(|c| c.object.is_some_and(|id| self.lib.is_door(id)));
+            let Some(c) = door else {
+                title(&mut ui, 143., "Select a door in Plan");
+                for (i, t) in [
+                    "For a timber building,",
+                    "paint a solid rectangle",
+                    "of Timber Frame walls.",
+                    "Center a door on its front",
+                    "and link it in Map.",
+                ]
+                .iter()
+                .enumerate()
+                {
+                    ui.c.label(t, row(192. + i as f32 * 25., 24.), 16., TEXT);
+                }
+                return;
+            };
+            let f = c.facade;
+            let mut field = |i, key, label: &str, value: &str| {
+                let y = 132. + i as f32 * 69.;
+                title(&mut ui, y, label);
+                ui.c.label(value, rect(x + 42., r.y + y + 26., w - 84., 35.), 17., TEXT);
+                for d in [-1, 1] {
+                    ui.button(
+                        rect(if d < 0 { x } else { x + w - 37. }, r.y + y + 26., 37., 35.),
+                        Action::Floor(Appearance(key, d)),
+                        if d < 0 { "‹" } else { "›" },
+                        false,
+                    );
+                }
+            };
+            field(
+                0,
+                Detail::Entrance,
+                "Entrance",
+                &format!("{:?}", f.entrance),
+            );
+            field(
+                1,
+                Detail::Facing,
+                "Front faces",
+                f.facing
+                    .map_or("Auto", |i| ["North", "East", "South", "West"][i as usize]),
+            );
+            field(2, Detail::Roof, "Timber roof", &format!("{:?}", f.roof));
+            if f.roof == Roof::Gable {
+                field(
+                    3,
+                    Detail::Height,
+                    "Roof height offset",
+                    &format!("{:+.2}", f32::from(f.rise) * 0.25),
+                );
+            }
+            field(4, Detail::Windows, "Windows", &format!("{:?}", f.windows));
+            field(5, Detail::Sign, "Inn sign", &format!("{:?}", f.sign));
+            ui.c.label("Roof, windows and sign", row(553., 22.), 15., MUTED);
+            ui.c.label("need a solid footprint.", row(575., 22.), 15., MUTED);
+            return;
+        }
+        title(&mut ui, 130., "Floor elevation");
+        pair(&mut ui, 155., [Build::Lower, Build::Raise]);
+        title(&mut ui, 192., "Ceiling height");
+        pair(&mut ui, 217., [Build::CeilingDown, Build::CeilingUp]);
+        pair(&mut ui, 254., [Build::Hall, Build::Reset]);
+        title(&mut ui, 292., "Floor and opening");
+        pair(&mut ui, 319., [Build::Deck, Build::Opening]);
+        title(&mut ui, 360., "Ascent direction");
+        compass(&mut ui, 390.);
         pair(&mut ui, 430., [Build::Stairs, Build::Ramp]);
         let tips = match self.tool {
             Tool::Build(t) if t.flight() => [
@@ -153,7 +299,7 @@ impl Editor {
         for (i, tip) in tips.into_iter().enumerate() {
             ui.c.label(tip, row(477. + i as f32 * 22., 22.), 15., MUTED);
         }
-        ui.c.fill(row(555., 1.), EDGE);
+        ui.c.fill(row(550., 1.), EDGE);
         let point = if self.plan.area.has(self.mouse) {
             self.plan.at(self.mouse)
         } else {
@@ -169,11 +315,11 @@ impl Editor {
             };
             ui.c.label(
                 &format!("Elevation  {floor:+.2}"),
-                row(566., 24.),
+                row(554., 24.),
                 16.,
                 TEXT,
             );
-            ui.c.label(&format!("Headroom  {top}"), row(591., 24.), 16., TEXT);
+            ui.c.label(&format!("Headroom  {top}"), row(578., 24.), 16., TEXT);
         }
     }
 }

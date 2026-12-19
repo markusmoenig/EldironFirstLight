@@ -43,13 +43,15 @@ impl Editor {
     }
     pub(super) fn ray_target(&self, range: u32) -> Option<Point> {
         let [dx, dy] = self.camera.forward();
+        let mut prev = self.camera.point();
         for i in 1..=range.clamp(1, 32) * 4 {
             let r = i as f32 / 4.;
             let p = [
                 (self.camera.x + r * dx).round() as i32,
                 (self.camera.y + r * dy).round() as i32,
             ];
-            if !self.cells().contains_key(&p)
+            if self.map().barrier(self.camera.level, prev, p)
+                || !self.cells().contains_key(&p)
                 || (self
                     .map()
                     .floor_at(self.camera.level, p, self.cells()[&p], 0., 0.)
@@ -59,6 +61,7 @@ impl Editor {
             {
                 break;
             }
+            prev = p;
             let cell = self.cells()[&p];
             if self.playing.is_some()
                 && p != self.camera.point()
@@ -312,6 +315,25 @@ impl View<'_> {
                 );
             }
             c.edge(a, 0.52, [0., 0., 0., 0.28]);
+            for (dir, edge) in cell.edges.iter().enumerate() {
+                let color = match edge {
+                    Boundary::Auto => continue,
+                    Boundary::Open => rgb(0x76d7c8),
+                    Boundary::Rail => GOLD,
+                    Boundary::Fence => rgb(0xd98d54),
+                    Boundary::LowWall => rgb(0xd0d7db),
+                };
+                let t = (k * 0.12).clamp(1., 4.);
+                c.fill(
+                    [
+                        rect(a.x, a.y, k, t),
+                        rect(a.right() - t, a.y, t, k),
+                        rect(a.x, a.bottom() - t, k, t),
+                        rect(a.x, a.y, t, k),
+                    ][dir],
+                    color,
+                );
+            }
         }
         for &p in &walls {
             let a = tile(p);
@@ -787,7 +809,10 @@ impl View<'_> {
                 };
                 let (sx, sz) = if door {
                     let open = |p| cells.get(&p).is_some_and(|n| n.wall.is_none());
-                    if open([i, j - 1]) || (!open([i - 1, j]) && !open([i + 1, j])) {
+                    if cell.facade.facing.map_or_else(
+                        || open([i, j - 1]) || (!open([i - 1, j]) && !open([i + 1, j])),
+                        |d| d % 2 == 0,
+                    ) {
                         (0.50, 0.)
                     } else {
                         (0., 0.50)
@@ -797,10 +822,13 @@ impl View<'_> {
                     let w = 0.5 * h * uv.w / uv.h;
                     (-dz * w, dx * w)
                 };
+                let trim = cell.facade.entrance;
                 if door
-                    && outdoors
-                    && cell.gate.is_some()
-                    && !timber::entrance(p, cells, sx != 0., &mut face)
+                    && trim != Entrance::Plain
+                    && (matches!(trim, Entrance::Stone | Entrance::Timber)
+                        || (outdoors && cell.gate.is_some()))
+                    && (trim == Entrance::Stone
+                        || !timber::entrance(p, cells, sx != 0., cell.facade, &mut face))
                 {
                     // One complete block per face, taken from the top course.
                     let wall = self.lib.uv(WALL, 0);
@@ -808,7 +836,7 @@ impl View<'_> {
                     portal(x, z, sx != 0., &mut |q, m, f| {
                         emit(q.map(|[x, y, z]| [x, y + base, z]), block, m, f, base);
                     });
-                } else if door && !outdoors {
+                } else if door && !outdoors && trim == Entrance::Auto {
                     arch(x, z, sx != 0., &mut face);
                 }
                 let mut face = |mut quad: Quad, id, mat, f| {

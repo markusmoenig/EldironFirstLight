@@ -9,6 +9,12 @@ Select a map in the bottom strip. Click its card again or click **Map** at the b
 
 Choose **Interior** for a ceiling and boundary walls. **Outdoors** gives you open sky, [daylight](./lighting.md) and [terrain brushes](./terrain.md).
 
+## Manage the map strip
+
+Open **Map → Manage**. Add an empty map or move the current map left or right. The first map opens when you load the project. Moving or renaming a map preserves its links. **Delete map** asks for confirmation. Keep at least one map. Remove incoming door links, named locations and Travel references first. **Undo** can restore a deleted map.
+
+On a fresh empty map, **Build Overland valley** creates the [starter landscape](./authoring.md) with two local doors. The existing map name and visual settings carry over, and the environment switches to Outdoors. To start a whole new file with one empty map, use **New blank project**.
+
 ## Connect two doors
 
 Try this on a copy of your project with two maps and a door on each.
@@ -18,10 +24,20 @@ Try this on a copy of your project with two maps and a door on each.
 3. Choose **Use door to enter** to require an action, as at the Crypt, or **Walk in or use door** for automatic entry, as at the Tavern.
 4. Repeat in the other direction to add a return trip. Test both directions in **Play**.
 
-Choose **Local door** to remove a link. A local door opens within the room.
+Choose **Local door** to remove a link. A local door opens within the room. Linking a door clears its local behavior. Changing the destination resets that door to manual entry at the new map’s arrival.
+
+## Return by a different route
+
+<Screenshot file="door-landing.png" alt="The Crypt exit returns to Overland at X 0, Z −4, facing south." />
+
+1. On the destination map, drag the camera to a walkable tile. Face the way the player should look. With no door selected, click **Map → Mark door landing**.
+2. On the source map, select the linked door. Open **Map → Map arrival… → Use marked landing**. The mark is temporary. The applied landing belongs to that door and saves with the project.
+3. To adjust it, click **Custom landing…**. Type X and Z or use the arrows. Cycle the floor and facing. **Use map arrival** restores the shared destination.
+
+Test in Play. A blocked arrival can move the player to the nearest walkable tile. If the floor has none, the trip fails.
 
 ## Give the destination its own look
 
-Set **Map style** to a [custom style](./styles.md) or choose **Inherit** to follow **Project style**. Duplicating a shared style lets you change one map independently.
+Set **Map style** to a [custom style](./styles.md) or choose **Inherit** to follow the project style shown beside **World**. Duplicating a shared style lets you change one map independently.
 
 Under **On entry**, select **Instant**, **Fade** or **Blend**. Set the duration for a fade or blend between 0.1 and 5 seconds. Fade also lets you choose a color. Switch maps and use **Replay** to see the transition from the previous map without starting Play.

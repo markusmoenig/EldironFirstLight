@@ -147,10 +147,14 @@ impl App {
         self.editor.clear_keys();
         self.editor.release();
         match cmd {
-            Command::New => {
+            Command::New | Command::Blank => {
                 if self.can_leave() {
                     self.file = None;
-                    self.editor.new_project();
+                    if cmd == Command::Blank {
+                        self.editor.new_blank_project();
+                    } else {
+                        self.editor.new_project();
+                    }
                 }
             }
             Command::Open => {

@@ -39,12 +39,14 @@ impl Panel<'_> {
             slider.cy(),
             if slider.has(self.mouse) { 22. } else { 18. },
         );
-        self.c.label(
-            &value.to_string(),
-            rect(r.right() - 36., r.y, 36., r.h),
-            16.,
-            MUTED,
-        );
+        if !matches!(action, Control(_)) {
+            self.c.label(
+                &value.to_string(),
+                rect(r.right() - 36., r.y, 36., r.h),
+                16.,
+                MUTED,
+            );
+        }
         self.hit(slider, Action::Inspect(action), name);
     }
 
@@ -395,7 +397,20 @@ impl Editor {
             }
             let y = if look.palette.is_some() { 182. } else { 71. };
             ui.swatches(body(y, h - y - 54.), &NATIVE, Some(color));
-            ui.button(body(h - 46., 36.), Action::Inspect(Back), "Back", false);
+            let input = body(h - 46., 36.);
+            let hex = rect(input.x, input.y, input.w - 72., 36.);
+            ui.number(
+                hex,
+                Number::Hex,
+                &format!("Hex  #{color:06X}"),
+                &self.number,
+            );
+            ui.button(
+                rect(hex.right() + 5., input.y, 67., 36.),
+                Action::Inspect(Back),
+                "Back",
+                false,
+            );
         } else if matches!(draft.section, Tab::Rendering | Tab::Atmosphere) {
             let atmosphere = draft.section == Tab::Atmosphere;
             if atmosphere {
@@ -427,13 +442,20 @@ impl Editor {
             let spacing = ((h - top - 6. - ink_area) / fields.len() as f32).min(58.);
             for (i, &key) in fields.iter().enumerate() {
                 let (name, min, _, max) = key.spec();
+                let line = body(top + i as f32 * spacing, spacing);
                 ui.slider(
-                    body(top + i as f32 * spacing, spacing),
+                    line,
                     Control(key),
                     name,
                     min,
                     max,
                     asset.settings().get(key),
+                );
+                ui.numeric_value(
+                    rect(line.right() - 36., line.y, 36., line.h),
+                    Number::Control(key),
+                    &asset.settings().get(key).to_string(),
+                    &self.number,
                 );
             }
             if !atmosphere {

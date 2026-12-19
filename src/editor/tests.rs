@@ -1,5 +1,6 @@
 use super::*;
 mod artwork;
+mod authoring;
 mod gameplay;
 use crate::rpg_rules::encounter::Trigger::Interact;
 
@@ -1364,6 +1365,38 @@ fn render_overland() {
         frame(&mut e, name);
         e.play();
     }
+}
+
+#[test]
+#[ignore = "Requires a GPU. Captures the starter view at midnight without the Play HUD."]
+fn render_overland_header() {
+    let mut gpu = gpu::Gpu::new(
+        gpu::Gpu::adapter(&wgpu::Instance::default(), None).unwrap(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    )
+    .unwrap();
+    let mut e = Editor::new();
+    e.play();
+    e.sync_colors();
+    let (w, h) = (1024, 704);
+    e.canvas.begin([w, h], 1.);
+    e.canvas.minute = 0.;
+    let screen = e.canvas.screen;
+    let view = view::View {
+        lib: &e.lib,
+        rules: &e.state.project.rules,
+        map: &e.state.project.maps[e.state.map],
+        camera: e.camera,
+        time: 0.,
+        opened: &e.opened,
+        preview: None,
+    };
+    let style = e.state.project.styles.get(e.preview);
+    view.scene(&mut e.canvas, screen, None, style);
+    RgbaImage::from_raw(w, h, read_frame(&mut gpu, &mut e.canvas, w, h))
+        .unwrap()
+        .save("target/overland-header.png")
+        .unwrap();
 }
 
 #[test]

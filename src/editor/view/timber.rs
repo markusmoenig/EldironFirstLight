@@ -3,16 +3,28 @@ use super::*;
 // An outdoor linked door in the middle of a solid timber facade gets a
 // gable and eaves derived from its footprint. The building remains editable
 // with ordinary wall tiles. A broken footprint falls back to a plain gate.
-pub(super) fn entrance(p: Point, cells: &Cells, horizontal: bool, draw: &mut DrawFace<'_>) -> bool {
+pub(super) fn entrance(
+    p: Point,
+    cells: &Cells,
+    horizontal: bool,
+    facade: Facade,
+    draw: &mut DrawFace<'_>,
+) -> bool {
     let axis = if horizontal { [0, 1] } else { [1, 0] };
     let timber = |u: i32, d: i32| {
         let q = [
             p[0] + axis[0] * d + axis[1] * u,
             p[1] + axis[1] * d + axis[0] * u,
         ];
-        cells.get(&q).is_some_and(|c| c.wall == Some(TIMBER))
+        cells.get(&q).is_some_and(|c| {
+            c.wall == Some(TIMBER) || (facade.entrance == Entrance::Timber && c.wall.is_some())
+        })
     };
-    let Some(dir) = [1, -1].into_iter().find(|d| timber(0, *d)) else {
+    let Some(dir) = facade
+        .facing
+        .map(|d| if d == 0 || d == 3 { 1 } else { -1 })
+        .or_else(|| [1, -1].into_iter().find(|d| timber(0, *d)))
+    else {
         return false;
     };
     let width = (1..=6)
@@ -40,25 +52,35 @@ pub(super) fn entrance(p: Point, cells: &Cells, horizontal: bool, draw: &mut Dra
         Material::WallZ
     };
     let half = width as f32 + 0.5;
-    let ridge = 1.5 + half * 0.66;
-    let height = |u: f32| ridge - u.abs() * 0.66;
+    let pitch = if facade.roof == Roof::Gable {
+        0.66 + f32::from(facade.rise) * 0.25 / half
+    } else {
+        0.
+    };
+    let ridge = 1.5 + half * pitch;
+    let height = |u: f32| ridge - u.abs() * pitch;
     let back = depth as f32 + 0.5;
     for sign in [-1., 1.] {
+        if facade.roof == Roof::None {
+            break;
+        }
         for i in 0..=width {
             let a = sign * i as f32;
             let b = sign * (i as f32 + 1.).min(half);
-            for d in [-0.5, back] {
-                draw(
-                    [
-                        at(a, height(a), d),
-                        at(b, height(b), d),
-                        at(a, 1.49, d),
-                        at(b, 1.49, d),
-                    ],
-                    art::PLANKS,
-                    front,
-                    0.86,
-                );
+            if pitch > 0. {
+                for d in [-0.5, back] {
+                    draw(
+                        [
+                            at(a, height(a), d),
+                            at(b, height(b), d),
+                            at(a, 1.49, d),
+                            at(b, 1.49, d),
+                        ],
+                        art::PLANKS,
+                        front,
+                        0.86,
+                    );
+                }
             }
             let edge = if i == width { b + sign * 0.22 } else { b };
             for j in 0..=depth {
@@ -117,23 +139,51 @@ pub(super) fn entrance(p: Point, cells: &Cells, horizontal: bool, draw: &mut Dra
     };
     panel(-0.5, 0.5, 1., 1.5, -0.5, TIMBER, 1.);
     panel(-half, half, 1.38, 1.55, -0.52, 211, 0.88);
-    panel(-0.08, 0.08, 1.5, ridge, -0.53, 211, 1.);
+    if pitch > 0. {
+        panel(-0.08, 0.08, 1.5, ridge, -0.53, 211, 1.);
+    }
     panel(-0.68, 0.68, 0.98, 1.18, -0.6, 211, 1.);
     // A cask beside the entry marks an inn. Reuse the catalog mug as its sign.
-    if (-width..=width).any(|u| {
+    if facade.sign.enabled((-width..=width).any(|u| {
         let q = [
             p[0] - axis[0] * dir + axis[1] * u,
             p[1] - axis[1] * dir + axis[0] * u,
         ];
         cells.get(&q).is_some_and(|c| c.object == Some(469))
-    }) {
-        panel(-0.55, 0.55, 1.59, 2.51, -0.56, 211, 1.2);
-        panel(-0.49, 0.49, 1.64, 2.46, -0.58, art::PLANKS, 1.15);
-        panel(-0.43, 0.43, 1.61, 2.47, -0.60, 447, 2.);
+    })) {
+        // On a low or flat roof, hang the sign beside the door instead of across it.
+        let (offset, drop) = if ridge < 2.51 { (-1., 1.15) } else { (0., 0.) };
+        panel(
+            offset - 0.46,
+            offset + 0.46,
+            1.59 - drop,
+            2.51 - drop,
+            -0.62,
+            211,
+            1.2,
+        );
+        panel(
+            offset - 0.42,
+            offset + 0.42,
+            1.64 - drop,
+            2.46 - drop,
+            -0.64,
+            art::PLANKS,
+            1.15,
+        );
+        panel(
+            offset - 0.38,
+            offset + 0.38,
+            1.67 - drop,
+            2.43 - drop,
+            -0.66,
+            447,
+            2.,
+        );
     }
     for s in [-1., 1.] {
         panel(0.46 * s, 0.59 * s, -1., 1., -0.57, 211, 1.);
-        if width >= 2 {
+        if facade.windows.enabled(width >= 2) {
             let u = (half - 0.54) * s;
             panel(u - 0.38, u + 0.38, -0.32, 0.67, -0.52, 211, 1.);
             panel(u - 0.31, u + 0.31, -0.25, 0.60, -0.53, 191, 1.45);

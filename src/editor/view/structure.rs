@@ -90,7 +90,7 @@ impl View<'_> {
                 });
             }
         }
-        for [di, dj] in [[-1, 0], [1, 0], [0, -1], [0, 1]] {
+        for (dir, [di, dj]) in DIRECTIONS.into_iter().enumerate() {
             let n = [p[0] + di, p[1] + dj];
             let near = map.layer(level).get(&n);
             let wall = near.and_then(|c| c.wall);
@@ -122,6 +122,35 @@ impl View<'_> {
             } else {
                 low + 2.5
             };
+            let edge = cell.edges[dir];
+            let opposite = near.map_or(Boundary::Auto, |c| c.edges[(dir + 2) % 4]);
+            if edge.solid() && surface.incline.is_none() {
+                let point = |u, h: f32| {
+                    let [vx, _, vz] = at(u, 0.);
+                    at(u, map.floor_at(level, p, cell, vx - x, vz - z) - 1. + h)
+                };
+                let mut board = |l, r, b, t, id| {
+                    draw(
+                        [point(l, t), point(r, t), point(l, b), point(r, b)],
+                        self.lib.uv(id, 0),
+                        mat,
+                        1.5,
+                    )
+                };
+                match edge {
+                    Boundary::LowWall => board(0., 1., 0., 0.78, WALL),
+                    Boundary::Fence => {
+                        for b in [0.22, 0.76] {
+                            board(0., 1., b, b + 0.09, 211);
+                        }
+                        for i in 0..5 {
+                            let u = (i as f32 + 0.5) / 5.;
+                            board(u - 0.063, u + 0.063, 0., 1.04, art::PLANKS);
+                        }
+                    }
+                    _ => railing(&mut |l, r, b, t| board(l, r, b, t, art::PLANKS)),
+                }
+            }
             if map.visual.outdoors && wall.is_none() && openings.is_empty() {
                 continue;
             }
@@ -205,7 +234,9 @@ impl View<'_> {
             if upper.is_finite() {
                 cover(bottom, upper, draw);
             }
-            if surface.incline.is_none()
+            if edge == Boundary::Auto
+                && opposite == Boundary::Auto
+                && surface.incline.is_none()
                 && (level != 0 || !map.visual.outdoors)
                 && openings
                     .iter()
@@ -218,12 +249,55 @@ impl View<'_> {
                     let h = base + t;
                     draw([at(l, h), at(r, h), at(l, y), at(r, y)], wood, mat, 1.5);
                 };
-                board(0., 1., 0.67, 0.76);
-                board(0., 1., 0.11, 0.19);
-                for u in [0.08, 0.5, 0.92] {
-                    board(u - 0.032, u + 0.032, 0., 0.71);
-                }
+                railing(&mut board);
             }
         }
+    }
+}
+
+fn railing(board: &mut impl FnMut(f32, f32, f32, f32)) {
+    board(0., 1., 0.67, 0.76);
+    board(0., 1., 0.11, 0.19);
+    for u in [0.08, 0.5, 0.92] {
+        board(u - 0.032, u + 0.032, 0., 0.71);
+    }
+}
+
+#[test]
+fn bridge_has_ten_railings_and_respects_manual_overrides() {
+    let mut e = Editor::new();
+    let boards = |e: &Editor| {
+        let v = View {
+            lib: &e.lib,
+            rules: &e.state.project.rules,
+            map: e.map(),
+            camera: e.camera,
+            time: 0.,
+            opened: &e.opened,
+            preview: None,
+        };
+        let mut n = 0;
+        for (&p, &c) in e.map().layer(1) {
+            v.structure(p, 1, c, &mut |_, _, mat, b| {
+                if b == 1.5 && matches!(mat, Material::WallX | Material::WallZ) {
+                    n += 1
+                }
+            });
+        }
+        n
+    };
+    e.floor_action(FloorAction::Switch(1));
+    e.floor_action(FloorAction::Direction(1));
+    for (edge, count) in [
+        (Boundary::Auto, 50),
+        (Boundary::Open, 45),
+        (Boundary::LowWall, 46),
+        (Boundary::Fence, 52),
+        (Boundary::Rail, 50),
+        (Boundary::Auto, 50),
+    ] {
+        e.build_region(Build::Edge(edge), [1, 7], [1, 7]);
+        e.commit();
+        assert_eq!(boards(&e), count);
     }
 }

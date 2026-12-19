@@ -123,12 +123,12 @@ final class Session: ObservableObject {
     func perform(_ cmd: FLCommand, confirmed: Bool = false) {
         guard let host else { return }
         clearKeys()
-        if !confirmed && (cmd == FLNew || cmd == FLOpen) && fl_dirty(host) {
+        if !confirmed && (cmd == FLNew || cmd == FLBlank || cmd == FLOpen) && fl_dirty(host) {
             pending = cmd
             discard = true
             return
         }
-        if cmd == FLNew { fl_reset(host); projectURL = nil }
+        if cmd == FLNew || cmd == FLBlank { fl_reset(host, cmd == FLBlank); projectURL = nil }
         if cmd == FLGuide {
             let guide = URL(string: "https://markusmoenig.github.io/EldironFirstLight/guide/")!
             #if os(macOS)
@@ -435,6 +435,7 @@ struct EditorCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             command("New Project", "n")
+            command("New Blank Project", "n", shift: true)
             command("Open…", "o")
         }
         CommandGroup(replacing: .saveItem) {

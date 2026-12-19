@@ -83,8 +83,79 @@ impl Light {
             }
     }
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Boundary {
+    #[default]
+    Auto,
+    Open,
+    Rail,
+    Fence,
+    LowWall,
+}
+impl Boundary {
+    pub fn solid(self) -> bool {
+        matches!(self, Self::Rail | Self::Fence | Self::LowWall)
+    }
+}
+fn auto_edges(edges: &[Boundary; 4]) -> bool {
+    *edges == [Boundary::Auto; 4]
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Entrance {
+    #[default]
+    Auto,
+    Plain,
+    Stone,
+    Timber,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Roof {
+    #[default]
+    Gable,
+    Flat,
+    None,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Feature {
+    #[default]
+    Auto,
+    On,
+    Off,
+}
+impl Feature {
+    pub fn enabled(self, default: bool) -> bool {
+        match self {
+            Self::Auto => default,
+            Self::On => true,
+            Self::Off => false,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Facade {
+    pub entrance: Entrance,
+    pub roof: Roof,
+    pub rise: i8,
+    pub windows: Feature,
+    pub sign: Feature,
+    pub facing: Option<u8>,
+}
+impl Facade {
+    fn unchanged(&self) -> bool {
+        *self == Self::default()
+    }
+    pub fn valid(self) -> bool {
+        (-2..=8).contains(&self.rise) && self.facing.is_none_or(|d| d < 4)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize, Debug)]
 pub struct Cell {
+    #[serde(default, skip_serializing_if = "auto_edges")]
+    pub edges: [Boundary; 4],
+    #[serde(default, skip_serializing_if = "Facade::unchanged")]
+    pub facade: Facade,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub binding: Option<Binding>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -112,6 +183,8 @@ pub struct Cell {
 impl Default for Cell {
     fn default() -> Self {
         Self {
+            edges: Default::default(),
+            facade: Default::default(),
             binding: None,
             tile: None,
             ground: None,
@@ -398,7 +471,7 @@ impl Project {
         vault.room(-8, -1, 8, 1);
         vault.room(-2, -6, 2, 6);
         // IDs survive renames and changes to the order of the map strip.
-        let mut overland = Map::overland();
+        let mut overland = Map::valley();
         overland.id = 1;
         crypt.id = 2;
         cellar.id = 3;
@@ -512,31 +585,6 @@ impl Project {
                 facing: 3,
             }),
         );
-        // Keep the eastern path to the tavern clear.
-        for x in 1..=6 {
-            overland.cells.insert(
-                [x, 2],
-                Cell {
-                    floor: 70,
-                    ..Default::default()
-                },
-            );
-        }
-        for z in 0..=4 {
-            for x in 6..=9 {
-                if x == 6 && z == 2 {
-                    continue;
-                }
-                overland.cells.insert(
-                    [x, z],
-                    Cell {
-                        wall: Some(WALL),
-                        ..Default::default()
-                    },
-                );
-            }
-        }
-        overland.sculpt_valley();
         overland.link([6, 2], tavern.id, None);
         for (map, p) in [(&mut overland, [6, 2]), (&mut tavern, [0, 6])] {
             map.cells
@@ -620,6 +668,39 @@ impl Camera {
 // The old cemetery. Scatter is deterministic and becomes ordinary editable
 // cells when creating the project.
 impl Map {
+    pub(super) fn valley() -> Self {
+        let mut overland = Self::overland();
+        // Keep the eastern path to the tavern clear.
+        for x in 1..=6 {
+            overland.cells.insert(
+                [x, 2],
+                Cell {
+                    floor: 70,
+                    ..Default::default()
+                },
+            );
+        }
+        for z in 0..=4 {
+            for x in 6..=9 {
+                if x == 6 && z == 2 {
+                    continue;
+                }
+                overland.cells.insert(
+                    [x, z],
+                    Cell {
+                        wall: Some(WALL),
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+        overland.sculpt_valley();
+        for p in [[0, -6], [6, 2]] {
+            overland.cells.get_mut(&p).unwrap().object = Some(art::OAK_DOOR);
+        }
+        overland
+    }
+
     fn overland() -> Self {
         let mut m = Self::new("Overland");
         m.visual.outdoors = true;

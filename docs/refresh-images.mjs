@@ -11,8 +11,10 @@ const captures = {
   render_event_graph: ['event-graph', 'vault-graph'],
   render_crypt_encounter: ['crypt-encounter', 'crypt-rules'],
   terrain_previews: ['valley', 'terrain-paint', 'under-bridge'],
+  render_authoring: ['timber-house', 'fencing', 'door-landing'],
   render_tavern: ['tavern', 'gallery', 'tavern-plan'],
   render_overland: ['map-settings', 'overland-dusk'],
+  render_overland_header: ['overland-header'],
   render_previews: ['mixed', 'skeleton'],
   render_style_inspector: ['style-inspector'],
   render_output_palette: ['output'],
@@ -22,10 +24,18 @@ const captures = {
 execFileSync('cargo', ['test', '--locked', '--lib', '--', '--ignored', ...Object.keys(captures)], {
   cwd: fileURLToPath(project), stdio: 'inherit',
 });
+copyFileSync(new URL('target/starter-plans.txt', project), new URL('./static/starter-plans.txt', import.meta.url));
 const images = new URL('./static/img/', import.meta.url);
 mkdirSync(new URL('styles/', images), {recursive: true});
 for (const name of Object.values(captures).flat()) {
-  copyFileSync(new URL('target/' + name + '.png', project), new URL(name + '.png', images));
+  const source = new URL('target/' + name + '.png', project);
+  if (name === 'overland-header') {
+    await sharp(fileURLToPath(source))
+      .webp({lossless: true})
+      .toFile(fileURLToPath(new URL(name + '.webp', images)));
+  } else {
+    copyFileSync(source, new URL(name + '.png', images));
+  }
 }
 copyFileSync(new URL('assets/first-light-ui.png', project), new URL('interface.png', images));
 copyFileSync(new URL('apple/Assets.xcassets/AppIcon.appiconset/Mac-32@2x.png', project), new URL('lantern.png', images));

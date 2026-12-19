@@ -12,7 +12,9 @@ description: Combine rendering techniques, palettes, Color FX, Lospec colors and
 
 Open **Style** beside Brushes. Browse with the top arrows. Choose **Duplicate**, click the name and type a new one. Editing a factory preset also makes a copy automatically.
 
-Under **Rendering**, switch techniques and try the ink swatches. Use **Atmosphere** for lighting and fog. Each technique remembers its settings.
+Under **Rendering**, switch techniques and try the ink swatches. Use **Atmosphere** for lighting and fog. Each technique remembers its settings. Click a number beside a Rendering or Atmosphere slider to type an exact value.
+
+Select a rendering ink or a Color FX tint and click **Hex**. Type six hexadecimal digits, with or without the leading `#`, then press **Enter**. For example, the [starter tavern](./authoring.md) uses ambient `#FFE2C9` and fog `#9B6244`. Choose **Apply** to keep your changes.
 
 ## Choose where to apply color
 

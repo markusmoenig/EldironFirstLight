@@ -10,7 +10,7 @@ export default {
       type: 'category',
       label: 'Build a world',
       collapsed: false,
-      items: ['terrain', 'floors', 'maps'],
+      items: ['terrain', 'floors', 'maps', 'authoring'],
     },
     {
       type: 'category',

@@ -1,6 +1,6 @@
 # Developing Eldiron: First Light
 
-Run `cargo run` to open the native editor. New projects start in Plan on the Overland hill above the bridge. The desktop host uses winit. The [Xcode project](apple/EldironFirstLight.xcodeproj) uses Swift and a Metal layer for macOS and iPad. Both hosts use the same Rust editor, wgpu renderer and Swash text.
+Run `cargo run` to open the native editor. New Project starts in Plan on the Overland hill above the bridge. New Blank Project starts with one empty map and stock libraries. The desktop host uses winit. The [Xcode project](apple/EldironFirstLight.xcodeproj) uses Swift and a Metal layer for macOS and iPad. Both hosts use the same Rust editor, wgpu renderer and Swash text.
 
 The [First Light interface artwork](assets/first-light-ui.png) includes the lantern, view icons, controls, slate texture and dawn skyline. The editor uses the bundled Cinzel and Roboto fonts on all platforms. The map strip shows each map’s floors, walls and objects.
 
@@ -17,6 +17,12 @@ The [First Light website](https://markusmoenig.github.io/EldironFirstLight/) con
 For changes to an editor workflow, update its chapter in `docs/how-to/`. The [site instructions](docs/README.md) cover local previews, screenshots and link checks.
 
 ## Implementation notes
+
+### Starter authoring
+
+Keep the [starter plans](docs/how-to/authoring.md) reproducible through the editor. Run `cargo test --locked --lib authoring` to exercise the [rebuild and pointer tests](src/editor/tests/authoring.rs). The rebuild uses the starter as its reference, begins with the blank project, uses the valley command and editor tools, then saves and reloads before comparing the entire project. A separate check rebuilds Overland by hand, including all 1,152 corner heights, floor materials, objects and lights. The bridge test also walks above and below a crossing made from pointer strokes. Run `npm run refresh-images` in `docs/` to regenerate the plans and screenshots with a GPU.
+
+Keep the valley construction in `Map::valley` shared between the generator and starter. The generator leaves doors local. Link destinations by map ID only after the maps exist. Automatic rail geometry is derived from adjoining spans. Explicit edge overrides live on one side of a shared edge. Movement and interaction checks must consult both sides on the current storey.
 
 ### One crate for First Light
 

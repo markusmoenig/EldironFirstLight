@@ -54,6 +54,7 @@ pub const TITLE: &str = "Eldiron: First Light";
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Command {
     New,
+    Blank,
     Open,
     Save,
     SaveAs,
@@ -132,6 +133,7 @@ enum Action {
     Update(UpdateAction),
     Terrain,
     TerrainSetting(Adjust),
+    Number(Number),
     Floor(FloorAction),
     Host(Command),
     Mode(Mode),
@@ -342,6 +344,9 @@ impl Plan {
             self.area.cy() + (y - self.center[1]) * self.tile,
         ]
     }
+    fn corner(self, [x, y]: [f32; 2]) -> Point {
+        self.at([x + self.tile * 0.5, y + self.tile * 0.5])
+    }
     fn at(self, [x, y]: [f32; 2]) -> Point {
         [
             ((x - self.area.cx()) / self.tile + self.center[0]).round() as i32,
@@ -382,6 +387,15 @@ enum Drag {
     Player,
     Palette,
 }
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Number {
+    Height(Point),
+    Coordinate(usize),
+    LightRadius,
+    LightIntensity,
+    Control(styles::Control),
+    Hex,
+}
 pub struct Editor {
     setup: setup::Setup,
     library_tabs: [Option<library::Book>; 3],
@@ -410,11 +424,16 @@ pub struct Editor {
     draft: Option<StyleDraft>,
     playing: Option<Session>,
     floor_panel: bool,
+    floor_page: building::FloorPage,
     sculpt: Sculpt,
     paint_radius: i32,
     direction: u8,
     map_panel: bool,
+    map_page: travel::Page,
+    landing_mark: Option<(u32, Arrival)>,
     map_name: Option<String>,
+    number: Option<(Number, String)>,
+    corner: Option<Point>,
     rule_text: Option<(encounter::Field, String)>,
     previous: Option<Scene>,
     entry: Option<Entry>,
@@ -493,11 +512,16 @@ impl Editor {
             previous: None,
             entry: None,
             floor_panel: false,
+            floor_page: building::FloorPage::Floors,
             sculpt: Sculpt::default(),
             paint_radius: 1,
             direction: 0,
             map_panel: false,
+            map_page: travel::Page::Main,
+            landing_mark: None,
             map_name: None,
+            number: None,
+            corner: None,
             rule_text: None,
             setup: Default::default(),
             library_tabs: [None; 3],
@@ -637,6 +661,7 @@ impl Editor {
                                     && !project.rules.items.contains_key(&c.fixture.key))
                                 || (c.fixture.art != 0 && !valid(c.fixture.art))
                                 || !c.surface.valid()
+                                || !c.facade.valid()
                                 || c.binding.is_some_and(|b| {
                                     b.placement == 0
                                         || b.placement >= project.next_placement
@@ -696,6 +721,7 @@ impl Editor {
         let mut project: Project = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         self.validate_project(&mut project, false)?;
         self.graph_clip = None;
+        self.landing_mark = None;
         self.clear_keys();
         self.playing = None;
         self.setup = Default::default();
@@ -734,6 +760,16 @@ impl Editor {
             fresh.updates = self.updates.take();
         }
         *self = fresh;
+    }
+    pub fn new_blank_project(&mut self) {
+        self.new_project();
+        let mut map = Map::new("Map 1");
+        map.id = 1;
+        self.state.project.maps = vec![map];
+        self.state.project.styles = Default::default();
+        self.state.project.next_placement = 1;
+        self.switch_map(0);
+        self.tool = Tool::Room;
     }
     fn sync_art(&mut self) {
         let classic = self
@@ -869,6 +905,7 @@ impl Editor {
         self.clear_entry();
         self.previous = None;
         self.map_name = None;
+        self.number = None;
         self.rule_text = None;
         self.release();
         self.draft = None;
@@ -878,7 +915,13 @@ impl Editor {
             (&mut self.undo, &mut self.redo)
         };
         if let Some(state) = from.pop() {
-            let change = state.map != self.state.map;
+            let change = state.project.maps[state.map].cells.is_empty()
+                != self.state.project.maps[self.state.map].cells.is_empty()
+                || state.map != self.state.map
+                || state.project.maps[state.map].id != self.state.project.maps[self.state.map].id;
+            self.previous = None;
+            self.map_page = travel::Page::Main;
+            self.landing_mark = None;
             if state.project.classic != self.lib.classic
                 || state.project.art != self.state.project.art
                 || state.project.rules.catalogs.icons != self.state.project.rules.catalogs.icons
@@ -921,6 +964,9 @@ impl Editor {
     fn switch_map(&mut self, i: usize) {
         self.clear_entry();
         self.state.map = i;
+        self.corner = None;
+        self.number = None;
+        self.map_page = travel::Page::Main;
         if matches!(self.tool, Tool::Sculpt(_)) {
             self.tool = Tool::Select;
         }
@@ -1069,6 +1115,7 @@ impl Editor {
             }
         } else if matches!(self.lib.rules.get(&id), Some(Placement::Wall)) {
             c.wall = Some(id);
+            c.edges = Default::default();
             c.object = None;
             c.light = None;
         } else if self.lib.ground_brush(id) {
@@ -1086,6 +1133,7 @@ impl Editor {
             }
         }
         if c.object != self.cells().get(&p).and_then(|old| old.object) {
+            c.facade = Facade::default();
             c.binding = None;
             c.fixture = Default::default();
         }
@@ -1438,6 +1486,7 @@ impl Editor {
         ) || hit.action == Action::Map(self.state.map)
         {
             self.close_floors();
+            self.map_page = travel::Page::Main;
         }
         match hit.action {
             #[cfg(feature = "desktop")]
@@ -1468,9 +1517,10 @@ impl Editor {
                     self.tool = Tool::Sculpt(Shape::Raise);
                 }
             }
+            Action::Number(field) => self.number = Some((field, String::new())),
             Action::TerrainSetting(a) => {
                 self.terrain_slider(hit.rect, a);
-                if a != Adjust::Contours {
+                if !matches!(a, Adjust::Contours | Adjust::AutoRock) {
                     self.drag = Some(Drag::TerrainSetting(hit.rect, a));
                 }
             }
@@ -1514,6 +1564,8 @@ impl Editor {
                     .min(self.state.project.maps.len().saturating_sub(3))
             }
             Action::Add => {
+                self.show_tiles();
+                self.close_floors();
                 self.begin();
                 let i = self.state.project.maps.len();
                 let mut map = Map::new(&format!("Map {}", i + 1));
@@ -1523,11 +1575,18 @@ impl Editor {
                 self.previous = Some(self.scene_state());
                 self.state.project.maps.push(map);
                 self.switch_map(i);
+                self.tool = Tool::Room;
+                self.mode = Mode::Plan;
                 self.commit();
             }
             Action::Brush(id) => {
                 self.choose(id);
-                self.tool = if matches!(self.tool, Tool::Sculpt(_)) && self.lib.ground_brush(id) {
+                self.tool = if self.floor_panel
+                    && matches!(self.tool, Tool::Build(Build::Wall | Build::Paving))
+                    && self.lib.brush(id).group == "Surfaces"
+                {
+                    self.tool
+                } else if matches!(self.tool, Tool::Sculpt(_)) && self.lib.ground_brush(id) {
                     Tool::Sculpt(Shape::Tiles(id))
                 } else if self.tool == Tool::Erase {
                     Tool::Erase
@@ -1627,6 +1686,8 @@ impl Editor {
                     && let Some(book) = self.book
                 {
                     self.place_definition(p, book);
+                } else if self.tool == Tool::Sculpt(Shape::Corner) {
+                    self.corner = Some(self.plan.corner(self.mouse));
                 } else if let Tool::Sculpt(brush) = self.tool {
                     if self.camera.level == 0 && self.map().visual.outdoors {
                         self.begin();
@@ -1704,6 +1765,8 @@ impl Editor {
                 _ => {
                     let (name, limit) = if let Some((field, text)) = &mut self.rule_text {
                         (text, field.limit())
+                    } else if let Some((_, text)) = &mut self.number {
+                        (text, 16)
                     } else {
                         (
                             self.map_name.as_mut().unwrap_or_else(|| {
@@ -1831,3 +1894,82 @@ mod tests;
 
 #[cfg(all(target_vendor = "apple", not(feature = "desktop")))]
 mod apple;
+
+impl Editor {
+    fn apply_number(&mut self, field: Number, text: &str) {
+        match field {
+            Number::Control(key) => {
+                let (_, min, _, max) = key.spec();
+                if let Ok(v) = text.parse::<i16>()
+                    && (min..=max).contains(&v)
+                    && let Some(d) = &mut self.draft
+                {
+                    if d.book.current().settings().get(key) != v {
+                        d.book.edit().settings_mut().values.insert(key, v);
+                    }
+                } else {
+                    self.message(format!("Enter a whole number from {min} to {max}"));
+                }
+            }
+            Number::LightRadius | Number::LightIntensity => {
+                let radius = field == Number::LightRadius;
+                let (min, max) = if radius { (1., 10.) } else { (0., 2.) };
+                if let Ok(v) = text.parse::<f32>()
+                    && (min..=max).contains(&v)
+                    && self.lib.is_light(self.brush)
+                {
+                    self.begin();
+                    if radius {
+                        self.light.radius = (v * 10.).round() / 10.;
+                    } else {
+                        self.light.intensity = (v * 100.).round() / 100.;
+                    }
+                    self.edit_light();
+                    self.commit();
+                } else {
+                    self.message(format!("Enter a value from {min} to {max}"));
+                }
+            }
+            Number::Hex => {
+                let s = text.strip_prefix('#').unwrap_or(text);
+                if s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    self.style_action(
+                        StyleAction::Swatch(u32::from_str_radix(s, 16).unwrap()),
+                        Rect::default(),
+                    )
+                } else {
+                    self.message("Enter six hex digits, e.g. #FFE2C9");
+                }
+            }
+            Number::Height(p) => match text.parse::<f32>() {
+                Ok(v)
+                    if (-64.0..=64.).contains(&v)
+                        && self.map().editable_corner(p)
+                        && self.map().visual.outdoors
+                        && self.camera.level == 0 =>
+                {
+                    self.begin();
+                    self.map_mut().terrain.set(p, v);
+                    self.commit();
+                }
+                _ => self.message("Enter a height from -64 to 64"),
+            },
+            Number::Coordinate(field) => {
+                if let Ok(value) = text.parse::<i32>()
+                    && value.unsigned_abs() <= 100000
+                    && field < 2
+                    && let Some(g) = self.selected.and_then(|p| self.cells().get(&p)?.gate)
+                    && let Some(dest) = self.state.project.index(g.map)
+                {
+                    let a = g.arrival.unwrap_or(self.state.project.maps[dest].arrival);
+                    self.map_action(
+                        MapAction::Landing(field, value - a.point[field]),
+                        Rect::default(),
+                    );
+                } else {
+                    self.message("Enter a whole tile coordinate");
+                }
+            }
+        }
+    }
+}

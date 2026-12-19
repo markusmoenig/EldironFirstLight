@@ -2,7 +2,14 @@ use super::*;
 use landscape::Shape::*;
 
 impl Panel<'_> {
-    pub(super) fn terrain_overlay(&mut self, map: &Map, g: Plan, s: Sculpt, painting: bool) {
+    pub(super) fn terrain_overlay(
+        &mut self,
+        map: &Map,
+        g: Plan,
+        s: Sculpt,
+        tool: Tool,
+        corner: Option<Point>,
+    ) {
         self.c.clip = g.area;
         // Trace contour segments on the same two triangles used for walking.
         if s.contours && g.tile >= 5. {
@@ -44,10 +51,23 @@ impl Panel<'_> {
                 }
             }
         }
+        if tool == Tool::Sculpt(Corner) {
+            for (p, color) in [
+                (corner, GOLD),
+                (g.area.has(self.mouse).then(|| g.corner(self.mouse)), WHITE),
+            ] {
+                if let Some([x, z]) = p {
+                    let [x, z] = g.xy(x as f32 - 0.5, z as f32 - 0.5);
+                    self.c.edge(rect(x - 5., z - 5., 10., 10.), 2., color);
+                }
+            }
+            self.c.clip = self.c.screen;
+            return;
+        }
         if g.area.has(self.mouse) {
             let [x, z] = g.at(self.mouse);
             let [u, v] = g.xy(x as f32, z as f32);
-            if painting {
+            if matches!(tool, Tool::Sculpt(Tiles(_))) {
                 for p @ [i, j] in landscape::paint_disk([x, z], s.radius) {
                     let [cx, cy] = g.xy(i as f32, j as f32);
                     let k = g.tile;
@@ -137,6 +157,39 @@ impl Editor {
             );
             ui.button(area, Action::Tool(Tool::Sculpt(b)), b.label(), b == brush);
         }
+        if !painting {
+            ui.button(
+                row(220., 34.),
+                Action::Tool(Tool::Sculpt(Corner)),
+                "Corner height",
+                brush == Corner,
+            );
+        }
+        if brush == Corner {
+            ui.c.label("Click a corner in Plan", row(273., 28.), 16., TEXT);
+            if let Some(p) = self.corner {
+                let m = &self.state.project.maps[self.state.map];
+                ui.c.label(
+                    &format!("X {}    Z {}", p[0], p[1]),
+                    row(311., 28.),
+                    17.,
+                    GOLD,
+                );
+                if m.editable_corner(p) {
+                    ui.number(
+                        row(356., 38.),
+                        Number::Height(p),
+                        &format!("Height  {}", m.terrain.get(p)),
+                        &self.number,
+                    );
+                    ui.c.label("Enter −64 to 64 tiles", row(410., 26.), 16., TEXT);
+                    ui.c.label("Snaps to 1/16 tile", row(438., 26.), 16., MUTED);
+                } else {
+                    ui.c.label("Empty or protected corner", row(354., 32.), 16., MUTED);
+                }
+            }
+            return;
+        }
         for (i, (a, name, t, value)) in [
             (
                 Adjust::Radius,
@@ -167,7 +220,11 @@ impl Editor {
             if painting && a != Adjust::Radius {
                 continue;
             }
-            let y = 222. + i as f32 * 57.;
+            let y = if painting {
+                222.
+            } else {
+                256. + i as f32 * 54.
+            };
             ui.c.text(name, row(y, 25.), 17., Face::Body, GOLD, false);
             ui.c.label(&value, rect(x + w - 64., r.y + y, 64., 25.), 16., TEXT);
             let hit = row(y + 23., 30.).inset(5.);
@@ -207,21 +264,26 @@ impl Editor {
                     &self.lib.brush(id).name,
                 );
             }
-            ui.c.fill(row(526., 1.), EDGE);
-            for (i, text) in [
-                "Drag to paint the ground.",
-                "Height stays the same.",
-                "More tiles in Surfaces.",
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                ui.c.label(text, row(540. + i as f32 * 24., 22.), 16., MUTED);
-            }
+            ui.button(
+                row(516., 35.),
+                Action::TerrainSetting(Adjust::AutoRock),
+                "Auto rock on cliffs",
+                s.auto_rock,
+            );
+            ui.c.label(
+                if s.auto_rock {
+                    "Rock on steep tiles."
+                } else {
+                    "Keep tile on steep slopes."
+                },
+                row(557., 25.),
+                16.,
+                MUTED,
+            );
             return;
         }
         ui.button(
-            row(399., 36.),
+            row(420., 34.),
             Action::TerrainSetting(Adjust::Contours),
             "Contours and steep slopes",
             s.contours,
@@ -254,7 +316,7 @@ impl Editor {
             ],
         };
         for (i, h) in hints.iter().enumerate() {
-            ui.c.label(h, row(454. + i as f32 * 23., 22.), 16., MUTED);
+            ui.c.label(h, row(462. + i as f32 * 23., 22.), 16., MUTED);
         }
         ui.c.fill(row(540., 1.), EDGE);
         ui.c.label(
@@ -269,7 +331,7 @@ impl Editor {
             } else {
                 "Too steep"
             },
-            row(585., 25.),
+            row(578., 25.),
             16.,
             GOLD,
         );

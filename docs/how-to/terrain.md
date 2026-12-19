@@ -15,7 +15,13 @@ Try painting a sandy patch beside the road on **Overland**. Use **Plan + 3D** so
 3. Set **Radius** to **1**. Click a grass tile next to the road. Check the result in 3D.
 4. Increase the radius and drag along the road to widen the sandy patch. **Undo** removes that entire stroke. The first tile stays in place.
 
-Painting changes the ground artwork. Heights, props and steep slope restrictions stay in place. Your chosen tile stays visible even on steep cliffs. Empty cells, walls, linked entrances and inclines are skipped. To extend the map into empty space, click **Done** and use a regular Surfaces brush.
+Painting changes the ground artwork. Heights, props and steep slope restrictions stay in place. Your chosen tile stays visible even on steep cliffs by default. Turn on **Auto rock on cliffs** before a stroke to let rock show on steep slopes. Your painted material returns if you smooth the slope. Repaint with the option off to keep a tile visible at any grade. Empty cells, walls, linked entrances and inclines are skipped. To extend the map into empty space, click **Done** and use a regular Surfaces brush.
+
+## Set a precise elevation
+
+Choose **Raise** to leave tile painting, then **Corner height**. Click a grid intersection in Plan. The gold square marks the selected corner. Click **Height**, enter a value from −64 to 64 in tiles and press **Enter**. Heights snap to sixteenths of a tile. Zero restores the original flat elevation.
+
+Corner (X, Z) is the northwest corner of tile (X, Z). Up to four tiles share it. Shape a building pad before placing walls or linking doors. An empty or protected corner cannot be changed. For a ready-made valley on an empty map, open **Map → Manage → Build Overland valley**.
 
 ## Change the slope
 

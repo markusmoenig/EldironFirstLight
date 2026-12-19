@@ -153,6 +153,7 @@ impl Map {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Shape {
     Tiles(BrushId),
+    Corner,
     Raise,
     Lower,
     Smooth,
@@ -164,6 +165,7 @@ impl Shape {
     pub fn label(self) -> &'static str {
         match self {
             Self::Tiles(_) => "Paint tiles",
+            Self::Corner => "Corner height",
             Self::Raise => "Raise",
             Self::Lower => "Lower",
             Self::Smooth => "Smooth",
@@ -179,6 +181,7 @@ pub(super) enum Adjust {
     Strength,
     Falloff,
     Contours,
+    AutoRock,
 }
 #[derive(Clone, Copy)]
 pub(super) struct Sculpt {
@@ -186,6 +189,7 @@ pub(super) struct Sculpt {
     pub strength: f32,
     pub falloff: f32,
     pub contours: bool,
+    pub auto_rock: bool,
 }
 impl Default for Sculpt {
     fn default() -> Self {
@@ -194,6 +198,7 @@ impl Default for Sculpt {
             strength: 0.5,
             falloff: 0.8,
             contours: true,
+            auto_rock: false,
         }
     }
 }
@@ -223,6 +228,7 @@ impl Editor {
             Adjust::Strength => self.sculpt.strength = (1. + (t * 15.).round()) / 16.,
             Adjust::Falloff => self.sculpt.falloff = (t * 20.).round() / 20.,
             Adjust::Contours => self.sculpt.contours = !self.sculpt.contours,
+            Adjust::AutoRock => self.sculpt.auto_rock = !self.sculpt.auto_rock,
         }
     }
     pub(super) fn terrain_stroke(&mut self, last: Option<Point>, target: f32, brush: Shape) {
@@ -255,7 +261,7 @@ impl Map {
     fn stamp(&mut self, old: &Map, [x, z]: Point, target: f32, brush: Shape, settings: Sculpt) {
         let r = settings.radius;
         if let Shape::Tiles(id) = brush {
-            self.paint_ground([x, z], r, id);
+            self.paint_ground([x, z], r, id, settings.auto_rock);
             return;
         }
         let radius = r as f32;
@@ -267,18 +273,7 @@ impl Map {
                 if d > radius {
                     continue;
                 }
-                let mut touches_ground = false;
-                let locked = [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]
-                    .iter()
-                    .any(|p| {
-                        if let Some(c) = old.cells.get(p) {
-                            touches_ground = true;
-                            c.wall.is_some() || c.gate.is_some() || c.surface.incline.is_some()
-                        } else {
-                            old.layer(1).contains_key(p)
-                        }
-                    });
-                if locked || !touches_ground {
+                if !old.editable_corner(q) {
                     continue;
                 }
                 let t = ((radius - d) / ((radius - 0.71).max(0.01) * settings.falloff).max(0.001))
@@ -286,7 +281,7 @@ impl Map {
                 let w = t * t * (3. - 2. * t);
                 let initial = old.terrain.get(q);
                 let delta = match brush {
-                    Shape::Tiles(_) => unreachable!(),
+                    Shape::Tiles(_) | Shape::Corner => unreachable!(),
                     Shape::Raise => strength * w,
                     Shape::Lower => -strength * w,
                     Shape::Smooth | Shape::Path => {
@@ -301,17 +296,31 @@ impl Map {
             }
         }
         if brush == Shape::Path {
-            self.paint_ground([x, z], r, 67);
+            self.paint_ground([x, z], r, 67, false);
         }
     }
 
+    pub(super) fn editable_corner(&self, [i, j]: Point) -> bool {
+        let mut touches = false;
+        let locked = [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]
+            .iter()
+            .any(|p| {
+                if let Some(c) = self.cells.get(p) {
+                    touches = true;
+                    c.wall.is_some() || c.gate.is_some() || c.surface.incline.is_some()
+                } else {
+                    self.layer(1).contains_key(p)
+                }
+            });
+        touches && !locked
+    }
     pub(super) fn paintable_ground(&self, p: Point) -> bool {
         self.cells
             .get(&p)
             .is_some_and(|c| c.wall.is_none() && c.gate.is_none() && c.surface.incline.is_none())
     }
 
-    fn paint_ground(&mut self, point: Point, r: i32, id: BrushId) {
+    fn paint_ground(&mut self, point: Point, r: i32, id: BrushId, auto_rock: bool) {
         for p in paint_disk(point, r) {
             if self.paintable_ground(p)
                 && let Some(cell) = self.cells.get_mut(&p)
@@ -320,7 +329,7 @@ impl Map {
                     cell.ground = None;
                 }
                 cell.floor = id;
-                cell.painted_floor = true;
+                cell.painted_floor = !auto_rock;
             }
         }
     }
@@ -333,4 +342,28 @@ pub(super) fn paint_disk([x, z]: Point, r: i32) -> impl Iterator<Item = Point> {
             (4 * (i * i + j * j) <= (2 * r - 1).pow(2)).then_some([x + i, z + j])
         })
     })
+}
+
+impl Editor {
+    pub(super) fn generate_valley(&mut self) {
+        if !self.map().cells.is_empty()
+            || !self.map().storeys.is_empty()
+            || !self.map().terrain.is_empty()
+        {
+            self.message("Add an empty map for the valley");
+            return;
+        }
+        let mut valley = Map::valley();
+        valley.id = self.map().id;
+        valley.name = self.map().name.clone();
+        valley.visual = self.map().visual;
+        valley.visual.outdoors = true;
+        self.begin();
+        *self.map_mut() = valley;
+        self.switch_map(self.state.map);
+        self.mode = Mode::Plan;
+        self.tool = Tool::Select;
+        self.commit();
+        self.message("Valley ready. Link both local doors in Map.");
+    }
 }

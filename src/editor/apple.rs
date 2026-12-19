@@ -63,6 +63,7 @@ extern "C" fn fl_shortcut(host: &mut Host, key: u32, shift: bool) -> u32 {
 fn host_command(e: &mut Editor, command: Option<Command>) -> u32 {
     match command {
         Some(Command::New) => 1,
+        Some(Command::Blank) => 11,
         Some(Command::Open) => 2,
         Some(Command::Save) => 3,
         Some(Command::Copy) => 4,
@@ -138,8 +139,12 @@ extern "C" fn fl_dirty(host: &Host) -> bool {
     host.editor.dirty()
 }
 #[unsafe(no_mangle)]
-extern "C" fn fl_reset(host: &mut Host) {
-    host.editor.new_project();
+extern "C" fn fl_reset(host: &mut Host, blank: bool) {
+    if blank {
+        host.editor.new_blank_project()
+    } else {
+        host.editor.new_project()
+    }
 }
 #[unsafe(no_mangle)]
 extern "C" fn fl_saved(host: &mut Host) {
