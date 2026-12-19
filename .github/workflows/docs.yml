@@ -33,16 +33,20 @@ jobs:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          release="$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == "website-desktop-downloads" and .draft == false) | .tag_name')"
-          if [[ -z "$release" ]]; then
-            echo "Desktop downloads have not been published yet."
-            exit 0
-          fi
-          gh release download "$release" --pattern 'website-desktop.zip' --dir "$RUNNER_TEMP"
-          mkdir -p static/downloads/desktop
-          unzip -j "$RUNNER_TEMP/website-desktop.zip" -d static/downloads/desktop
-          cd static/downloads/desktop
-          sha256sum --check --strict SHA256SUMS.txt
+          tags="$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.draft == false) | .tag_name')"
+          for platform in desktop mac; do
+            tag="website-$platform-downloads"
+            if ! grep -Fxq "$tag" <<< "$tags"; then
+              echo "No published $platform bundle yet."
+              continue
+            fi
+            bundle="website-$platform.zip"
+            gh release download "$tag" --pattern "$bundle" --dir "$RUNNER_TEMP"
+            dest="static/downloads/$platform"
+            mkdir -p "$dest"
+            unzip -j "$RUNNER_TEMP/$bundle" -d "$dest"
+            (cd "$dest" && sha256sum --check --strict SHA256SUMS.txt)
+          done
       - run: npm run build
         env:
           SITE_URL: https://markusmoenig.github.io/EldironFirstLight/

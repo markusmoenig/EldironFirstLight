@@ -46,3 +46,9 @@ The [concept](CONCEPT.md) describes the wider design. The bundled Roboto and Cin
 The [release instructions](docs/README.md#publish-desktop-downloads) cover GitHub Actions, signing and Pages. Run `cargo test --lib -- updates::tests menu::tests` to check the updater and keyboard dispatch. The portable Windows and Linux editors check signed releases at startup. Debian installations use APT.
 
 Keep [editor commands](src/editor/menu.rs), the Xcode command groups in [EditorApp.swift](apple/EditorApp.swift) and the [shortcut reference](docs/how-to/editor.md#menus-and-shortcuts) together. The winit Mac host uses AppKit menus. The Swift host sends shortcuts through the same Rust dispatch via `fl_shortcut`.
+
+### Direct Mac distribution
+
+Run `bash packaging/build-mac.sh` from a clean checkout with Xcode and both `aarch64-apple-darwin` and `x86_64-apple-darwin` Rust targets installed. The unsigned universal app is staged in `target/mac-package/`. Move that directory aside before repeating the build. The distribution script pins the [Sparkle release](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.0) and checks its SHA-256 digest before use. Normal Xcode, iPad and Cargo builds do not bundle Sparkle.
+
+[Publishing the Mac download](docs/README.md#publish-the-mac-download) uses a temporary signing keychain on a GitHub-hosted runner. The Apple notary submission ID is logged in the signing step. A failed submission, failed signature check or missing notarization ticket blocks publishing.

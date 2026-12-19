@@ -107,42 +107,55 @@ function StyleGallery() {
 }
 
 function Downloads() {
-  const {siteConfig: {customFields: {desktopRelease}}} = useDocusaurusContext();
+  const {siteConfig: {customFields: {desktopRelease, macRelease}}} = useDocusaurusContext();
   const base = useBaseUrl('/downloads/desktop/');
+  const mac = useBaseUrl('/downloads/mac/');
   return (
     <section id="downloads" className={css.downloads} aria-labelledby="downloads-title">
       <h2 id="downloads-title">Download First Light</h2>
-      {desktopRelease ? (
-        <>
-          <p>Version {desktopRelease.version} · Free development build for 64-bit Intel and AMD computers</p>
-          <div className={css.platforms}>
+      <p>Free development builds · Keep a backup of your projects while the file format evolves.</p>
+      <div className={css.platforms} data-mac={Boolean(macRelease && desktopRelease)}>
+        {macRelease && (
+          <div>
+            <h3>macOS</h3>
+            <p>
+              Apple silicon and Intel · macOS {macRelease.minimum} or later.
+              Open the disk image and drag First Light to Applications.
+              Use <Link to="/guide/updates/#macos">Check for Updates…</Link> in the app.
+            </p>
+            <a download href={mac + macRelease.file}>Mac .dmg · {macRelease.version}</a>
+          </div>
+        )}
+        {desktopRelease && (
+          <>
             <div>
               <h3>Windows</h3>
-              <p>Extract the ZIP and run Eldiron First Light.exe. The editor checks for updates at startup.</p>
-              <a download href={base + 'eldiron-first-light-x86_64-pc-windows-msvc.zip'}>Windows ZIP</a>
+              <p>64-bit Intel or AMD. Extract the ZIP and run Eldiron First Light.exe. The editor checks for updates at startup.</p>
+              <a download href={base + 'eldiron-first-light-x86_64-pc-windows-msvc.zip'}>Windows ZIP · {desktopRelease.version}</a>
             </div>
             <div>
-              <h3>Linux</h3>
+              <h3>Linux x86-64</h3>
               <p>
                 <strong>Choose the portable archive for in-app updates</strong>, including on Arch Linux.
                 First Light checks automatically. Select <Link to="/guide/updates/#windows-and-portable-linux">Update &amp; Restart</Link> to install.
               </p>
-              <a download href={base + 'eldiron-first-light-x86_64-unknown-linux-gnu.tar.gz'}>Portable .tar.gz</a>
+              <a download href={base + 'eldiron-first-light-x86_64-unknown-linux-gnu.tar.gz'}>Portable .tar.gz · {desktopRelease.version}</a>
             </div>
             <div>
               <h3>Debian &amp; Ubuntu</h3>
-              <p>Choose the .deb if you prefer to update through <Link to="/guide/updates/#debian-and-ubuntu">APT</Link>. For in-app updates, use the portable archive.</p>
-              <a download href={base + 'eldiron-first-light_amd64.deb'}>Debian package .deb</a>
+              <p>Choose the amd64 .deb if you prefer to update through <Link to="/guide/updates/#debian-and-ubuntu">APT</Link>. For in-app updates, use the portable archive.</p>
+              <a download href={base + 'eldiron-first-light_amd64.deb'}>Debian .deb · {desktopRelease.version}</a>
             </div>
-          </div>
-          <p>
-            <Link to="/guide/updates/">Installation and updates</Link> ·{' '}
-            <Link to="/journal/">What’s new</Link> ·{' '}
-            <a href={base + 'SHA256SUMS.txt'}>SHA-256 checksums</a>
-          </p>
-        </>
-      ) : <p>Windows and Linux downloads will appear here with the first desktop release.</p>}
-      <p>macOS and iPad versions are in development.</p>
+          </>
+        )}
+      </div>
+      <p>
+        <Link to="/guide/updates/">Installation and updates</Link> ·{' '}
+        <Link to="/journal/">What’s new</Link>
+        {desktopRelease && <> · <a href={base + 'SHA256SUMS.txt'}>Windows &amp; Linux checksums</a></>}
+        {macRelease && <> · <a href={mac + 'SHA256SUMS.txt'}>Mac checksums</a></>}
+      </p>
+      <p>{macRelease ? 'An iPad version is in development.' : 'macOS and iPad versions are in development.'}</p>
     </section>
   );
 }

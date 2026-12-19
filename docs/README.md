@@ -51,3 +51,13 @@ The publish job requires the repository secrets `FL_UPDATE_SIGNING_KEY` (Ed25519
 For a local preview with downloads, extract the current website bundle into `static/downloads/desktop/` before building the site. The directory is ignored by Git. The updater and APT source use the GitHub Pages project URL, so keep those paths available if the site moves.
 
 If you switch between a local root URL and a project path in `SITE_URL`, run `npx docusaurus clear` before rebuilding. Webpack can otherwise reuse font and image paths from the previous build.
+
+## Publish the Mac download
+
+Push a matching `rust-v*` tag to start the Mac and Windows/Linux builds together. To publish just the Mac app, run **First Light macOS release** on `main`. Increase the numeric `x.y.z` version in Cargo for each new release. The Mac packaging script uses it for both bundle version fields. Keep Xcode’s marketing version in sync. Never replace a published version with a different build.
+
+The `mac-release` GitHub environment is limited to `main` and release tags. Its encrypted secrets are `FL_MAC_P12` (base64 Developer ID Application identity), `FL_MAC_P12_PASSWORD`, `FL_MAC_API_KEY` (base64 App Store Connect .p8), `FL_MAC_API_KEY_ID`, `FL_MAC_ISSUER` and `FL_MAC_SPARKLE_KEY` (exported Sparkle key). Keep the private keys outside the checkout. Renewing the Apple certificate does not require changing the Sparkle key. Existing installations trust `packaging/mac-update-key.base64`.
+
+The Mac workflow verifies the universal app, signs the app and disk image, waits for Apple, staples the ticket, then signs the DMG and feed for Sparkle. Only verified builds reach the rolling `website-mac-downloads` release. Pages retrieves `website-mac.zip` separately so updating one platform leaves the other downloads intact. For local previews extract that bundle into `static/downloads/mac/`.
+
+Keep the published feed path `/EldironFirstLight/downloads/mac/appcast.xml` available when moving the site. Check the DMG on a clean Mac and choose **Check for Updates…** in a previous release before announcing an update.

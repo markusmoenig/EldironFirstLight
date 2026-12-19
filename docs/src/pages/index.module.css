@@ -147,6 +147,9 @@
 }
 .downloads h2, .downloads h3, .downloads > p {margin: 0 0 .5rem}
 .platforms {display: grid; grid-template-columns: repeat(3, 1fr); margin-block: 2rem}
+.platforms[data-mac='true'] {grid-template-columns: repeat(4, 1fr)}
+.platforms > div:only-child {grid-column: 1 / -1}
+.platforms:empty {display: none}
 .platforms > div {display: flex; flex-direction: column; align-items: center; padding-inline: 1.5rem}
 .platforms > div + div {border-left: 1px solid #544535}
 .platforms p {max-width: 34ch; text-wrap: pretty}
@@ -160,8 +163,12 @@
   font-weight: 600;
 }
 .platforms a[download]:hover {background: #47311e; color: #fff1d5; text-decoration: none}
+@media(max-width: 1200px) {
+  .platforms[data-mac='true'] {grid-template-columns: repeat(2, 1fr); row-gap: 2.5rem}
+  .platforms[data-mac='true'] > div:nth-child(3) {border: none}
+}
 @media(max-width: 860px) {
-  .platforms {grid-template-columns: 1fr; gap: 2rem}
+  .platforms, .platforms[data-mac='true'] {grid-template-columns: 1fr; gap: 2rem}
   .platforms > div + div {border: none}
 }
 .spread:first-child .frame {grid-area: 1 / 1}

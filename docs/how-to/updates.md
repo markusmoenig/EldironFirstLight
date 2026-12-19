@@ -1,9 +1,9 @@
 ---
 title: Downloads and updates
-description: Install First Light on Windows or Linux, check for updates, restart safely or update through APT on Debian and Ubuntu.
+description: Install First Light on macOS, Windows or Linux, check for updates, restart safely or update through APT on Debian and Ubuntu.
 ---
 
-Choose a [desktop download](/#downloads) for a 64-bit Intel or AMD computer. These are early development builds. Keep backup copies of your `.efl` projects as the file format evolves.
+Choose a [desktop download](/#downloads) for your platform. The Mac build supports Apple silicon and Intel. Windows and Linux require a 64-bit Intel or AMD processor. These are early development builds. Keep backup copies of your `.efl` projects as the file format evolves.
 
 **On Linux, we recommend the portable .tar.gz for automatic update checks and in-app installation.** This works on Arch Linux, Debian and Ubuntu too. Choose the .deb if you prefer to manage updates with [APT](#debian-and-ubuntu).
 
@@ -43,6 +43,12 @@ To stop checking this repository while keeping the editor installed, add `Enable
 
 If you installed First Light through another package manager, update it there. For in-app updates on distributions such as Arch Linux, use the [portable archive](#windows-and-portable-linux) in your home directory.
 
-## macOS and iPad
+## macOS
 
-The Apple builds are in development. The Windows and Linux updater does not run on Apple devices.
+For macOS 14 or later, download the universal disk image from [Downloads](/#downloads) when available. Open it and drag **Eldiron First Light** to **Applications**. Eject the disk image and open the app from Applications.
+
+The website edition uses Sparkle. You can opt in to automatic checks or choose **Eldiron First Light → Check for Updates…** (**⌘U**). Save your project before installing an update. The editor verifies the signed feed and disk image before installation.
+
+## iPad
+
+The iPad version is in development. It does not use the desktop updater.
