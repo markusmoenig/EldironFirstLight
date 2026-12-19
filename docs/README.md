@@ -31,7 +31,7 @@ Open [the homepage](http://127.0.0.1:3000/) or [the guide](http://127.0.0.1:3000
 
 ## Refresh captures
 
-Run `npm run refresh-images` here after changing the editor or renderer. This step requires the [native build dependencies](../README.md) and a GPU. The [refresh script](refresh-images.mjs) runs the relevant Rust tests, copies their PNGs into `static/img/` and refreshes the UI sheet and app icon. Regenerate the app icons first if the lantern changed.
+Run `npm run refresh-images` here after changing the editor or renderer. This step requires the [native build dependencies](../DEVELOPMENT.md) and a GPU. The [refresh script](refresh-images.mjs) runs the relevant Rust tests, copies their PNGs into `static/img/` and refreshes the UI sheet and app icon. Regenerate the app icons first if the lantern changed.
 
 The homepage gallery uses [screenshots.json](src/screenshots.json) for its order, captions and alt text. Use the PNG filename without its extension. The refresh command also builds compact WebP thumbnails.
 
