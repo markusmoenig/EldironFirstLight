@@ -4,6 +4,7 @@
   "scripts": {
     "start": "docusaurus start",
     "build": "docusaurus build",
+    "postbuild": "node news-redirects.mjs",
     "serve": "docusaurus serve",
     "refresh-images": "node refresh-images.mjs"
   },

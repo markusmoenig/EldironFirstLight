@@ -6,6 +6,8 @@ function release(platform) {
 }
 const site = new URL(process.env.SITE_URL || 'http://localhost:3000/');
 
+const imageAlt = 'Eldiron: First Light — the timber Tavern and a torchlit bridge in Overland at dusk.';
+
 const communityLinks = [
   {label: 'Patreon', href: 'https://www.patreon.com/eldiron'},
   {label: 'YouTube', href: 'https://www.youtube.com/channel/UCCmrO356zLQv_m8dPEqBUfA'},
@@ -40,10 +42,10 @@ const config = {
           sidebarPath: './sidebars.mjs',
         },
         blog: {
-          path: 'journal',
-          routeBasePath: 'journal',
-          blogTitle: 'Development journal',
-          blogDescription: 'Design and engineering notes from Eldiron: First Light.',
+          path: 'news',
+          routeBasePath: 'news',
+          blogTitle: 'News',
+          blogDescription: 'Release notes and news from Eldiron: First Light.',
           blogSidebarCount: 0,
           showReadingTime: false,
         },
@@ -52,16 +54,28 @@ const config = {
     ],
   ],
   themeConfig: {
+    image: 'img/first-light-social.jpg',
+    metadata: [
+      {property: 'og:site_name', content: 'Eldiron: First Light'},
+      {property: 'og:type', content: 'website'},
+      {property: 'og:image:type', content: 'image/jpeg'},
+      {property: 'og:image:width', content: '1200'},
+      {property: 'og:image:height', content: '630'},
+      {property: 'og:image:alt', content: imageAlt},
+      {name: 'twitter:image:alt', content: imageAlt},
+      {name: 'robots', content: 'max-image-preview:large'},
+    ],
     colorMode: {defaultMode: 'dark', disableSwitch: true},
     navbar: {
       title: 'Eldiron: First Light',
+      logo: {src: 'img/toolbar-lantern.png', alt: '', width: 40, height: 48},
       items: [
         {to: '/#downloads', label: 'Download', position: 'right', className: 'download-link', activeBaseRegex: '^$'},
         {to: '/guide/', label: 'Guide', position: 'right'},
         {to: '/#features', label: 'Features', position: 'right', activeBaseRegex: '^$'},
         {to: '/#screenshots', label: 'Screenshots', position: 'right', activeBaseRegex: '^$'},
         {to: '/#styles', label: 'Styles', position: 'right', activeBaseRegex: '^$'},
-        {to: '/journal/', label: 'Journal', position: 'right'},
+        {to: '/news/', label: 'News', position: 'right'},
         ...communityLinks.map(link => ({...link, position: 'right'})),
       ],
     },
@@ -71,7 +85,7 @@ const config = {
         {label: 'Home', to: '/'},
         {label: 'Download', to: '/#downloads'},
         {label: 'Creator’s guide', to: '/guide/'},
-        {label: 'Development journal', to: '/journal/'},
+        {label: 'News', to: '/news/'},
         ...communityLinks,
       ],
       copyright: 'Eldiron: First Light by Markus Moenig',

@@ -36,12 +36,11 @@ html[data-theme='dark'] {
 .navbar {border-bottom: 1px solid #584536; box-shadow: none}
 .navbar__link.download-link {color: #ffbb72; font-weight: 650}
 .navbar__brand {gap: 14px; margin: 0}
-.navbar__brand::before {
-  content: '';
-  display: block;
-  background: url('/img/interface.png') 0 -128px / 512px 448px;
-  width: 40px;
+.navbar__logo {
+  flex: none;
   height: 48px;
+  width: 40px;
+  margin: 0;
   image-rendering: pixelated;
   filter: drop-shadow(0 0 8px #ff882444);
 }
@@ -151,6 +150,7 @@ html[data-theme='dark'] {
   }
   .navbar__title {font-size: clamp(.98rem,4.4vw,1.2rem)}
   .navbar__brand {gap: 8px}
+  .navbar__logo {width: 30px; height: 36px}
   .navbar__toggle {margin-right: 14px}
   .navbar__items--right:empty {display:none}
 }

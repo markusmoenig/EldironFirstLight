@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import useBrokenLinks from '@docusaurus/useBrokenLinks';
 import Layout from '@theme/Layout';
+import Head from '@docusaurus/Head';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import Link from '@docusaurus/Link';
@@ -196,7 +197,7 @@ function Downloads() {
       </div>
       <p>
         <Link to="/guide/updates/">Installation and updates</Link> ·{' '}
-        <Link to="/journal/">What’s new</Link>
+        <Link to="/news/">News</Link>
         {desktopRelease && <> · <a href={base + 'SHA256SUMS.txt'}>Windows &amp; Linux checksums</a></>}
         {macRelease && <> · <a href={mac + 'SHA256SUMS.txt'}>Mac checksums</a></>}
       </p>
@@ -265,6 +266,24 @@ function NotesOnAI() {
 }
 
 export default function Home() {
+  const {siteConfig} = useDocusaurusContext();
+  const url = siteConfig.url + siteConfig.baseUrl;
+  const description = 'Build a retro RPG in first person, 2.5D or isometric view. Paint maps and script adventures with visual tools on macOS, Windows and Linux.';
+  const software = {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: siteConfig.title,
+    applicationCategory: 'DeveloperApplication',
+    operatingSystem: ['macOS', 'Windows', 'Linux'],
+    url,
+    description,
+    image: url + siteConfig.themeConfig.image,
+    screenshot: url + 'img/mixed.png',
+    downloadUrl: url + '#downloads',
+    softwareHelp: url + 'guide/',
+    releaseNotes: url + 'news/',
+    author: {'@type': 'Person', name: 'Markus Moenig'},
+  };
   const headerImage = useBaseUrl('/img/overland-header.webp');
   const links = useBrokenLinks();
   links.collectAnchor('downloads');
@@ -274,7 +293,10 @@ export default function Home() {
   links.collectAnchor('world');
   links.collectAnchor('notes-on-ai');
   return (
-    <Layout description="Build a first-person, 2.5D top-down or isometric role-playing game with Eldiron: First Light. Visit the starter world, compare rendering styles and read the creator’s guide.">
+    <Layout title="Retro RPG Creator" description={description}>
+      <Head>
+        <script type="application/ld+json">{JSON.stringify(software)}</script>
+      </Head>
       <main className={css.home}>
         <header className={css.hero}>
           <img

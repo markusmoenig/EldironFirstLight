@@ -59,3 +59,6 @@ for (const {file} of [...threeViews, ...shots]) {
     .webp({quality: 86})
     .toFile(fileURLToPath(new URL(file + '.webp', thumbnails)));
 }
+
+// Rebuild the toolbar lantern and Open Graph card from the refreshed scene.
+await import('./social-card.mjs');

@@ -26,12 +26,14 @@ Open [the homepage](http://127.0.0.1:3000/) or [the guide](http://127.0.0.1:3000
 - Link to sibling Markdown files by filename. For a screenshot, use the shared `<Screenshot file="terrain-paint.png" alt="…" />` component as in [Terrain](how-to/terrain.md).
 - Refresh the [homepage credits](src/patrons.json) from the Active filter in Patreon’s Relationship manager. Keep only display names grouped by current tier.
 - Update [GitHub sponsor handles](src/github-sponsors.json) from the public Current sponsors section on [GitHub Sponsors](https://github.com/sponsors/markusmoenig). Enter usernames without the leading `@`.
-- Add dated design notes to [journal](journal/). Give each a stable slug and put `<!-- truncate -->` after the preview. The homepage links to the journal from Downloads.
+- Add dated design notes to [News](news/). Give each a stable slug and put `<!-- truncate -->` after the preview. The homepage links to News from Downloads.
 - Run `npm run build` before sharing changes. The build checks links and anchors. Register new custom React section IDs with `collectAnchor` on the homepage. Run `npm run serve -- --host 127.0.0.1` to check the production build.
 
 ## Refresh captures
 
 Run `npm run refresh-images` here after changing the editor or renderer. This step requires the [native build dependencies](../DEVELOPMENT.md) and a GPU. The [refresh script](refresh-images.mjs) runs the relevant Rust tests, copies their PNGs into `static/img/` and refreshes the UI sheet and app icon. Regenerate the app icons first if the lantern changed.
+
+The [social card script](social-card.mjs) builds the 1200 × 630 sharing image from the first-person bridge capture and extracts the toolbar lantern from the UI sheet. The image refresh runs it automatically. To regenerate only those two assets, run `node social-card.mjs` in `docs/` and check the result before committing. The production build uses the checked-in files. The postbuild step keeps older Journal links and feed subscriptions working after the move to News.
 
 The homepage section **One scene, three views** uses `render_three_views`. That test also renders `viewport-cameras.png` for the guide. Keep the player on the same Overland bridge plank, facing the same way at dusk across all three captures. Frame the overhead shots to include the Tavern entrance and the Traveller. [The comparison list](src/three-views.json) controls their order, captions and thumbnails.
 
@@ -55,7 +57,7 @@ The site bundles the editor fonts with their OFL notices under `static/fonts/`. 
 
 ## Publish desktop downloads
 
-1. Set the new version in `Cargo.toml` and update `Cargo.lock`. The editor offers an update only when the version increases. Keep the release notes in the journal.
+1. Set the new version in `Cargo.toml` and update `Cargo.lock`. The editor offers an update only when the version increases. Keep the release notes in News.
 2. Push a matching tag such as `rust-v0.1.0`, or run **First Light desktop builds** on `main` with **Update the website downloads** selected. Leave the box clear for a test build that only uploads workflow artifacts.
 3. The workflow tests and packages both platforms, signs the update metadata and APT index, tests the repository with APT and replaces `website-desktop.zip` on the rolling `website-desktop-downloads` release. It then triggers **First Light website** on `main`.
 4. Check the [download buttons](https://markusmoenig.github.io/EldironFirstLight/#downloads), checksums and **File → Check for Updates…**. Ordinary site deployments reuse the current bundle. Before the first release the site omits the file links.

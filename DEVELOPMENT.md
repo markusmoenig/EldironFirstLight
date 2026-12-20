@@ -8,7 +8,7 @@ If the lantern changes, run `cargo run --example app_icons` to refresh the [app 
 
 ## Creator’s guide
 
-The [First Light website](https://markusmoenig.github.io/EldironFirstLight/) contains the editor manual, an interactive rendering comparison and the development journal. Start with [a walk through the starter world](docs/how-to/first-walk.md).
+The [First Light website](https://markusmoenig.github.io/EldironFirstLight/) contains the editor manual, an interactive rendering comparison and [News](docs/news/). The [website instructions](docs/README.md#refresh-captures) cover sharing images and the toolbar logo. Start with [a walk through the starter world](docs/how-to/first-walk.md).
 
 - [Editor controls and saving](docs/how-to/editor.md), [actors, items and spells](docs/how-to/libraries.md) and [behavior graphs](docs/how-to/behavior.md)
 - [Terrain](docs/how-to/terrain.md), [floors and stairs](docs/how-to/floors.md), [maps and travel](docs/how-to/maps.md)
