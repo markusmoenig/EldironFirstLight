@@ -194,7 +194,7 @@ impl Default for HouseTiles {
             sign: 447,
             board: art::PLANKS,
             stone: WALL,
-            arch: FLOOR,
+            arch: WALL,
             lit: true,
         }
     }
@@ -228,6 +228,8 @@ pub enum Entrance {
     Auto,
     Plain,
     Stone,
+    Arch,
+    Lintel,
     Timber,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -275,6 +277,9 @@ impl Facade {
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize, Debug)]
 pub struct Cell {
+    /// A wide opening has only one door, behavior and link, at its anchor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wing: Option<super::opening::Wing>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ceiling: Option<super::ceiling::Finish>,
     #[serde(default, skip_serializing_if = "auto_edges")]
@@ -308,6 +313,7 @@ pub struct Cell {
 impl Default for Cell {
     fn default() -> Self {
         Self {
+            wing: None,
             ceiling: None,
             edges: Default::default(),
             facade: Default::default(),
@@ -621,6 +627,9 @@ impl Project {
                 });
             }
         }
+        let entry = [0, -4];
+        crypt.cells.get_mut(&entry).unwrap().facade.entrance = Entrance::Arch;
+        crypt.resize_opening(0, entry, 3).unwrap();
         // Reuse one chest event with separate persistent placement identities.
         for (p, placement, behavior) in [
             ([2, -2], 1, 1),

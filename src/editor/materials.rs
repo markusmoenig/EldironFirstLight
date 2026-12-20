@@ -128,12 +128,11 @@ impl Materials {
     }
 }
 impl Editor {
-    fn selected_door(&self) -> Option<Point> {
+    fn selected_entrance(&self) -> Option<Point> {
         self.selected.filter(|p| {
-            self.cells()
-                .get(p)
-                .and_then(|c| c.object)
-                .is_some_and(|id| self.lib.is_door(id))
+            self.cells().get(p).is_some_and(|c| {
+                c.facade.entrance.frame() || c.object.is_some_and(|id| self.lib.is_door(id))
+            })
         })
     }
     pub(super) fn sample_edge(&mut self, p: Point) {
@@ -170,7 +169,7 @@ impl Editor {
         let slot = self.materials.slot?;
         match (self.floor_page, self.tool) {
             (FloorPage::Materials, Tool::Select) => {
-                slot.on_door(&self.cells()[&self.selected_door()?])
+                slot.on_door(&self.cells()[&self.selected_entrance()?])
             }
             (FloorPage::Edges, Tool::Build(Build::Edge(kind))) => {
                 let t = self.materials.tiles(kind);
@@ -200,7 +199,7 @@ impl Editor {
             self.materials.set_tiles(kind, tiles);
             return;
         }
-        let Some(p) = self.selected_door() else {
+        let Some(p) = self.selected_entrance() else {
             self.message("Select a door first");
             return;
         };
@@ -234,7 +233,7 @@ impl Editor {
         self.commit();
     }
     pub(super) fn pane_light(&mut self) {
-        if let Some(p) = self.selected_door() {
+        if let Some(p) = self.selected_entrance() {
             self.begin();
             let tiles = &mut self.cells_mut().get_mut(&p).unwrap().facade.tiles;
             tiles.lit = !tiles.lit;

@@ -1,4 +1,5 @@
 use super::*;
+mod masonry;
 mod projection;
 mod structure;
 mod timber;
@@ -35,7 +36,9 @@ impl Editor {
         }
     }
     pub(super) fn toggle_door(&mut self, p: Point) {
-        if p != self.camera.point() && !self.opened.insert((self.camera.level, p)) {
+        if p != opening::anchor(self.cells(), self.camera.point())
+            && !self.opened.insert((self.camera.level, p))
+        {
             self.opened.remove(&(self.camera.level, p));
         }
     }
@@ -63,6 +66,14 @@ impl Editor {
                 break;
             }
             prev = p;
+            let host = opening::anchor(self.cells(), p);
+            if host != p
+                && self.cells()[&host]
+                    .object
+                    .is_some_and(|id| self.lib.is_door(id))
+            {
+                return Some(host);
+            }
             let cell = self.cells()[&p];
             if self.playing.is_some()
                 && p != self.camera.point()
@@ -367,6 +378,43 @@ impl View<'_> {
             c.tri(cone, [0.61, 0.86, 0.72, 0.12]);
         }
         for (&p, cell) in cells {
+            if cell.facade.entrance.frame() {
+                let across = opening::horizontal(cells, p, cell.facade);
+                let span = opening::width(cells, p);
+                let mut a = tile(p);
+                if across {
+                    if span == 3 {
+                        a.x -= k;
+                    }
+                    a.w = k * span as f32;
+                } else {
+                    if span == 3 {
+                        a.y -= k;
+                    }
+                    a.h = k * span as f32;
+                }
+                let t = (k * 0.14).max(1.);
+                for far in [false, true] {
+                    let block = if across {
+                        rect(if far { a.right() - t } else { a.x }, a.y, t, k)
+                    } else {
+                        rect(a.x, if far { a.bottom() - t } else { a.y }, k, t)
+                    };
+                    c.fill(block, GOLD);
+                }
+                if cell.object.is_some_and(|id| self.lib.is_door(id))
+                    && !self.opened.contains(&(level, p))
+                {
+                    c.fill(
+                        if across {
+                            rect(a.x, a.cy() - t * 0.5, a.w, t)
+                        } else {
+                            rect(a.cx() - t * 0.5, a.y, t, a.h)
+                        },
+                        GOLD,
+                    );
+                }
+            }
             let Some(id) = cell.object else { continue };
             let a = tile(p);
             let uv = self.tile_uv(p, id);
@@ -530,127 +578,6 @@ fn portal(
                 1. + row as f32 / 3.,
                 0.5,
                 0.74 - 0.08 * row as f32,
-            );
-        }
-    }
-}
-
-// Frame each side of a door in its local horizontal, vertical and depth axes.
-// The inner opening clears the player's collision radius.
-fn arch(x: f32, z: f32, horizontal: bool, tiles: HouseTiles, face: &mut DrawFace<'_>) {
-    let at = |u: f32, y: f32, d: f32| {
-        if horizontal {
-            [x + u, y, z + d]
-        } else {
-            [x + d, y, z + u]
-        }
-    };
-    let front = if horizontal {
-        Material::WallZ
-    } else {
-        Material::WallX
-    };
-    let side = if horizontal {
-        Material::WallX
-    } else {
-        Material::WallZ
-    };
-    face(
-        [
-            at(-0.5, CEILING, 0.),
-            at(0.5, CEILING, 0.),
-            at(-0.5, 1., 0.),
-            at(0.5, 1., 0.),
-        ],
-        tiles.stone,
-        front,
-        0.65,
-    );
-    for d in [-0.55, 0.55] {
-        for sign in [-1., 1.] {
-            let u = sign * 0.46;
-            let v = sign * 0.69;
-            for j in 0..5 {
-                let y = -1. + j as f32 * 0.30;
-                face(
-                    [
-                        at(u, y + 0.3, d),
-                        at(v, y + 0.3, d),
-                        at(u, y, d),
-                        at(v, y, d),
-                    ],
-                    tiles.arch,
-                    front,
-                    1.24,
-                );
-                face(
-                    [
-                        at(u, y + 0.3, d),
-                        at(u, y + 0.3, 0.),
-                        at(u, y, d),
-                        at(u, y, 0.),
-                    ],
-                    tiles.arch,
-                    side,
-                    0.84,
-                );
-            }
-        }
-        let arc = |i: i32, radius: f32, depth: f32| {
-            let (s, c) = (i as f32 * std::f32::consts::PI / 11.).sin_cos();
-            at(c * radius, 0.5 + s * radius, depth)
-        };
-        for i in 0..11 {
-            let arch = |j, r| arc(j, r, d);
-            let key = if i == 5 { 0.75 } else { 0.69 };
-            face(
-                [
-                    arch(i, key),
-                    arch(i + 1, key),
-                    arch(i, 0.46),
-                    arch(i + 1, 0.46),
-                ],
-                tiles.arch,
-                front,
-                1.3,
-            );
-            face(
-                [
-                    arch(i, 0.46),
-                    arch(i + 1, 0.46),
-                    arc(i, 0.46, 0.),
-                    arc(i + 1, 0.46, 0.),
-                ],
-                tiles.arch,
-                Material::Ceiling,
-                0.66,
-            );
-        }
-        // Close the space above the curve. The seams fall behind the stones.
-        let back = d * 0.9;
-        face(
-            [
-                at(-0.5, CEILING, back),
-                at(0.5, CEILING, back),
-                at(-0.5, 0.98, back),
-                at(0.5, 0.98, back),
-            ],
-            tiles.stone,
-            front,
-            1.,
-        );
-        for sign in [-1., 1.] {
-            let u = sign * 0.5;
-            face(
-                [
-                    at(u, 0.98, back),
-                    at(0.18 * sign, 0.98, back),
-                    at(u, 0.68, back),
-                    at(0.48 * sign, 0.68, back),
-                ],
-                tiles.stone,
-                front,
-                0.85,
             );
         }
     }
@@ -846,6 +773,33 @@ impl View<'_> {
                     emit(q, uv, mat, f, base);
                     owner.set(Some((level, p)));
                 });
+                let trim = cell.facade.entrance;
+                let is_door = cell.object.is_some_and(|id| self.lib.is_door(id));
+                let framed = trim.frame() || (is_door && !outdoors && trim == Entrance::Auto);
+                if framed {
+                    let cut = ortho && (!outdoors || lens.obstructs(x, z, base - 1., base + 1.5));
+                    let frame = masonry::Opening::new(self, level, p, base, cut);
+                    let mut draw = |q: Quad, uv, mat, f| {
+                        emit(q.map(|[x, y, z]| [x, y + base, z]), uv, mat, f, base);
+                    };
+                    frame.draw(self.lib, cell.facade.tiles, &mut draw);
+                    if let Some(id) = cell.object.filter(|_| is_door) {
+                        let uv = if level == camera.level {
+                            self.tile_uv(p, id)
+                        } else {
+                            self.lib.animated(id, self.time)
+                        };
+                        frame.door(uv, self.opened.contains(&(level, p)), &mut draw);
+                        if level == camera.level && selected == Some(p) {
+                            let [a, b] = frame
+                                .bounds()
+                                .map(|[x, y, z]| lens.clip([x, y + base, z], c.screen, None));
+                            if a[3] > 0.2 && b[3] > 0.2 {
+                                highlight = Some((a, b, id));
+                            }
+                        }
+                    }
+                }
                 let mut face = |mut quad: Quad, id, mat, f| {
                     for v in &mut quad {
                         v[1] += base;
@@ -855,13 +809,16 @@ impl View<'_> {
                 let visitor = (level == camera.level)
                     .then(|| c.visitors.get(&p).copied())
                     .flatten();
-                let Some(id) = visitor.or(cell.object).or_else(|| {
-                    cell.field.map(|m| match m {
-                        crate::rpg_rules::encounter::Magic::Fire => 610,
-                        crate::rpg_rules::encounter::Magic::Barrier => 171,
-                        _ => 503,
+                let Some(id) = visitor
+                    .or(cell.object.filter(|_| !(framed && is_door)))
+                    .or_else(|| {
+                        cell.field.map(|m| match m {
+                            crate::rpg_rules::encounter::Magic::Fire => 610,
+                            crate::rpg_rules::encounter::Magic::Barrier => 171,
+                            _ => 503,
+                        })
                     })
-                }) else {
+                else {
                     continue;
                 };
                 let door = self.lib.is_door(id);
@@ -907,11 +864,7 @@ impl View<'_> {
                     continue;
                 }
                 let (sx, sz) = if door {
-                    let open = |p| cells.get(&p).is_some_and(|n| n.wall.is_none());
-                    if cell.facade.facing.map_or_else(
-                        || open([i, j - 1]) || (!open([i - 1, j]) && !open([i + 1, j])),
-                        |d| d % 2 == 0,
-                    ) {
+                    if opening::horizontal(cells, p, cell.facade) {
                         (0.50, 0.)
                     } else {
                         (0., 0.50)
@@ -921,7 +874,6 @@ impl View<'_> {
                     let w = 0.5 * h * uv.w / uv.h * sprite_scale;
                     (-dz * w, dx * w)
                 };
-                let trim = cell.facade.entrance;
                 let compact = ortho && !outdoors && trim == Entrance::Auto;
                 if door
                     && trim != Entrance::Plain
@@ -944,8 +896,6 @@ impl View<'_> {
                             base,
                         );
                     });
-                } else if door && !outdoors && trim == Entrance::Auto {
-                    arch(x, z, sx != 0., cell.facade.tiles, &mut face);
                 }
                 let mut face = |mut quad: Quad, id, mat, f| {
                     for v in &mut quad {
@@ -1138,6 +1088,15 @@ impl Editor {
                 || world_y >= self.map().cap(camera.level, p, *cell) - 1.
             {
                 return Some(p);
+            }
+            let host = opening::anchor(self.cells(), p);
+            if host != p
+                && self.cells()[&host]
+                    .object
+                    .is_some_and(|id| self.lib.is_door(id))
+                && !self.opened.contains(&(camera.level, host))
+            {
+                return Some(host);
             }
             if let Some(id) = cell.object
                 && !self.opened.contains(&(self.camera.level, p))

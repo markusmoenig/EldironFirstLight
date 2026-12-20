@@ -168,7 +168,9 @@ fn shade(p: vec3f, kind: u32, art: vec3f, source: vec3f, brightness: f32, screen
                 ao *= 0.15 + 0.85 * smoothstep(0.12, 0.5, length(local));
             }
         } else if kind == CEILING {
+            // A vaulted underside slopes continuously from jamb to crown.
             n = vec3f(0., -1., 0.);
+            if abs(face.y)>0.0000000001 { n = normalize(face * -sign(face.y)); }
             ambient = vec3f(0.46, 0.43, 0.52);
             let beam = abs(fract(p.x * 0.5) - 0.5);
             if local_y > 1.49 {

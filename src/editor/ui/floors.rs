@@ -307,18 +307,21 @@ impl Editor {
             return;
         }
         if matches!(active, FloorPage::Building | FloorPage::Materials) {
-            let door = self
+            let cells = map.layer(level);
+            let target = self
                 .selected
-                .and_then(|p| map.layer(level).get(&p))
-                .filter(|c| c.object.is_some_and(|id| self.lib.is_door(id)));
-            let Some(c) = door else {
-                title(&mut ui, 143., "Select a door in Plan");
+                .and_then(|p| cells.get(&p).map(|c| (p, c)))
+                .filter(|(_, c)| {
+                    c.surface.incline.is_none() && c.object.is_none_or(|id| self.lib.is_door(id))
+                });
+            let Some((p, c)) = target else {
+                title(&mut ui, 143., "Openings");
                 for (i, t) in [
-                    "For a timber building,",
-                    "paint a solid rectangle",
-                    "of Timber Frame walls.",
-                    "Center a door on its front",
-                    "and link it in Map.",
+                    "Select a wall, bare floor",
+                    "or door in Plan to add",
+                    "an arch or a lintel.",
+                    "Select a timber door",
+                    "to dress a building.",
                 ]
                 .iter()
                 .enumerate()
@@ -328,7 +331,11 @@ impl Editor {
                 return;
             };
             let f = c.facade;
-            if active == FloorPage::Materials {
+            let door = c.object.is_some();
+            let automatic = door && !map.visual.outdoors && f.entrance == Entrance::Auto;
+            let masonry = f.entrance.frame() || automatic;
+            let span = opening::width(cells, p);
+            if active == FloorPage::Materials && (door || masonry) {
                 title(&mut ui, 134., "Materials");
                 ui.button(
                     rect(x + w - 78., r.y + 130., 78., 33.),
@@ -337,12 +344,18 @@ impl Editor {
                     false,
                 );
                 for (i, slot) in Slot::HOUSE.into_iter().enumerate() {
+                    if !door && !matches!(slot, Slot::Stone | Slot::Arch) {
+                        continue;
+                    }
+                    let i = if door { i } else { i - 10 };
                     let mut area = half(171. + (i / 2) as f32 * 48., (i % 2) as f32);
                     area.h = 44.;
                     ui.material_button(area, slot, slot.on_door(c).unwrap(), &self.lib, focused);
                 }
                 let pane = if f.tiles.lit { "Panes on" } else { "Panes off" };
-                ui.button(half(465., 0.), Action::Floor(PaneLight), pane, f.tiles.lit);
+                if door {
+                    ui.button(half(465., 0.), Action::Floor(PaneLight), pane, f.tiles.lit);
+                }
                 if focused != Some(Slot::Door) {
                     ui.button(
                         half(465., 1.),
@@ -365,7 +378,7 @@ impl Editor {
                     let tip = match focused {
                         Some(Slot::Door) => "Choose from Doors",
                         Some(Slot::Stone) => "Portal and arch backing",
-                        Some(Slot::Arch) => "Indoor arch blocks",
+                        Some(Slot::Arch) => "Frame blocks",
                         Some(Slot::Board) => "Behind the sign",
                         Some(Slot::Timber) => "Panel above the door",
                         Some(Slot::Panes) if !f.tiles.lit => "Turn panes on to see",
@@ -382,7 +395,7 @@ impl Editor {
                     ui.c.label("Select a part, then", row(506., 26.), 16., MUTED);
                     ui.c.label("choose a tile at left.", row(532., 26.), 16., MUTED);
                 }
-                ui.c.label("Changes this doorway only", row(565., 24.), 15., MUTED);
+                ui.c.label("Changes this opening only", row(565., 24.), 15., MUTED);
                 return;
             }
             let mut field = |i, key, label: &str, value: &str| {
@@ -398,30 +411,136 @@ impl Editor {
                     );
                 }
             };
-            field(
-                0,
-                Detail::Entrance,
-                "Entrance",
-                &format!("{:?}", f.entrance),
-            );
-            field(
-                1,
-                Detail::Facing,
-                "Front faces",
-                f.facing
-                    .map_or("Auto", |i| ["North", "East", "South", "West"][i as usize]),
-            );
-            field(2, Detail::Roof, "Timber roof", &format!("{:?}", f.roof));
-            if f.roof == Roof::Gable {
+            if door && span == 1 {
                 field(
-                    3,
-                    Detail::Height,
-                    "Roof height offset",
-                    &format!("{:+.2}", f32::from(f.rise) * 0.25),
+                    0,
+                    Detail::Entrance,
+                    "Entrance",
+                    &format!("{:?}", f.entrance),
                 );
             }
-            field(4, Detail::Windows, "Windows", &format!("{:?}", f.windows));
-            field(5, Detail::Sign, "Inn sign", &format!("{:?}", f.sign));
+            if (door || masonry) && span == 1 {
+                field(
+                    1,
+                    Detail::Facing,
+                    "Front faces",
+                    f.facing
+                        .map_or("Auto", |i| ["North", "East", "South", "West"][i as usize]),
+                );
+            }
+            if !door || masonry || f.entrance == Entrance::Plain {
+                if !door || span > 1 {
+                    title(
+                        &mut ui,
+                        132.,
+                        if c.wall.is_some() {
+                            "Cut an opening"
+                        } else if door {
+                            "Door surround"
+                        } else {
+                            "Open passage"
+                        },
+                    );
+                    ui.c.label(
+                        if c.wall.is_some() {
+                            "Replaces this wall"
+                        } else if door {
+                            "Keeps door and link"
+                        } else {
+                            "No door required"
+                        },
+                        row(162., 28.),
+                        16.,
+                        MUTED,
+                    );
+                }
+                if span > 1 {
+                    title(&mut ui, 202., "Front faces");
+                    ui.c.label(
+                        f.facing
+                            .map_or("Auto", |i| ["North", "East", "South", "West"][i as usize]),
+                        row(233., 30.),
+                        17.,
+                        TEXT,
+                    );
+                }
+                let y = if !door && !masonry { 205. } else { 275. };
+                title(&mut ui, y, "Opening shape");
+                for (i, (shape, label)) in [(Entrance::Arch, "Arch"), (Entrance::Lintel, "Lintel")]
+                    .into_iter()
+                    .enumerate()
+                {
+                    ui.button(
+                        half(y + 28., i as f32),
+                        Action::Floor(Frame(shape)),
+                        label,
+                        shape == f.entrance || automatic && shape == Entrance::Arch,
+                    );
+                }
+                if masonry {
+                    title(&mut ui, 350., "Passage width");
+                    ui.c.label(
+                        &format!("{span} tile{}", if span == 1 { "" } else { "s" }),
+                        row(378., 35.),
+                        17.,
+                        TEXT,
+                    );
+                    for d in [-1, 1] {
+                        if (d < 0 && span > 1) || (d > 0 && span < 3) {
+                            ui.button(
+                                rect(if d < 0 { x } else { x + w - 37. }, r.y + 378., 37., 35.),
+                                Action::Floor(Width(d)),
+                                if d < 0 { "−" } else { "+" },
+                                false,
+                            );
+                        }
+                    }
+                    let hint = match (span, opening::horizontal(cells, p, f)) {
+                        (1, true) => "Widens to the east",
+                        (1, false) => "Widens to the south",
+                        (2, true) => "Next tile to the west",
+                        (2, false) => "Next tile to the north",
+                        _ => "Centered on selection",
+                    };
+                    ui.c.label(hint, row(418., 24.), 15., MUTED);
+                    if span > 1 {
+                        ui.c.label("Narrow to 1 to rotate", row(442., 24.), 15., MUTED);
+                    }
+                    ui.button(
+                        row(487., 37.),
+                        Action::Floor(Frame(Entrance::Plain)),
+                        "Remove frame",
+                        false,
+                    );
+                } else {
+                    ui.c.label(
+                        if door {
+                            "This door has no frame."
+                        } else {
+                            "Select a shape to build."
+                        },
+                        row(y + 74., 26.),
+                        16.,
+                        MUTED,
+                    );
+                    ui.c.label("Choose 1 to 3 tiles wide.", row(y + 100., 26.), 16., MUTED);
+                    if !door {
+                        return;
+                    }
+                }
+            } else {
+                field(2, Detail::Roof, "Timber roof", &format!("{:?}", f.roof));
+                if f.roof == Roof::Gable {
+                    field(
+                        3,
+                        Detail::Height,
+                        "Roof height offset",
+                        &format!("{:+.2}", f32::from(f.rise) * 0.25),
+                    );
+                }
+                field(4, Detail::Windows, "Windows", &format!("{:?}", f.windows));
+                field(5, Detail::Sign, "Inn sign", &format!("{:?}", f.sign));
+            }
             ui.button(
                 row(549., 39.),
                 Action::Floor(Page(FloorPage::Materials)),

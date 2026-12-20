@@ -135,7 +135,7 @@ The starter Tavern demonstrates this in local Play. It has its own basement in t
 
 **Dungeon ceilings in 0.2.1.** An interior map sets the default ceiling tile, clear height in quarter tiles and optional beams. The Crypt uses stone #171 without beams. Other interiors start with timber #105. The [ceiling brush](docs/how-to/floors.md#ceilings) paints a flat ceiling or an opening on existing rooms. Its plan overlay shows local settings in gold and openings in blue. Sample reads a ceiling and Inherit returns the region to its map defaults. Ceiling and beam tiles are independent. Parallel beams run north–south or east–west. Crossed beams run in both directions. Align runs on world coordinates with a spacing of one to eight tiles.
 
-The walking surface supplies the base elevation. A solid storey above limits headroom even when the ceiling is open. Without a slab, an opening reveals the sky while the rest of the dungeon keeps its interior lighting. Changing the finish leaves the floor material, actor, items and events in place. Leave flights clear and preserve the stair geometry. Arched and vaulted ceilings belong in a later pass with stone arches and continuous masonry courses.
+The walking surface supplies the base elevation. A solid storey above limits headroom even when the ceiling is open. Without a slab, an opening reveals the sky while the rest of the dungeon keeps its interior lighting. Changing the finish leaves the floor material, actor, items and events in place. Leave flights clear and preserve the stair geometry. Vaulted ceilings remain a separate task.
 
 **Buildings.** Timber Frame #252 is a wall brush. A linked outdoor door with a centered timber frontage and solid rows behind it derives a roof from the footprint. A frontage at least five tiles wide gets windows. A barrel along the front adds a mug sign. Floors → Building can override the entrance type, facing, roof shape and rise, windows and sign per door. The starter uses the automatic settings. Its separate interior map contains the playable spaces.
 
@@ -147,7 +147,7 @@ A sign can borrow a potion tile without creating an item or triggering its behav
 
 **Maps and floors.** Use a separate map for a large region, an independent dungeon or an instanced adventure. A tavern can sit within a village, or a gate can link to a dedicated interior with its own style. A floor change within a map keeps the shared simulation and world clock running. Crossing a map boundary can invoke the destination’s entry effect.
 
-**Scope.** The intended core includes hills and valleys, raised and sunken rooms, adjustable ceilings, ramps, stairs, stacked buildings, overlooks, bridges, pits and falling. Add water, swimming, ladders, climbing and moving platforms later. Jumping can be a game option. Prove walking, headroom and stable landings first. Reserve the classic interior arch for a separate masonry pass.
+**Scope.** The intended core includes hills and valleys, raised and sunken rooms, adjustable ceilings, ramps, stairs, stacked buildings, overlooks, bridges, pits and falling. Add water, swimming, ladders, climbing and moving platforms later. Jumping can be a game option. Prove walking, headroom and stable landings first.
 
 ## Outdoor landscapes
 
@@ -285,11 +285,13 @@ The starter clock begins at noon. Play advances one game minute per real second 
 
 **Later.** Expand the property-driven effects with local areas, weather and style exchange. The [shared RPG systems concept](concepts/shared-rpg-systems.md) describes the division between RPGCore and the makers, including future behavior and multiplayer work.
 
-### Architectural artwork to revisit
+### Masonry and openings
 
-**Open issue.** The Crypt arch changes stone scale between the jambs, curved ring and surrounding wall. The current mapping cuts masonry units off at arbitrary edges. Treat this as a geometry and artwork problem shared by all styles.
+A passage can stand alone, cut through a wall or frame a working door. In [Floors → Building](docs/how-to/floors.md#openings), choose an arch or a straight lintel and a width of one to three tiles. The second tile extends east or south. The third balances it on the opposite side. The Crypt uses all three at (0, −4). An indoor door on Auto starts with a single arch.
 
-For a later pass, compare a dedicated arch kit with individually shaped wedge stones. Match the adjacent wall’s stone scale, mortar width and course heights. Give the jambs whole blocks, place joints radially around the curve, and center a keystone above the opening. Keep texture density consistent across the front, reveals and underside. Review the join from both sides, face-on and obliquely, at arm’s length and across the room. The door should still fit and open cleanly.
+One anchor owns the shape, materials and optional door, lock, event graph and link. The side cells remember the walls they replace. Check occupancy, floor height and clearance before widening. Narrowing restores those walls. Picking either side selects the anchor. Movement, interaction, travel and light use the full width, with a single open state for both leaves. A server can therefore resolve the door action once for every player who sees it.
+
+Use a shared cross section for the jambs, head, underside and door leaves. Match the four stone courses in the default wall tile. Sample one block at a time, turn the joints around the curve and center the keystone. Keep the scale of the surrounding wall above the arch. Another tile assigned to **Arch** supplies a whole block. The door opens away from the selected front face. Check both faces and the underside at walking height. In overhead dungeon views, cut away the head to keep the passage visible.
 
 ## Engineering and project boundaries
 

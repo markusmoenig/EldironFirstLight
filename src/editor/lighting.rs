@@ -1,4 +1,4 @@
-use super::{Style, view::View, world::*};
+use super::{Style, opening, view::View, world::*};
 use bytemuck::{Pod, Zeroable};
 
 const MAX_LIGHTS: usize = 16;
@@ -78,18 +78,24 @@ impl Lighting {
                     continue;
                 }
                 let mask = 1 << (col % 32);
-                let door = cell.object.is_some_and(|id| view.lib.is_door(id));
+                let (host, owner) = if cell.wing.is_some() {
+                    let host = opening::anchor(cells, p);
+                    (host, &cells[&host])
+                } else {
+                    (p, cell)
+                };
+                let door = owner.object.is_some_and(|id| view.lib.is_door(id));
                 if cell.wall.is_some() {
                     continue;
                 }
-                if level == camera.level && (!door || view.opened.contains(&(level, p))) {
+                if level == camera.level && (!door || view.opened.contains(&(level, host))) {
                     scene.rows[row][col / 32] |= mask;
                 }
                 let mounted = cell.object == Some(TORCH);
                 if level == camera.level && cell.object.is_some() && !door && !mounted {
                     scene.rows[row][2 + col / 32] |= mask;
                 }
-                if stacked && (!door || view.opened.contains(&(level, p))) {
+                if stacked && (!door || view.opened.contains(&(level, host))) {
                     // Two twelve-bit heights, biased and quantized to eighths.
                     let encode = |h: f32| ((h - 1.) * 8. + 2048.).round().clamp(1., 4095.) as u32;
                     let lo = encode(view.map.low(level, p, *cell));
@@ -160,11 +166,14 @@ mod tests {
         let open = sample(&editor);
         // Camera at (0, 1). The door is five rows ahead at (0, -4).
         assert_eq!(open.rows[27][1] & 1, 1);
-        assert_eq!(open.rows[27][0] >> 31, 0);
+        assert_eq!(open.rows[27][0] >> 30, 2); // left leaf open, adjacent wall opaque
+        assert_eq!(open.rows[27][1] & 7, 3); // right leaf open too
         assert_ne!(open.rows[29][3] & (1 << 2), 0); // chest
         assert_eq!(open.rows[28][2] & (1 << 30), 0); // wall torch
         editor.play();
-        assert_eq!(sample(&editor).rows[27][1] & 1, 0);
+        let closed = sample(&editor);
+        assert_eq!(closed.rows[27][1] & 3, 0);
+        assert_eq!(closed.rows[27][0] >> 31, 0);
         editor.choose(WALL);
         editor.paint([-1, 1]);
         assert_eq!(sample(&editor).rows[32][0] >> 31, 0);

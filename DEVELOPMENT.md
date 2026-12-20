@@ -26,6 +26,8 @@ Keep the valley construction in `Map::valley` shared between the generator and s
 
 ### Architectural materials
 
+[Framed openings](src/editor/opening.rs) use one anchor and up to two side cells. Use `opening::anchor` for door actions, light masks and shared state. Keep collision and floor height checks on each occupied square. A side cell records the wall it replaced so narrowing the opening can restore it. Use `Map::resize_opening` for both starter generation and editor changes. [Masonry](src/editor/view/masonry.rs) builds the frame and door leaves from one profile. Run `cargo test --locked --lib opening` for editing, movement, linked doors and the two-seat view. The guide capture comes from `render_authoring_materials`.
+
 [Material selection](src/editor/materials.rs) keeps temporary edge brushes separate from saved [cell data](src/editor/world.rs). A `CellEdge` stores the boundary kind alone when the materials match its defaults. A custom assignment adds post and board IDs. A `Facade` stores the doorway’s `HouseTiles`. The renderer resolves tile IDs against the current atlas. Keep the default material IDs in the model so the inspector, rendering and reset actions agree.
 
 Run `cargo test --locked --lib material` for pointer, persistence and geometry checks. The ignored `render_authoring_materials` capture shows the automatic tavern, the same entrance with custom materials and a fence with separate post and board tiles.

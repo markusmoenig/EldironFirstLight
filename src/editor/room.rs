@@ -135,13 +135,17 @@ impl Room {
             session.doors.get(&map)
         };
         let mut nearby = Vec::new();
-        for (&q, c) in m.layer(cam.level) {
+        let cells = m.layer(cam.level);
+        for (&q, c) in cells {
             let here = cam.point();
             if q[0].abs_diff(here[0]) + q[1].abs_diff(here[1]) > 8 {
                 continue;
             }
-            let b = c.binding.map(|b| b.placement);
-            nearby.push(json!({"at":q,"object":c.object,"wall":c.wall,"open":opened.is_some_and(|d|d.contains(&(cam.level,q))),
+            let host = opening::anchor(cells, q);
+            let b = cells[&host].binding.map(|b| b.placement);
+            nearby.push(json!({"at":q,"object":c.object,"wall":c.wall,
+              "opening":cells[&host].facade.entrance.frame().then_some(host),
+              "open":opened.is_some_and(|d|d.contains(&(cam.level,host))),
               "claimed":b.is_some_and(|id|session.fixtures.claimed.contains(&id)),
               "unlocked":b.is_some_and(|id|session.fixtures.unlocked.contains(&id))}));
         }
@@ -388,6 +392,27 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn both_seats_see_one_door_across_the_opening() {
+        let mut e = Editor::crypt_fixture();
+        let room = Room::new(&mut e);
+        e.camera.x = -1.;
+        e.camera.y = -3.;
+        e.interact();
+        for seat in 0..=1 {
+            let view = room.view(&e, seat);
+            let span: Vec<_> = view["nearby"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|c| c["opening"] == json!([0, -4]))
+                .collect();
+            assert_eq!(span.len(), 3);
+            assert!(span.iter().all(|c| c["open"] == true));
+            assert_eq!(span.iter().filter(|c| !c["object"].is_null()).count(), 1);
+        }
+    }
+
     #[test]
     fn reconnect_and_failed_save_never_repeat_a_claim() {
         let mut e = Editor::crypt_fixture();

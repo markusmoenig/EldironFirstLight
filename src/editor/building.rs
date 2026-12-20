@@ -6,10 +6,21 @@ impl Map {
         let cells = self.layer(level);
         let blocked = |p: Point, d: usize| {
             let [dx, dz] = DIRECTIONS[d];
+            let q = [p[0] + dx, p[1] + dz];
+            let a = opening::anchor(cells, p);
+            let b = opening::anchor(cells, q);
+            // Block the outside jambs, never the seam between two leaves.
+            let jamb = |host| {
+                cells.get(&host).is_some_and(|c| {
+                    c.facade.entrance.frame()
+                        && opening::horizontal(cells, host, c.facade) == (dx != 0)
+                })
+            };
             cells.get(&p).is_some_and(|c| c.edges[d].kind().solid())
                 || cells
-                    .get(&[p[0] + dx, p[1] + dz])
+                    .get(&q)
                     .is_some_and(|c| c.edges[(d + 2) % 4].kind().solid())
+                || (a != b && (jamb(a) || jamb(b)))
         };
         if from == to {
             return false;
@@ -103,6 +114,8 @@ impl Map {
         let landing = at(STEPS as i32);
         let clear = |c: &Cell| {
             c.wall.is_none()
+                && c.wing.is_none()
+                && !c.facade.entrance.frame()
                 && c.object.is_none()
                 && c.light.is_none()
                 && c.gate.is_none()
@@ -153,7 +166,12 @@ impl Editor {
         self.map_mut().layer_mut(level)
     }
     pub(super) fn passable_at(&self, level: Level, p: Point) -> bool {
-        self.map().layer(level).get(&p).is_some_and(|c| {
+        let cells = self.map().layer(level);
+        let host = opening::anchor(cells, p);
+        if host != p && !self.passable_at(level, host) {
+            return false;
+        }
+        cells.get(&p).is_some_and(|c| {
             c.wall.is_none()
                 && c.field != Some(crate::rpg_rules::encounter::Magic::Barrier)
                 && c.gate.is_none()
@@ -195,7 +213,10 @@ impl Editor {
             let dz = z - self.camera.y;
             let lead = |d: f32| if d == 0. { 0. } else { 0.18 * d.signum() };
             let q = [(x + lead(dx)).round() as i32, (z + lead(dz)).round() as i32];
-            if let Some(g) = self.cells().get(&q).and_then(|c| c.gate)
+            if let Some(g) = self
+                .cells()
+                .get(&opening::anchor(self.cells(), q))
+                .and_then(|c| c.gate)
                 && g.walk_in
                 && q != self.camera.point()
                 && !map.barrier(old.level, self.camera.point(), q)
@@ -343,6 +364,8 @@ pub(super) enum FloorAction {
     Ceiling(ceiling::Edit),
     Page(FloorPage),
     Appearance(Detail, i32),
+    Frame(Entrance),
+    Width(i32),
     Material(materials::Slot),
     ResetTiles,
     PaneLight,
@@ -443,18 +466,26 @@ impl Editor {
                         self.mode = Mode::Mixed;
                     }
                 }
-                if self.mode == Mode::Three && page == FloorPage::Edges {
+                if self.mode == Mode::Three
+                    && matches!(page, FloorPage::Edges | FloorPage::Building)
+                {
                     self.mode = Mode::Mixed;
                 }
             }
+            Frame(shape) => self.set_frame(shape),
+            Width(delta) => self.change_width(delta),
             Appearance(k, d) => {
                 let Some(p) = self.selected else { return };
-                if !self
-                    .cells()
-                    .get(&p)
-                    .and_then(|c| c.object)
-                    .is_some_and(|id| self.lib.is_door(id))
+                let Some(c) = self.cells().get(&p) else {
+                    return;
+                };
+                if !c.object.is_some_and(|id| self.lib.is_door(id)) && !c.facade.entrance.frame() {
+                    return;
+                }
+                if matches!(k, Detail::Facing | Detail::Entrance)
+                    && opening::width(self.cells(), p) > 1
                 {
+                    self.message("Narrow the opening to one tile first");
                     return;
                 }
                 self.begin();
@@ -468,6 +499,8 @@ impl Editor {
                                 Entrance::Auto,
                                 Entrance::Plain,
                                 Entrance::Stone,
+                                Entrance::Arch,
+                                Entrance::Lintel,
                                 Entrance::Timber,
                             ],
                             f.entrance,
@@ -556,6 +589,22 @@ impl Editor {
         for i in x.min(u)..=x.max(u) {
             for j in y.min(v)..=y.max(v) {
                 let q = [i, j];
+                if self
+                    .cells()
+                    .get(&q)
+                    .is_some_and(|c| c.wing.is_some() || c.facade.entrance.frame())
+                    && !matches!(
+                        tool,
+                        Build::Paving
+                            | Build::Ceiling
+                            | Build::InheritCeiling
+                            | Build::CeilingDown
+                            | Build::CeilingUp
+                            | Build::Hall
+                    )
+                {
+                    continue;
+                }
                 if matches!(
                     tool,
                     Build::Ceiling

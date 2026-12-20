@@ -71,12 +71,13 @@ impl Editor {
     pub(super) fn arrival_in(&self, id: Id) -> Option<(Id, Arrival)> {
         let l = self.state.project.rules.catalogs.locations.get(&id)?;
         let m = &self.state.project.maps[self.state.project.index(l.map)?];
-        let point = m
-            .layer(l.level)
+        let cells = m.layer(l.level);
+        let point = cells
             .iter()
             .filter_map(|(&p, c)| {
                 let distance = super::party::distance(l.point, p);
                 (distance <= l.radius
+                    && (c.wing.is_none() || cells[&opening::anchor(cells, p)].object.is_none())
                     && c.wall.is_none()
                     && c.gate.is_none()
                     && c.field != Some(Magic::Barrier)

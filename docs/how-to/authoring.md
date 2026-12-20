@@ -77,6 +77,8 @@ Follow the key above each floor grid. Draw rectangles with **Room**, paint the f
 
 In **Crypt**, open **Map → Ceilings**. Click **Ceiling tile** and choose `#171` in **Tiles**. Set **No beams** and keep the height at **2.50**. This gives every room a stone ceiling, including the timber-floored guard post. See [ceilings](./floors.md#ceilings) for room overrides.
 
+For the [wide arch](./floors.md#openings), place Oak Door (`#389`) at (0, −4). Leave (−1, −4) and (1, −4) empty. Open **Floors → Building**, click the door, choose **Arch** and press **+** twice under **Passage width**. The editor adds both side tiles and fits a pair of doors to the arch.
+
 For Tavern, draw the main hall from (−6, −6) to (6, 5) and apply **Double height** across it. Add the gallery on Floor +1 and the basement on Floor −1. Leave the stair runs and ramp clear until the floors are in place.
 
 - On Ground, place two **N** stairs at (−4, 0) and (−3, 0).

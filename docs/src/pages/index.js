@@ -77,7 +77,7 @@ const features = [
   ['terrain', 'Terrain', '/guide/terrain/',
     'Raise a hill, carve a valley and paint a road through it. Keep the plan open as you walk the route in 3D.'],
   ['buildings', 'Buildings', '/guide/floors/',
-    'Build a tavern with stairs to a gallery. Pick the roof tiles, hang a sign and choose different wood for the fence posts and boards.'],
+    'Cut an arch one to three tiles wide and fit it with double doors. Build a tavern with a gallery, choose the roof tiles and hang a sign.'],
   ['lighting', 'Light and time', '/guide/lighting/',
     'Drag the clock from noon to dusk. Set the color, reach and flicker of each torch along the road.'],
   ['behavior', 'Visual scripting', '/guide/behavior/',

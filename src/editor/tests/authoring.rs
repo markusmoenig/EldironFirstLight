@@ -137,6 +137,9 @@ fn rebuild_starter_from_blank_with_editor_tools() {
                 e.begin();
                 e.tool = Tool::Paint;
                 for (&p, c) in cells {
+                    if c.wing.is_some() {
+                        continue;
+                    }
                     e.choose(c.floor);
                     e.paint(p);
                     if c.surface.height == 22 && c.surface.incline.is_none() {
@@ -153,6 +156,20 @@ fn rebuild_starter_from_blank_with_editor_tools() {
                 }
                 e.commit();
                 e.map_panel = false;
+                if m.name == "Crypt" && level == 0 {
+                    e.mode = Mode::Plan;
+                    click_action(&mut e, Action::Floor(FloorAction::Toggle));
+                    click_action(
+                        &mut e,
+                        Action::Floor(FloorAction::Page(FloorPage::Building)),
+                    );
+                    click_plan_tile(&mut e, [0, -4]);
+                    click_action(&mut e, Action::Floor(FloorAction::Frame(Entrance::Arch)));
+                    for _ in 0..2 {
+                        click_action(&mut e, Action::Floor(FloorAction::Width(1)));
+                    }
+                    click_action(&mut e, Action::Floor(FloorAction::Toggle));
+                }
                 for (&p, c) in cells {
                     let Some(lamp) = c.light else { continue };
                     e.select(p);
@@ -552,6 +569,118 @@ fn authoring_manage_links_and_undo() {
 }
 
 #[test]
+fn opening_width_controls_both_leaves_and_the_whole_threshold() {
+    let mut e = Editor::crypt_fixture();
+    let p = [0, -4];
+    e.opened.clear();
+    e.camera.y = -3.;
+    for x in [-1, 1] {
+        e.camera.x = x as f32;
+        assert_eq!(e.interaction_ahead(), Some(p));
+        assert!((-1..=1).all(|x| !e.passable([x, -4])));
+        e.interact();
+        assert!((-1..=1).all(|x| e.passable([x, -4])));
+        assert!(!e.map().barrier(0, [x, -4], p));
+        assert!(e.map().barrier(0, [x, -4], [2 * x, -4]));
+        e.interact();
+    }
+}
+
+#[test]
+fn opening_from_a_wall_can_stand_alone_and_restores_both_sides() {
+    use FloorAction::*;
+    let mut e = Editor::crypt_fixture();
+    e.mode = Mode::Plan;
+    let p = [2, 0];
+    let south = [2, 1];
+    let north = [2, -1];
+    let wall = Cell {
+        wall: Some(WALL),
+        ..Cell::default()
+    };
+    for q in [p, south, north] {
+        e.cells_mut().insert(q, wall);
+    }
+    let floor = |e: &mut Editor, a| click_action(e, Action::Floor(a));
+    floor(&mut e, Toggle);
+    floor(&mut e, Page(FloorPage::Building));
+    click_plan_tile(&mut e, p);
+    floor(&mut e, Frame(Entrance::Lintel));
+    floor(&mut e, Appearance(Detail::Facing, 1));
+    floor(&mut e, Appearance(Detail::Facing, 1));
+    floor(&mut e, Width(1));
+    assert_eq!(opening::anchor(e.cells(), south), p);
+    assert_eq!(e.cells()[&north], wall);
+    click_plan_tile(&mut e, south);
+    assert_eq!(e.selected, Some(p));
+    floor(&mut e, Width(1));
+    floor(&mut e, Frame(Entrance::Arch));
+    assert!(e.passable(north) && e.passable(south) && e.passable(p));
+    assert_eq!(e.cells()[&p].object, None);
+    floor(&mut e, Width(-1));
+    assert_eq!(e.cells()[&north], wall);
+    e.history(false);
+    assert_eq!(opening::width(e.cells(), p), 3);
+    let mut loaded = Editor::new();
+    loaded.load(&e.encode()).unwrap();
+    loaded.switch_map(1);
+    loaded.brush = 389;
+    loaded.tool = Tool::Paint;
+    loaded.paint(p);
+    assert!(!loaded.passable(north));
+    loaded.tool = Tool::Erase;
+    loaded.paint(p);
+    assert_eq!(opening::width(loaded.cells(), p), 3);
+    assert!(loaded.passable(north));
+    loaded.paint(p);
+    assert_eq!(loaded.cells()[&south], wall);
+    assert_eq!(loaded.cells()[&north], wall);
+    assert_eq!(loaded.cells()[&p].wall, None);
+}
+
+#[test]
+fn opening_keeps_the_link_when_widened_or_removed() {
+    let mut e = Editor::crypt_fixture();
+    let door = [0, -4];
+    let mut gate = e.cells()[&[0, 8]].gate.unwrap();
+    gate.walk_in = true;
+    e.cells_mut().get_mut(&door).unwrap().gate = Some(gate);
+    e.select(door);
+    e.set_frame(Entrance::Plain);
+    assert_eq!(e.cells()[&door].gate, Some(gate));
+    assert!(!e.cells().contains_key(&[1, -4]));
+    e.cells_mut().get_mut(&door).unwrap().facade.entrance = Entrance::Auto;
+    e.set_frame(Entrance::Plain);
+    assert_eq!(e.cells()[&door].object, Some(389));
+    e.set_frame(Entrance::Lintel);
+    e.change_width(1);
+    e.play();
+    e.camera.x = 1.;
+    e.camera.y = -3.;
+    e.walk_to(1., -3.4);
+    assert_eq!(e.map().id, gate.map);
+}
+
+#[test]
+fn opening_cannot_overwrite_an_occupied_cell() {
+    let mut e = Editor::crypt_fixture();
+    let p = [0, -4];
+    e.select(p);
+    e.change_width(-1);
+    e.change_width(-1);
+    e.cells_mut().insert(
+        [1, -4],
+        Cell {
+            object: Some(TORCH),
+            ..Cell::default()
+        },
+    );
+    let before = e.encode();
+    e.change_width(1);
+    assert_eq!(e.encode(), before);
+}
+
+#[test]
 #[ignore]
 fn render_authoring_materials() {
     let mut gpu = gpu::Gpu::new(
@@ -567,6 +696,14 @@ fn render_authoring_materials() {
             .save(format!("target/{name}.png"))
             .unwrap();
     };
+    let mut crypt = Editor::crypt_fixture();
+    crypt.mode = Mode::Mixed;
+    crypt.center = [0., -4.];
+    crypt.zoom = 1.5;
+    crypt.floor_action(FloorAction::Toggle);
+    crypt.floor_action(FloorAction::Page(FloorPage::Building));
+    crypt.select([0, -4]);
+    capture(&mut crypt, "openings");
     let mut e = Editor::new();
     write_plans(&e);
     e.mode = Mode::Three;
@@ -578,6 +715,7 @@ fn render_authoring_materials() {
     };
     e.floor_action(FloorAction::Toggle);
     e.floor_action(FloorAction::Page(FloorPage::Building));
+    e.mode = Mode::Three;
     e.select([6, 2]);
     e.center = [5., 2.];
     e.zoom = 2.2;
@@ -633,6 +771,8 @@ doors after adding the interiors. For a hand-built valley, start with
 one solid outdoor room. Enter heights before cutting the holes. Turn
 on Auto rock on cliffs in Paint tiles and use Radius 1 for the grid.
 In Crypt, choose Map > Ceilings, tile #171 and No beams.
+After placing the door at (0,-4), choose Floors > Building > Arch.
+Press + twice to cut a three-tile opening centered on that door.
 On Tavern Ground, apply Double height to the hall before the flights.
 Build the gallery and basement first. Add stairs at (-4,0) and (-3,0)
 on Ground and a ramp at (5,4) on Floor -1, all heading north.
@@ -691,9 +831,14 @@ in order using Select. See the guide for styles and transitions.
             for z in top..=bottom {
                 write!(out, "{z:>4}   ").unwrap();
                 for x in left..=right {
-                    out.push(cells.get(&[x, z]).map_or('.', |c| {
-                        letters[ids.iter().position(|&f| f == c.floor).unwrap()] as char
-                    }));
+                    out.push(
+                        cells
+                            .get(&[x, z])
+                            .filter(|c| c.wing.is_none())
+                            .map_or('.', |c| {
+                                letters[ids.iter().position(|&f| f == c.floor).unwrap()] as char
+                            }),
+                    );
                 }
                 out.push('\n');
             }
@@ -794,7 +939,7 @@ fn material_edits_keep_the_door_and_target_one_entrance() {
     loaded.load(&e.encode()).unwrap();
     assert_eq!(loaded.cells()[&p], c);
     click_action(&mut e, floor(FloorAction::ResetTiles));
-    assert_eq!(e.cells()[&p].facade.tiles.arch, FLOOR);
+    assert_eq!(e.cells()[&p].facade.tiles.arch, WALL);
     assert_eq!(e.cells()[&p].facade.tiles.roof, 113);
     e.history(false);
     assert_eq!(e.cells()[&p], c);

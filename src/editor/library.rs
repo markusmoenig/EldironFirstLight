@@ -603,11 +603,13 @@ impl Editor {
             self.message("Choose an actor or item to place");
             return;
         }
-        if !self
-            .cells()
-            .get(&p)
-            .is_some_and(|c| c.wall.is_none() && c.gate.is_none() && c.object.is_none())
-        {
+        if !self.cells().get(&p).is_some_and(|c| {
+            c.wall.is_none()
+                && c.gate.is_none()
+                && c.object.is_none()
+                && c.wing.is_none()
+                && !c.facade.entrance.frame()
+        }) {
             self.message("Choose an empty floor tile");
             return;
         }

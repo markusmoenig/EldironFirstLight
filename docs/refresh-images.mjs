@@ -18,7 +18,7 @@ const captures = {
   render_event_graph: ['event-graph', 'vault-graph'],
   render_crypt_encounter: ['crypt-encounter', 'crypt-rules'],
   terrain_previews: ['valley', 'terrain-paint', 'under-bridge'],
-  render_authoring_materials: ['timber-house', 'house-materials', 'fencing', 'door-landing'],
+  render_authoring_materials: ['openings', 'timber-house', 'house-materials', 'fencing', 'door-landing'],
   render_tavern: ['tavern', 'gallery', 'tavern-plan'],
   render_overland: ['map-settings', 'overland-dusk'],
   render_overland_header: ['overland-header'],

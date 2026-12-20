@@ -9,6 +9,8 @@ doors after adding the interiors. For a hand-built valley, start with
 one solid outdoor room. Enter heights before cutting the holes. Turn
 on Auto rock on cliffs in Paint tiles and use Radius 1 for the grid.
 In Crypt, choose Map > Ceilings, tile #171 and No beams.
+After placing the door at (0,-4), choose Floors > Building > Arch.
+Press + twice to cut a three-tile opening centered on that door.
 On Tavern Ground, apply Double height to the hall before the flights.
 Build the gallery and basement first. Add stairs at (-4,0) and (-3,0)
 on Ground and a ramp at (5,4) on Floor -1, all heading north.

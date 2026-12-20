@@ -1,7 +1,7 @@
 ---
 title: Building a gallery
 sidebar_label: Floors, stairs and ceilings
-description: Change dungeon ceilings, paint beams and open skylights. Build stairs, a gallery, roofs, fences and railings.
+description: Change dungeon ceilings, paint beams and open skylights. Build arches, double doors, stairs, a gallery, roofs, fences and railings.
 ---
 
 Open **Tavern** in the bottom map strip. Use the right arrow to see more maps. Switch between **Ground** and **Floor +1** to see how the gallery overlaps the hall.
@@ -76,6 +76,22 @@ To match an existing fence, choose the compass direction, press **Sample** and c
 
 Painted edges save with the map. The current brush choices are temporary. Picking a different post leaves earlier strokes alone.
 
+## Build an arch or lintel {#openings}
+
+Open **Crypt** in **Plan + 3D**. Click **Floors → Building** and select the door at (0, −4) in Plan. Try the **−** and **+** buttons under **Passage width**. The door changes from a single leaf to a pair as you widen the passage.
+
+<Screenshot file="openings.png" alt="A three-tile arch in the Crypt with the opening shape and passage width controls visible in Building." />
+
+To build your own passage, start with a level floor and room on either side.
+
+1. Open **Floors → Building**. On maps with several storeys, click the current floor name in place of **Floors**. Select a wall, a bare floor tile or a door in Plan.
+2. Choose **Arch** for a curved top or **Lintel** for a straight one. Cutting a wall leaves a floor under the opening. An indoor door set to **Auto** already has an arch. For a timber or outdoor stone entrance, use the **Entrance** arrows to switch to **Arch** or **Lintel**.
+3. Set **Front faces** while the opening is one tile wide. Doors swing away from this side. A north or south facing opening widens east first, then west. An east or west facing opening widens south first, then north.
+4. Increase **Passage width** to two or three tiles. The editor can cut through side walls and fill gaps in the floor. Clear any objects in the way first. Click any part of the opening to select it. Narrow it to one tile to rotate it.
+5. Leave the passage open or place a tile from **Doors** on the original square. Both leaves share the same lock, events and map link.
+
+Narrowing restores the side walls. **Remove frame** leaves the original square open and keeps any door and link there. To keep the arch and remove the door, use **Erase** once on the door. Use **Undo** to restore the original cut.
+
 ## Dress a doorway
 
 Choose **Building** and click a door in Plan. Set the entrance type and facing. For a timber frontage, change the roof, windows and inn sign. The [tavern recipe](./authoring.md) shows the solid wall footprint and where the barrels go.
@@ -93,7 +109,7 @@ With the door selected, open **Building → Materials…**. Pick a part on the r
 | Infill and Trim | Panel above the doorway, beams, frames and eaves. |
 | Window, Panes and Sill | Window tile, four bright inserts and the ledge beneath. Switch **Panes off** if the artwork already contains its own glass. |
 | Sign and Backing | Emblem and the board beneath it. Try Green Potion (`#427`) for an apothecary. |
-| Stone and Arch | Outdoor stone portal and indoor arch backing, then the individual indoor arch blocks. |
+| Stone and Arch | **Stone** covers the portal or wall above an opening. **Arch** supplies the blocks for both shapes. The default wall (`#171`) supplies several different stones. For a custom tile, draw a single block. |
 
 If a part is hidden, use **Back** to check the entrance, roof, windows and inn sign. A flat roof hides the gable. To build a timber-style roof over other wall tiles, choose **Timber** for the entrance and keep the footprint solid. Use **Edges → Wall** to paint the outer walls themselves.
 

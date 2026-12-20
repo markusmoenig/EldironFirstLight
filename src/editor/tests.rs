@@ -3025,12 +3025,11 @@ fn render_libraries() {
     capture(&mut e, "tavern-trade");
     let mut test = Editor::crypt_fixture();
     test.play();
-    test.camera = Arrival {
-        level: 0,
-        point: [0, -4],
-        facing: 0,
-    }
-    .camera();
+    test.camera.y = -3.;
+    test.interact();
+    assert!(test.passable([0, -4]));
+    test.walk_to(0., -4.);
+    assert_eq!(test.camera.point(), [0, -4]);
     test.playing.as_mut().unwrap().player.spells.insert(100);
     test.play_cmd(adventure::Cmd::Aim(100));
     assert!(test.playing.as_ref().unwrap().adventure.aim.is_some());

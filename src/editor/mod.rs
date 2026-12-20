@@ -8,6 +8,7 @@ mod ceiling;
 #[cfg(feature = "desktop")]
 mod checkpoint;
 mod landscape;
+mod opening;
 #[cfg(feature = "desktop")]
 mod room;
 mod setup;
@@ -691,6 +692,7 @@ impl Editor {
                         .is_some_and(|id| !project.styles.contains(id))
                     || !m.has_level(m.arrival.level)
                     || !m.clearance_ok()
+                    || !m.valid_openings(valid)
                     || m.storeys
                         .keys()
                         .any(|l| *l == 0 || l.unsigned_abs() > LIMIT as u16)
@@ -1099,6 +1101,7 @@ impl Editor {
         self.light = Light::default();
     }
     fn select(&mut self, p: Point) {
+        let p = opening::anchor(self.cells(), p);
         self.events.reset();
         self.events.layer = events::Layer::Object;
         self.selected = None;
@@ -1153,11 +1156,13 @@ impl Editor {
         self.tool = Tool::Paint;
     }
     fn move_object(&mut self, from: Point, to: Point) {
-        if !self
-            .cells()
-            .get(&to)
-            .is_some_and(|c| c.wall.is_none() && c.gate.is_none() && c.object.is_none())
-        {
+        if !self.cells().get(&to).is_some_and(|c| {
+            c.wall.is_none()
+                && c.gate.is_none()
+                && c.object.is_none()
+                && c.wing.is_none()
+                && !c.facade.entrance.frame()
+        }) {
             self.message("Choose an empty floor tile");
             return;
         }
@@ -1203,6 +1208,20 @@ impl Editor {
             p = face;
         }
         let mut c = self.cells().get(&p).copied().unwrap_or_default();
+        if c.wing.is_some() {
+            self.message("Select the opening in Building to change its width");
+            return;
+        }
+        let frame = c.facade.entrance.frame();
+        if frame && self.tool == Tool::Erase && c.object.is_none() && c.tile.is_none() {
+            self.remove_frame(p);
+            return;
+        }
+        if frame && self.tool != Tool::Erase && !self.lib.is_door(id) && !self.lib.ground_brush(id)
+        {
+            self.message("Remove the frame in Building first");
+            return;
+        }
         if self.tool == Tool::Erase {
             if c.tile.take().is_some() {
                 self.cells_mut().insert(p, c);
@@ -1238,7 +1257,9 @@ impl Editor {
         let changing_door = old.is_some_and(|id| self.lib.is_door(id))
             && c.object.is_some_and(|id| self.lib.is_door(id));
         if c.object != old && !changing_door {
-            c.facade = Facade::default();
+            if !frame {
+                c.facade = Facade::default();
+            }
             c.binding = None;
             c.fixture = Default::default();
         }
