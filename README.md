@@ -10,6 +10,6 @@ So I’ve decided to focus Eldiron on first-person RPGs. With **First Light**, I
 
 ## Supporting Eldiron
 
-Thank you to everyone who supports First Light through the [Eldiron Patreon](https://www.patreon.com/eldiron). Every purchase of Ultimate RPG Creator also helps fund Eldiron.
+You can support First Light through [Patreon](https://www.patreon.com/eldiron), [GitHub Sponsors](https://github.com/sponsors/markusmoenig) or a one-time [PayPal donation](https://paypal.me/markusmoenigos). Every purchase of Ultimate RPG Creator also helps fund Eldiron.
 
 If you’ve contributed more than $20 to Eldiron on Patreon, contact me on the [Eldiron Discord](https://discord.gg/ZrNj6baSZU) to claim your free Ultimate RPG Creator license.
