@@ -160,6 +160,9 @@ function Downloads() {
     <section id="downloads" className={css.downloads} aria-labelledby="downloads-title">
       <h2 id="downloads-title">Download First Light</h2>
       <p>Free development builds · Keep a backup of your projects while the file format evolves.</p>
+      {desktopRelease && desktopRelease.version !== '0.3.0' && (
+        <p>Using 0.3.0 or earlier on Windows or portable Linux? Download the latest version here once to resume automatic updates.</p>
+      )}
       <div className={css.platforms} data-mac={Boolean(macRelease && desktopRelease)}>
         {macRelease && (
           <div>

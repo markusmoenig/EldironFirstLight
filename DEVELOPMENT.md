@@ -116,6 +116,8 @@ The [concept](CONCEPT.md) describes the wider design. The bundled Roboto and Cin
 
 The [release instructions](docs/README.md#publish-desktop-downloads) cover GitHub Actions, signing and Pages. Run `cargo test --lib -- updates::tests menu::tests` to check the updater and keyboard dispatch. The portable Windows and Linux editors check signed releases at startup. Debian installations use APT.
 
+Run `bash packaging/test-clipboard.sh` on Linux as a regular user with xvfb, xauth, xclip, sway and wl-clipboard installed. It exchanges PNG frames and UTF-8 text with other processes on isolated X11 and Wayland displays. Run `FL_VERIFY_LIVE_UPDATES=1 cargo test --locked --lib -- published_updates_match --ignored --nocapture` to verify both published portable binaries against the signed feed without installing them.
+
 Keep [editor commands](src/editor/menu.rs), the Xcode command groups in [EditorApp.swift](apple/EditorApp.swift) and the [shortcut reference](docs/how-to/editor.md#menus-and-shortcuts) together. Use `section` for the first command after a separator and mirror that boundary with `Divider()` in SwiftUI. AppKit and the Windows/Linux menu read `Item::separator_before`. The Swift host sends shortcuts through the same Rust dispatch via `fl_shortcut`.
 
 ### Direct Mac distribution

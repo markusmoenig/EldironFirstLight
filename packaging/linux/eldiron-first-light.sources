@@ -1,5 +1,5 @@
 Types: deb
-URIs: https://markusmoenig.github.io/EldironFirstLight/downloads/desktop/
+URIs: https://eldiron.com/downloads/desktop/
 Suites: ./
 Architectures: amd64
 Signed-By: /etc/apt/keyrings/eldiron-first-light.gpg

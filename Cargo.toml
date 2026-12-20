@@ -1,11 +1,11 @@
 [package]
 name = "eldiron-first-light"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-description = "First-person and isometric RPG maker with a native Rust and wgpu editor"
+description = "First-person, 2.5D top-down and isometric RPG maker with a native Rust and wgpu editor"
 repository = "https://github.com/markusmoenig/EldironFirstLight"
-homepage = "https://markusmoenig.github.io/EldironFirstLight/"
+homepage = "https://eldiron.com/"
 include = ["/src/**", "/assets/**", "/examples/**", "/build.rs", "/README.md", "/LICENSE-*", "/packaging/update-key.base64", "/apple/Assets.xcassets/AppIcon.appiconset/Mac-256@1x.png"]
 
 [lib]
@@ -51,6 +51,7 @@ wgpu = { version = "30.0.2", default-features = false, features = ["metal"], opt
 wgpu = { version = "30.0.2", default-features = false, features = ["dx12", "vulkan"], optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+arboard = { version = "3.6", optional = true, features = ["wayland-data-control"] }
 wgpu = { version = "30.0.2", default-features = false, features = ["vulkan", "gles"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]

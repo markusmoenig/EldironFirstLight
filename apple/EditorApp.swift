@@ -149,7 +149,7 @@ final class Session: ObservableObject {
         }
         if cmd == FLNew || cmd == FLBlank { fl_reset(host, cmd == FLBlank); projectURL = nil }
         if cmd == FLGuide {
-            let guide = URL(string: "https://markusmoenig.github.io/EldironFirstLight/guide/")!
+            let guide = URL(string: "https://eldiron.com/guide/")!
             #if os(macOS)
             NSWorkspace.shared.open(guide)
             #else
@@ -536,7 +536,7 @@ struct EditorCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             command("Creator’s Guide", "/")
-            Link("Downloads and Updates", destination: URL(string: "https://markusmoenig.github.io/EldironFirstLight/#downloads")!)
+            Link("Downloads and Updates", destination: URL(string: "https://eldiron.com/#downloads")!)
         }
     }
 }

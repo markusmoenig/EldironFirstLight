@@ -45,6 +45,8 @@ The First Light humanoids with twelve poses also have these four clips. The sixt
 3. Edit the image in a pixel editor. Keep its dimensions and copy the result back to the clipboard.
 4. Click **Paste**. Restart the preview and watch the frame in motion.
 
+On Linux, First Light supports clipboard images and text on X11 and on Wayland desktops with the data-control protocol. If your compositor lacks that protocol, you can use XWayland.
+
 The replacement affects that brush and frame everywhere in this project. **Undo** restores the previous version. Save the project to keep the edit. The original PNG files stay untouched. When you switch sets, First Light fits your replacement to the new frame for display. Switch back and the original pasted pixels are still there.
 
 For a color change across all frames, try an [Artwork color rule](./styles.md#choose-where-to-apply-color).

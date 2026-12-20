@@ -9,6 +9,8 @@ Choose a [desktop download](/#downloads) for your platform. The Mac build suppor
 
 ## Windows and portable Linux
 
+**Upgrading from 0.3.0 or earlier?** The update service moved to eldiron.com. Download version 0.3.1 or later once from [Downloads](/#downloads) and extract it into a new folder. Open the new copy to resume automatic checks.
+
 - **Windows** — Extract the ZIP to a folder you can write to. Open **Eldiron First Light.exe**.
 - **Linux** — Extract the portable archive in your home directory. Open the extracted folder and run `./bin/eldiron-first-light`.
 

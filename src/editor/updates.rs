@@ -8,7 +8,7 @@ pub(super) enum UpdateAction {
     Site,
     Apt,
     LinuxGuide,
-    Journal,
+    News,
 }
 impl UpdateAction {
     pub(super) fn label(self) -> &'static str {
@@ -20,7 +20,7 @@ impl UpdateAction {
             Self::Site => "Downloads",
             Self::Apt => "APT instructions",
             Self::LinuxGuide => "Linux updates",
-            Self::Journal => "Journal",
+            Self::News => "News",
         }
     }
 }
@@ -40,7 +40,7 @@ use std::{
 };
 use tempfile::TempDir;
 
-const BASE: &str = "https://markusmoenig.github.io/EldironFirstLight/downloads/desktop/";
+const BASE: &str = "https://eldiron.com/downloads/desktop/";
 const MAX_SIZE: u64 = 256 * 1024 * 1024;
 const INVALID: &str = "Update verification failed. Nothing was installed.";
 const OFFLINE: &str = "Could not reach the update service. Try again later.";
@@ -98,7 +98,9 @@ fn verify(bytes: &[u8], key: &[u8], current: &Version, windows: bool) -> Result<
 fn fetch(file: &str, timeout: u64) -> Result<ureq::Body> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .https_only(true)
-        .max_redirects(0)
+        // Hosting moves can redirect the feed and the binaries independently.
+        // Keep HTTPS on every hop and verify the signed payload before installing.
+        .max_redirects(3)
         .timeout_connect(Some(Duration::from_secs(5)))
         .timeout_global(Some(Duration::from_secs(timeout)))
         .build()
@@ -115,6 +117,13 @@ fn fetch(file: &str, timeout: u64) -> Result<ureq::Body> {
 }
 
 fn check() -> Result<Option<Release>> {
+    check_for(
+        &Version::parse(env!("CARGO_PKG_VERSION")).unwrap(),
+        cfg!(windows),
+    )
+}
+
+fn check_for(version: &Version, windows: bool) -> Result<Option<Release>> {
     let bytes = fetch("update.json", 12)?
         .into_with_config()
         .limit(16 * 1024)
@@ -123,12 +132,7 @@ fn check() -> Result<Option<Release>> {
     let key = STANDARD
         .decode(include_str!("../../packaging/update-key.base64").trim())
         .map_err(|_| INVALID)?;
-    verify(
-        &bytes,
-        &key,
-        &Version::parse(env!("CARGO_PKG_VERSION")).unwrap(),
-        cfg!(windows),
-    )
+    verify(&bytes, &key, version, windows)
 }
 
 fn unpack(source: impl Read, mut output: impl Write, artifact: &Artifact) -> Result<()> {
@@ -344,7 +348,7 @@ impl Updates {
                         Install,
                     ),
                 };
-                return (title, message, vec![primary, Journal, Later]);
+                return (title, message, vec![primary, News, Later]);
             }
         };
         (title, message, vec![Close])
@@ -367,23 +371,17 @@ impl Updates {
                     self.state = State::Failed("Update cancelled.");
                 }
             }
-            Journal => {
-                let _ =
-                    webbrowser::open("https://markusmoenig.github.io/EldironFirstLight/journal/");
+            News => {
+                let _ = webbrowser::open("https://eldiron.com/news/");
             }
             Site => {
-                let _ =
-                    webbrowser::open("https://markusmoenig.github.io/EldironFirstLight/#downloads");
+                let _ = webbrowser::open("https://eldiron.com/#downloads");
             }
             Apt if self.method == UpdateMethod::Apt => {
-                let _ = webbrowser::open(
-                    "https://markusmoenig.github.io/EldironFirstLight/guide/updates/#debian-and-ubuntu",
-                );
+                let _ = webbrowser::open("https://eldiron.com/guide/updates/#debian-and-ubuntu");
             }
             LinuxGuide => {
-                let _ = webbrowser::open(
-                    "https://markusmoenig.github.io/EldironFirstLight/guide/updates/#other-linux-packages",
-                );
+                let _ = webbrowser::open("https://eldiron.com/guide/updates/#other-linux-packages");
             }
             Install if self.method == UpdateMethod::InApp => {
                 if let State::Available(release) = &self.state {
@@ -503,6 +501,20 @@ mod tests {
     use super::*;
     use ring::signature::{Ed25519KeyPair, KeyPair};
     use serde_json::json;
+
+    #[test]
+    #[ignore = "Live release smoke test. Set FL_VERIFY_LIVE_UPDATES to fetch both signed downloads."]
+    fn published_updates_match_the_pinned_key_and_binaries() {
+        if std::env::var_os("FL_VERIFY_LIVE_UPDATES").is_none() {
+            return;
+        }
+        for (windows, file) in [(true, "windows.gz"), (false, "linux.gz")] {
+            let release = check_for(&Version::new(0, 0, 0), windows).unwrap().unwrap();
+            let input = fetch(file, 300).unwrap().into_reader().take(MAX_SIZE);
+            unpack(input, io::sink(), &release.artifact).unwrap();
+            eprintln!("Verified {file} for {}", release.version);
+        }
+    }
 
     #[test]
     fn signed_versions_choose_the_correct_platform_and_reject_tampering() {

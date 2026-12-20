@@ -112,7 +112,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/lists/partial"
           root="$RUNNER_TEMP/package"
           dpkg-deb --extract "$dir/eldiron-first-light_amd64.deb" "$root"
-          sed "s|https://markusmoenig.github.io/EldironFirstLight/downloads/desktop/|file:$dir/|;s|/etc/apt/keyrings|$root/etc/apt/keyrings|" \
+          sed "s|https://eldiron.com/downloads/desktop/|file:$dir/|;s|/etc/apt/keyrings|$root/etc/apt/keyrings|" \
             "$root/etc/apt/sources.list.d/eldiron-first-light.sources" > "$RUNNER_TEMP/test.sources"
           opts=(-o Dir::Etc::sourcelist="$RUNNER_TEMP/test.sources" -o Dir::Etc::sourceparts=- -o Dir::State::lists="$RUNNER_TEMP/lists")
           apt-get "${opts[@]}" update

@@ -166,9 +166,7 @@ impl App {
             }
             Command::Quit => self.quitting = self.can_leave(),
             Command::Guide => {
-                if webbrowser::open("https://markusmoenig.github.io/EldironFirstLight/guide/")
-                    .is_err()
-                {
+                if webbrowser::open("https://eldiron.com/guide/").is_err() {
                     self.editor.message("Could not open the guide");
                 }
             }
@@ -410,4 +408,89 @@ impl ApplicationHandler<(char, bool)> for App {
         }
         event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_draw.unwrap_or(next)));
     }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+#[ignore = "Requires a disposable clipboard. Run packaging/test-clipboard.sh on Linux."]
+fn linux_desktop_clipboard() {
+    use std::io::Write;
+    use std::process::{Command as Process, Stdio};
+
+    let wayland = match std::env::var("FL_CLIPBOARD_TEST").as_deref() {
+        Ok("wayland") => true,
+        Ok("x11") => false,
+        _ => return,
+    };
+    assert_eq!(std::env::var_os("WAYLAND_DISPLAY").is_some(), wayland);
+    assert_eq!(std::env::var_os("DISPLAY").is_none(), wayland);
+    // Exchange data with a second process. A same-process round trip can
+    // otherwise succeed entirely in the clipboard library's local cache.
+    let client = |image: bool, read: bool| {
+        let mime = if image {
+            "image/png"
+        } else if wayland {
+            "text/plain;charset=utf-8"
+        } else {
+            "UTF8_STRING"
+        };
+        if wayland {
+            let mut cmd = Process::new(if read { "wl-paste" } else { "wl-copy" });
+            if read {
+                cmd.arg("--no-newline");
+            }
+            cmd.args(["--type", mime]);
+            cmd
+        } else {
+            let mut cmd = Process::new("xclip");
+            cmd.args([
+                "-selection",
+                "clipboard",
+                "-target",
+                mime,
+                if read { "-out" } else { "-in" },
+            ]);
+            cmd
+        }
+    };
+    let read = |image| {
+        let out = client(image, true).output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        out.stdout
+    };
+    let write = |image, bytes: &[u8]| {
+        let mut child = client(image, false).stdin(Stdio::piped()).spawn().unwrap();
+        child.stdin.take().unwrap().write_all(bytes).unwrap();
+        assert!(child.wait().unwrap().success());
+    };
+    let mut app = App::default();
+    let mut frame = app.editor.copy();
+    app.shortcut('c', false);
+    assert_eq!(
+        image::load_from_memory(&read(true)).unwrap().into_rgba8(),
+        frame
+    );
+    frame.put_pixel(0, 0, image::Rgba([42, 90, 180, 123]));
+    let mut png = std::io::Cursor::new(Vec::new());
+    frame.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    write(true, png.get_ref());
+    app.shortcut('v', false);
+    assert_eq!(app.editor.copy(), frame);
+
+    app.shortcut('f', false);
+    assert!(app.editor.searching());
+    app.editor.insert_text("Torch");
+    app.shortcut('a', false);
+    app.shortcut('x', false);
+    assert_eq!(read(false), b"Torch");
+    write(false, "Café".as_bytes());
+    app.shortcut('v', false);
+    app.shortcut('a', false);
+    assert_eq!(app.editor.selected_text(), "Café");
+    app.shortcut('c', false);
+    assert_eq!(read(false), "Café".as_bytes());
 }
