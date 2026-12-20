@@ -4,7 +4,7 @@ function release(platform) {
   const manifest = new URL('./static/downloads/' + platform + '/manifest.json', import.meta.url);
   return existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) : null;
 }
-const site = new URL(process.env.SITE_URL || 'http://localhost:3000/');
+const site = new URL(process.env.SITE_URL || 'https://eldiron.com/');
 
 const imageAlt = 'Eldiron: First Light — the timber Tavern and a torchlit bridge in Overland at dusk.';
 

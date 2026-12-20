@@ -1,6 +1,6 @@
 # Eldiron: First Light
 
-I want making a world to be as much fun as exploring it. In [Eldiron: First Light](https://markusmoenig.github.io/EldironFirstLight/), you can draw a room, put a torch beside the door and step inside to see how far the light reaches.
+I want making a world to be as much fun as exploring it. In [Eldiron: First Light](https://eldiron.com/), you can draw a room, put a torch beside the door and step inside to see how far the light reaches.
 
 For more than five years I tried to make Eldiron a general-purpose RPG creator that could do everything for everyone. I’ve given up on the “everything” part.
 

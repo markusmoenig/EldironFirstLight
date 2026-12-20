@@ -1,12 +1,12 @@
 # Eldiron: First Light website
 
-The [First Light website](https://markusmoenig.github.io/EldironFirstLight/) uses Docusaurus. The checked-in images and fonts let you build and read it without a Rust checkout of RPGCore, a GPU or a running editor.
+The [First Light website](https://eldiron.com/) uses Docusaurus. The checked-in images and fonts let you build and read it without a Rust checkout of RPGCore, a GPU or a running editor.
 
 ## Publish on GitHub Pages
 
-The [First Light website workflow](../.github/workflows/docs.yml) builds on pushes to `main` and can also run manually from GitHub Actions. Only `main` deploys. GitHub Pages serves the contents of `docs/build/` under `/EldironFirstLight/`. The workflow sets `SITE_URL` to the public URL, including its trailing slash. Local previews default to the root path.
+The [First Light website workflow](../.github/workflows/docs.yml) builds on pushes to `main` and can also run manually from GitHub Actions. Only `main` deploys. GitHub Pages serves the contents of `docs/build/` at the root of `https://eldiron.com/`. The workflow sets `SITE_URL` to the public URL, including its trailing slash. Local previews default to the root path.
 
-To check the Pages build locally from `docs/`, run `SITE_URL=https://markusmoenig.github.io/EldironFirstLight/ npm run build` after installing dependencies.
+To check the Pages build locally from `docs/`, run `SITE_URL=https://eldiron.com/ npm run build` after installing dependencies.
 
 ## Preview
 
@@ -60,11 +60,11 @@ The site bundles the editor fonts with their OFL notices under `static/fonts/`. 
 1. Set the new version in `Cargo.toml` and update `Cargo.lock`. The editor offers an update only when the version increases. Keep the release notes in News.
 2. Push a matching tag such as `rust-v0.1.0`, or run **First Light desktop builds** on `main` with **Update the website downloads** selected. Leave the box clear for a test build that only uploads workflow artifacts.
 3. The workflow tests and packages both platforms, signs the update metadata and APT index, tests the repository with APT and replaces `website-desktop.zip` on the rolling `website-desktop-downloads` release. It then triggers **First Light website** on `main`.
-4. Check the [download buttons](https://markusmoenig.github.io/EldironFirstLight/#downloads), checksums and **File → Check for Updates…**. Ordinary site deployments reuse the current bundle. Before the first release the site omits the file links.
+4. Check the [download buttons](https://eldiron.com/#downloads), checksums and **File → Check for Updates…**. Ordinary site deployments reuse the current bundle. Before the first release the site omits the file links.
 
 The publish job requires the repository secrets `FL_UPDATE_SIGNING_KEY` (Ed25519 PEM) and `FL_APT_SIGNING_KEY` (armored OpenPGP secret key). Keep offline backups. The public keys under `packaging/` are pinned by existing installations. Changing either key requires a migration for installed clients.
 
-For a local preview with downloads, extract the current website bundle into `static/downloads/desktop/` before building the site. The directory is ignored by Git. The updater and APT source use the GitHub Pages project URL, so keep those paths available if the site moves.
+For a local preview with downloads, extract the current website bundle into `static/downloads/desktop/` before building the site. The directory is ignored by Git. The updater and APT source use `https://eldiron.com/downloads/desktop/`, so keep those paths available if the site moves.
 
 If you switch between a local root URL and a project path in `SITE_URL`, run `npx docusaurus clear` before rebuilding. Webpack can otherwise reuse font and image paths from the previous build.
 
@@ -76,4 +76,4 @@ The `mac-release` GitHub environment is limited to `main` and release tags. Its 
 
 The Mac workflow verifies the universal app, signs the app and disk image, waits for Apple, staples the ticket, then signs the DMG and feed for Sparkle. Only verified builds reach the rolling `website-mac-downloads` release. Pages retrieves `website-mac.zip` separately so updating one platform leaves the other downloads intact. For local previews extract that bundle into `static/downloads/mac/`.
 
-Keep the published feed path `/EldironFirstLight/downloads/mac/appcast.xml` available when moving the site. Check the DMG on a clean Mac and choose **Check for Updates…** in a previous release before announcing an update.
+Keep the published feed at `https://eldiron.com/downloads/mac/appcast.xml` available when moving the site. Check the DMG on a clean Mac and choose **Check for Updates…** in a previous release before announcing an update.
