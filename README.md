@@ -1,6 +1,15 @@
-# Eldiron: First Light
+[![Eldiron: First Light — Retro RPG Creator](.github/first-light-banner.png)](https://eldiron.com/)
+
+<p align="center">
+  <a href="https://eldiron.com/#downloads">Downloads</a> ·
+  <a href="https://eldiron.com/guide/">Guide</a> ·
+  <a href="https://eldiron.com/#screenshots">Screenshots</a> ·
+  <a href="https://discord.gg/ZrNj6baSZU">Discord</a>
+</p>
 
 I want making a world to be as much fun as exploring it. In [Eldiron: First Light](https://eldiron.com/), you can draw a room, put a torch beside the door and step inside to see how far the light reaches.
+
+[![The First Light editor with the Crypt floor plan, a torchlit 3D view and the wall torch settings](docs/static/img/mixed.png)](docs/static/img/mixed.png)
 
 For more than five years I tried to make Eldiron a general-purpose RPG creator that could do everything for everyone. I’ve given up on the “everything” part.
 
