@@ -152,6 +152,8 @@ fn render_art_sets() {
     for (classic, name) in [(true, "classic"), (false, "first-light")] {
         e.lib.apply_set(&e.state.project, &mut e.canvas, classic);
         let scene = view::View {
+            angle: Perspective::FirstPerson,
+            zoom: 1.,
             lib: &e.lib,
             rules: &e.state.project.rules,
             map: &e.state.project.maps[e.state.map],

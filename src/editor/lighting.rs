@@ -52,9 +52,13 @@ impl Lighting {
         scene.settings = settings.uniform(style);
         scene.pixel_size = (width / 480.).round().max(1.);
         let camera = view.camera;
-        let [dx, dz] = camera.forward();
-        let (sin, cos) = camera.pitch.sin_cos();
-        scene.forward = [dx * cos, sin, dz * cos, 0.];
+        let ([dx, dz], sin, cos) = view.axes();
+        scene.forward = [
+            dx * cos,
+            sin,
+            dz * cos,
+            if view.angle.orthographic() { 1. } else { 0. },
+        ];
         let [cx, cz] = camera.point();
         let mut lamps = Vec::new();
         let eye = view.map.elevation(camera);
@@ -133,6 +137,8 @@ mod tests {
     fn sample(editor: &Editor) -> Lighting {
         Lighting::new(
             &View {
+                angle: super::super::Perspective::FirstPerson,
+                zoom: 1.,
                 lib: &editor.lib,
                 rules: &editor.state.project.rules,
                 map: editor.map(),

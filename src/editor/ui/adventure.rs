@@ -653,20 +653,13 @@ fn project(view: &View<'_>, r: Rect, p: Point, height: f32) -> Option<[f32; 2]> 
     let camera = view.camera;
     let map = view.map;
     let cell = map.layer(camera.level).get(&p)?;
-    let y = map.floor_at(camera.level, p, *cell, 0., 0.) - map.elevation(camera) + height;
-    let [x, z] = [p[0] as f32 - camera.x, p[1] as f32 - camera.y];
-    let [dx, dz] = camera.forward();
-    let (sin, cos) = camera.pitch.sin_cos();
-    let forward = x * dx + z * dz;
-    let depth = forward * cos + y * sin;
-    if depth <= 0.04 {
-        return None;
-    }
-    let scale = r.w.min(r.h * 1.6) * 0.61 / depth;
-    Some([
-        r.cx() + scale * (z * dx - x * dz),
-        r.cy() - scale * (y * cos - forward * sin),
-    ])
+    let base = map.floor_at(camera.level, p, *cell, 0., 0.);
+    // Target the upright cutout, while area markers and doors follow the geometry.
+    let sprite = height >= 0. && cell.object.is_some_and(|id| !view.lib.is_door(id));
+    view.projection(r).screen_at(
+        [p[0] as f32, base + height, p[1] as f32],
+        sprite.then_some(base - 1.),
+    )
 }
 impl Panel<'_> {
     pub(super) fn aim(&mut self, view: &View<'_>, r: Rect, id: u32, at: Point, targets: &[Point]) {

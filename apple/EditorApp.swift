@@ -493,25 +493,29 @@ struct EditorCommands: Commands {
         CommandGroup(replacing: .newItem) {
             command("New Project…", "n")
             command("New Blank Project", "n", shift: true)
+            Divider()
             command("Open…", "o")
-        }
-        CommandGroup(replacing: .saveItem) {
+            Divider()
             command("Save", "s")
             command("Save As…", "s", shift: true)
         }
+        CommandGroup(replacing: .saveItem) {}
         CommandGroup(replacing: .undoRedo) {
             command("Undo", "z")
             command("Redo", "z", shift: true)
         }
         CommandGroup(replacing: .pasteboard) {
+            Divider()
             command("Copy Artwork", "c")
             command("Paste", "v")
+            Divider()
             command("Find Brush…", "f")
         }
         CommandGroup(after: .toolbar) {
             command("Plan", "1")
             command("3D", "2")
             command("Plan + 3D", "3")
+            Divider()
             command("Fit Plan", "0")
         }
         CommandMenu("Tools") {
@@ -524,8 +528,10 @@ struct EditorCommands: Commands {
         CommandMenu("Play") {
             command("Play in Editor", "p")
             command("Full Screen Play", "p", shift: true)
+            Divider()
             command("Play Here in Editor", "k")
             command("Full Screen Here", "k", shift: true)
+            Divider()
             command("Stop Play", ".")
         }
         CommandGroup(replacing: .help) {

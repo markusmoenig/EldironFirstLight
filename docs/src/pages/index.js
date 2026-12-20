@@ -8,6 +8,7 @@ import patrons from '../patrons.json';
 import counts from '../library-counts.json';
 import githubSponsors from '../github-sponsors.json';
 import Screenshots from '../components/Screenshots';
+import threeViews from '../three-views.json';
 import css from './index.module.css';
 
 const locations = [
@@ -65,7 +66,7 @@ function CreatorNote() {
 
 const features = [
   ['tiles', 'Built-in tiles', '/guide/artwork/',
-    `Paint with ${counts.brushes} pixel-art brushes in ${counts.categories} categories. Copy a tile or animation frame, edit it and paste it back to replace it across your game.`],
+    `Paint with ${counts.brushes} pixel-art brushes in ${counts.categories} categories. Choose which tiles block movement. Copy a tile or animation frame, edit it and paste it back across your game.`],
   ['actors', 'Actors', '/guide/libraries/',
     `Start with ${counts.actors} actors or create your own. Post a guard at the gate, put a merchant behind the bar or recruit a companion.`],
   ['items', 'Items', '/guide/libraries/#place-an-item',
@@ -273,7 +274,7 @@ export default function Home() {
   links.collectAnchor('world');
   links.collectAnchor('notes-on-ai');
   return (
-    <Layout description="Build a first-person role-playing game with Eldiron: First Light. Visit the starter world, compare rendering styles and read the creator’s guide.">
+    <Layout description="Build a first-person, 2.5D top-down or isometric role-playing game with Eldiron: First Light. Visit the starter world, compare rendering styles and read the creator’s guide.">
       <main className={css.home}>
         <header className={css.hero}>
           <img
@@ -287,7 +288,7 @@ export default function Home() {
           <div className={css.wrap}>
             <div className={css.title}>
               <h1>Eldiron<span>First Light</span></h1>
-              <p>A first-person RPG maker. Paint your world tile by tile, then walk through it.</p>
+              <p>Paint your world tile by tile. Play in <Link to="/guide/perspective/">first person, 2.5D top down or isometric</Link>.</p>
               <div className={css.actions}>
                 <Link className={css.start} to="#downloads"><i aria-hidden="true" />Download</Link>
                 <Link to="/guide/">Open the guide →</Link>
@@ -297,7 +298,14 @@ export default function Home() {
         </header>
         <CreatorNote />
         <Features />
-        <section id="screenshots" className={css.showcase} aria-labelledby="screenshots-title">
+        <section id="screenshots" className={css.showcase} aria-labelledby="views-title">
+          <h2 id="views-title">One scene, three views</h2>
+          <p className={css.comparisonIntro}>
+            The same bridge in Overland at dusk. <Link to="/guide/perspective/#set-the-project-view">Choose a view for your game</Link> and change it on any map.
+          </p>
+          <Screenshots shots={threeViews} comparison />
+        </section>
+        <section className={css.showcase} aria-labelledby="screenshots-title">
           <h2 id="screenshots-title">Screenshots</h2>
           <Screenshots />
         </section>

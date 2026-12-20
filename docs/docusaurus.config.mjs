@@ -21,7 +21,7 @@ const communityLinks = [
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   title: 'Eldiron: First Light',
-  tagline: 'A first-person RPG maker',
+  tagline: 'An RPG maker for first-person, 2.5D top-down and isometric games',
   url: site.origin,
   baseUrl: site.pathname,
   trailingSlash: true,

@@ -17,6 +17,7 @@ pub(super) struct Scene {
 }
 
 pub(super) struct Session {
+    pub view_zoom: f32,
     pub original: Project,
     pub test: playtest::Test,
     pub adventure: adventure::Adventure,
@@ -38,6 +39,7 @@ pub(super) enum Page {
     Main,
     Manage,
     ConfirmDelete,
+    Perspective,
     Ceilings,
     Landing,
 }
@@ -55,6 +57,8 @@ pub(super) enum MapAction {
     Rename,
     Style(i32),
     ProjectStyle(i32),
+    ProjectView(Perspective),
+    MapView(Option<Perspective>),
     Edit,
     Outdoors(bool),
     Kind(TransitionKind),
@@ -125,6 +129,7 @@ impl Editor {
             let mut clock = self.state.project.clock;
             clock.start_ms = self.now_ms();
             self.playing = Some(Session {
+                view_zoom: 1.,
                 original: self.state.project.clone(),
                 adventure: Default::default(),
                 player: self.state.project.rules.spawn().expect("validated player"),
@@ -275,6 +280,7 @@ impl Editor {
                 return;
             }
             Replay => {
+                self.preview_view = None;
                 self.preview = self.resolved();
                 if self.mode == Mode::Plan {
                     self.mode = Mode::Three;
@@ -334,6 +340,14 @@ impl Editor {
                 };
                 self.map_mut().visual.style = next;
                 self.preview = self.resolved();
+            }
+            ProjectView(mode) => {
+                self.preview_view = None;
+                self.state.project.perspective = mode;
+            }
+            MapView(mode) => {
+                self.preview_view = None;
+                self.map_mut().perspective = mode;
             }
             ProjectStyle(delta) => {
                 let book = &mut self.state.project.styles;

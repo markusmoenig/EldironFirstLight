@@ -10,6 +10,8 @@ Open **Tavern** in the bottom map strip. Use the right arrow to see more maps. S
 
 ## Change a dungeon ceiling {#ceilings}
 
+Use [first person](./perspective.md) to inspect the ceiling. The 2.5D and isometric cameras hide it automatically.
+
 Open **Crypt**, switch to **Plan + 3D** and drag upward in the 3D view to look at the stonework. Click **Map → Ceilings** beside the map name. The Crypt uses stone tile `#171`, a height of **2.50** tiles and **No beams**.
 
 <Screenshot file="crypt-ceiling.png" alt="The Crypt in Plan + 3D with the stone ceiling and map settings visible." />

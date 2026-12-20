@@ -62,6 +62,9 @@ pub(super) fn attach(proxy: EventLoopProxy<(char, bool)>) -> Option<EditorMenu> 
         let name = NSString::from_str(name);
         let menu = NSMenu::initWithTitle(mtm.alloc(), &name);
         for command in *items {
+            if command.separator_before {
+                menu.addItem(&NSMenuItem::separatorItem(mtm));
+            }
             let key = command.key.to_string();
             let item = unsafe {
                 NSMenuItem::initWithTitle_action_keyEquivalent(

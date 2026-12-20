@@ -357,6 +357,7 @@ impl Editor {
         valley.id = self.map().id;
         valley.name = self.map().name.clone();
         valley.visual = self.map().visual;
+        valley.perspective = self.map().perspective;
         valley.visual.outdoors = true;
         self.begin();
         *self.map_mut() = valley;

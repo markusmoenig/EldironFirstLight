@@ -145,9 +145,11 @@ fn sky_color(uv: vec2f, pixel: vec2f) -> vec3f {
 fn shade(p: vec3f, kind: u32, art: vec3f, source: vec3f, brightness: f32, screen: vec2f,base:f32,face:vec3f) -> vec3f {
     let local_y=p.y-base;
     if kind == OUTLINE { return scene.inks[0].rgb; }
-    let eye = scene.eye_count.xyz;
-    let distance = max(length(eye - p), 0.001);
-    let ray = (p - eye) / distance;
+    let iso = scene.forward.w > 0.;
+    let offset = p - scene.eye_count.xyz;
+    let distance = select(max(length(offset), 0.001), 42., iso);
+    let ray = select(offset/distance, scene.forward.xyz, iso);
+    let eye = select(scene.eye_count.xyz, p - ray*distance, iso);
     var n = -ray;
     var ambient = vec3f(0.23, 0.40, 0.54);
     var ao = 1.;
@@ -245,7 +247,10 @@ fn shade(p: vec3f, kind: u32, art: vec3f, source: vec3f, brightness: f32, screen
     // them before First Light's ambient light, fog and falloff are applied.
     if scene.lighting.y != 1. { ao = max(0., mix(1., ao, scene.lighting.y)); }
     halo *= scene.lighting.z;
-    let edge = 1. - dot(ray, scene.forward.xyz);
+    // Parallel rays have no angular vignette or perspective falloff.
+    let radial = length(offset.xz);
+    let edge = select(1. - dot(ray, scene.forward.xyz),0.0025*radial*radial,iso);
+    let fog_distance = select(distance, radial*0.54,iso);
     if scene.sky.x>0. {
         let day=scene.sky.y;
         let sunset=4.*day*(1.-day);
@@ -262,21 +267,22 @@ fn shade(p: vec3f, kind: u32, art: vec3f, source: vec3f, brightness: f32, screen
             let outside=light*grass*side*scene.inks[0].rgb*scene.surface.x;
             let lit=albedo*(outside+direct)*ao*brightness+emission+halo;
             let haze=mix(vec3f(0.04,0.09,0.16),vec3f(0.5,0.62,0.63),day);
-            let mist=saturate(scene.air.x*0.76*smoothstep(4.,17.,distance/scene.air.y));
+            let mist=saturate(scene.air.x*0.76*smoothstep(4.,17.,fog_distance/scene.air.y));
             return mix(lit,haze,mist)*(1.-0.24*scene.air.z*smoothstep(0.08,0.4,edge));
         }
         direct+=light*0.25;
-        let s=Surface(art*light,source,kind,brightness*side,ao,distance,edge,vec3f(p.x,local_y,p.z),screen);
+        let s=Surface(art*light,source,kind,brightness*side,ao,fog_distance,edge,vec3f(p.x,local_y,p.z),screen);
         return stylize(s,direct,emission,halo);
     }
     if scene.style != 0u {
-        let s = Surface(art, source, kind, brightness, ao, distance, edge, vec3f(p.x,local_y,p.z), screen);
+        let s = Surface(art, source, kind, brightness, ao, fog_distance, edge, vec3f(p.x,local_y,p.z), screen);
         return stylize(s, direct, emission, halo);
     }
     ambient *= scene.inks[0].rgb * scene.surface.x;
+    if iso { ambient *= 1.28; direct *= 1.15; }
     let lit = albedo * (ambient + direct) * ao * brightness + emission;
     // Keep the foreground clear. Cold mist gathers low in distant rooms.
-    let depth = max(distance / scene.air.y - 3.6, 0.);
+    let depth = max(fog_distance / scene.air.y - 3.6, 0.);
     let mist = 1. - exp(-depth * depth * 0.034 * scene.air.x);
     let haze = scene.inks[1].rgb * (0.81 - 0.34 * local_y);
     let vignette = 1. - 0.48 * scene.air.z * smoothstep(0.04, 0.41, edge);

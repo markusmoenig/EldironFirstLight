@@ -58,10 +58,20 @@ impl Editor {
         let title = |ui: &mut Panel<'_>, y, name: &str| {
             ui.c.text(name, row(y, 27.), 16., Face::Body, GOLD, false)
         };
-        ui.c.text("Map", row(3., 40.), 22., Face::Title, TEXT, false);
+
         use travel::Page;
         let page = self.map_page;
         let nav = |page| Action::MapSettings(MapAction::Page(page));
+        if page == Page::Main {
+            ui.button(
+                rect(x, p.y + 7., w - 153., 32.),
+                nav(Page::Perspective),
+                "View…",
+                false,
+            );
+        } else {
+            ui.c.text("Map", row(3., 40.), 22., Face::Title, TEXT, false);
+        }
         ui.button(
             rect(x + w - 151., p.y + 7., 84., 32.),
             nav(if page == Page::Main {
@@ -107,6 +117,51 @@ impl Editor {
         let half = (w - 4.) / 2.;
         let cell = |i: f32, y| rect(x + i * (half + 4.), p.y + y, half, 35.);
         let settings = Action::MapSettings;
+        if page == Page::Perspective {
+            let project = &self.state.project;
+            title(&mut ui, 98., "Project perspective");
+            for (i, mode) in Perspective::ALL.into_iter().enumerate() {
+                ui.button(
+                    row(130. + i as f32 * 40., 36.),
+                    settings(MapAction::ProjectView(mode)),
+                    mode.label(),
+                    project.perspective == mode,
+                );
+            }
+            ui.c.fill(row(255., 1.), EDGE);
+            title(&mut ui, 266., "This map");
+            for (i, mode) in std::iter::once(None)
+                .chain(Perspective::ALL.map(Some))
+                .enumerate()
+            {
+                ui.button(
+                    row(298. + i as f32 * 40., 36.),
+                    settings(MapAction::MapView(mode)),
+                    mode.map_or("Inherit", Perspective::label),
+                    map.perspective == mode,
+                );
+            }
+            let active = project.perspective_for(self.state.map);
+            ui.c.label(
+                &format!("Play uses {}", active.label()),
+                row(465., 28.),
+                16.,
+                GOLD,
+            );
+            if active.orthographic() {
+                for (i, s) in [
+                    "The arrow shows facing.",
+                    "Drag or A/D to turn.",
+                    "Scroll or pinch to zoom.",
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    ui.c.label(s, row(505. + i as f32 * 26., 26.), 16., MUTED);
+                }
+            }
+            return;
+        }
         if page == Page::Ceilings {
             ui.ceiling_panel(
                 rect(x, p.y + 94., w, p.h - 94.),
@@ -239,14 +294,8 @@ impl Editor {
                 c.wall.is_some()
                     || c.gate.is_some()
                     || c.field == Some(crate::rpg_rules::encounter::Magic::Barrier)
-                    || c.object.is_some_and(|id| {
-                        matches!(id, 25..=27)
-                            || self.lib.is_door(id)
-                            || matches!(
-                                self.lib.rules.get(&id),
-                                Some(Placement::SolidProp | Placement::Chest)
-                            )
-                    })
+                    || self.lib.tile_blocked(&self.state.project, c)
+                    || c.object.is_some_and(|id| self.lib.is_door(id))
             }) || !dest.ground(a.level, a.point).walkable()
             {
                 "Check blocked landing"

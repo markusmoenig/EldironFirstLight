@@ -6,6 +6,7 @@ pub struct Item {
     pub title: &'static str,
     pub key: char,
     pub shift: bool,
+    pub separator_before: bool,
     action: Action,
 }
 
@@ -14,6 +15,7 @@ const fn item(title: &'static str, key: char, action: Action) -> Item {
         title,
         key,
         shift: false,
+        separator_before: false,
         action,
     }
 }
@@ -24,26 +26,33 @@ const fn shifted(title: &'static str, key: char, action: Action) -> Item {
     }
 }
 
+const fn section(title: &'static str, key: char, action: Action) -> Item {
+    Item {
+        separator_before: true,
+        ..item(title, key, action)
+    }
+}
+
 pub const GROUPS: &[(&str, &[Item])] = &[
     (
         "File",
         &[
             item("New Project…", 'n', Action::Launch(Some(Launch::Project))),
             shifted("New Blank Project", 'n', Action::Host(Command::Blank)),
-            item("Open…", 'o', Action::Host(Command::Open)),
-            item("Save", 's', Action::Host(Command::Save)),
+            section("Open…", 'o', Action::Host(Command::Open)),
+            section("Save", 's', Action::Host(Command::Save)),
             shifted("Save As…", 's', Action::Host(Command::SaveAs)),
             #[cfg(all(
                 feature = "desktop",
                 any(test, all(any(windows, target_os = "linux"), target_arch = "x86_64"))
             ))]
-            item(
+            section(
                 "Check for Updates…",
                 'u',
                 Action::Update(UpdateAction::Check),
             ),
             #[cfg(all(feature = "desktop", any(test, not(target_vendor = "apple"))))]
-            item("Quit", 'q', Action::Host(Command::Quit)),
+            section("Quit", 'q', Action::Host(Command::Quit)),
         ],
     ),
     (
@@ -51,9 +60,9 @@ pub const GROUPS: &[(&str, &[Item])] = &[
         &[
             item("Undo", 'z', Action::Host(Command::Undo)),
             shifted("Redo", 'z', Action::Host(Command::Redo)),
-            item("Copy Artwork", 'c', Action::Host(Command::Copy)),
+            section("Copy Artwork", 'c', Action::Host(Command::Copy)),
             item("Paste", 'v', Action::Host(Command::Paste)),
-            item("Find Brush…", 'f', Action::Search),
+            section("Find Brush…", 'f', Action::Search),
         ],
     ),
     (
@@ -62,7 +71,7 @@ pub const GROUPS: &[(&str, &[Item])] = &[
             item("Plan", '1', Action::Mode(Mode::Plan)),
             item("3D", '2', Action::Mode(Mode::Three)),
             item("Plan + 3D", '3', Action::Mode(Mode::Mixed)),
-            item("Fit Plan", '0', Action::Fit),
+            section("Fit Plan", '0', Action::Fit),
         ],
     ),
     (
@@ -88,7 +97,7 @@ pub const GROUPS: &[(&str, &[Item])] = &[
                 'p',
                 Action::Start(PlayMode::Full, Origin::Start),
             ),
-            item(
+            section(
                 "Play Here in Editor",
                 'k',
                 Action::Start(PlayMode::Editor, Origin::Here),
@@ -98,7 +107,7 @@ pub const GROUPS: &[(&str, &[Item])] = &[
                 'k',
                 Action::Start(PlayMode::Full, Origin::Here),
             ),
-            item("Stop Play", '.', Action::Play),
+            section("Stop Play", '.', Action::Play),
         ],
     ),
     (
@@ -253,16 +262,22 @@ impl Editor {
         }
         if let Some(i) = self.menu {
             let items = GROUPS[i].1;
-            let panel = rect(origin, bar.bottom(), 328., items.len() as f32 * 36. + 8.);
+            const ROW: f32 = 36.;
+            const GAP: f32 = 7.;
+            let separators = items.iter().filter(|item| item.separator_before).count();
+            let height = items.len() as f32 * ROW + separators as f32 * GAP + 8.;
+            let panel = rect(origin, bar.bottom(), 328., height);
             self.canvas.fill(panel, rgb(0x172129));
             self.canvas.edge(panel, 1., EDGE);
-            for (j, item) in items.iter().enumerate() {
-                let row = rect(
-                    panel.x + 4.,
-                    panel.y + 4. + 36. * j as f32,
-                    panel.w - 8.,
-                    36.,
-                );
+            let mut y = panel.y + 4.;
+            for item in items {
+                if item.separator_before {
+                    self.canvas
+                        .fill(rect(panel.x + 9., y + 3., panel.w - 18., 1.), EDGE);
+                    y += GAP;
+                }
+                let row = rect(panel.x + 4., y, panel.w - 8., ROW);
+                y = row.bottom();
                 let enabled = item.enabled(self);
                 if enabled && row.has(self.mouse) {
                     self.canvas.fill(row, rgb(0x34434f));
@@ -341,6 +356,7 @@ mod tests {
         let mut e = Editor::new();
         let mut keys = BTreeSet::new();
         for (_, items) in GROUPS {
+            assert!(!items[0].separator_before);
             for it in *items {
                 assert!(keys.insert((it.key, it.shift)));
                 assert_eq!(Item::binding(it.key, it.shift).unwrap().action, it.action);
@@ -376,6 +392,20 @@ mod tests {
         draw(&mut e);
         click(&mut e, Action::Menu(Some(0)));
         draw(&mut e);
+        let row = |key, shift| {
+            e.hits
+                .iter()
+                .find(|hit| hit.action == Action::Shortcut(key, shift))
+                .unwrap()
+                .rect
+        };
+        let save = row('s', false);
+        let save_as = row('s', true);
+        let update = row('u', false);
+        assert_eq!(save.bottom(), save_as.y);
+        assert!(save_as.bottom() < update.y);
+        e.motion([update.cx(), (save_as.bottom() + update.y) / 2.]);
+        assert_eq!(e.hit().unwrap().action, Action::Menu(None));
         click(&mut e, Action::Shortcut('u', false));
         draw(&mut e);
         assert!(e.update_open() && e.hits.iter().all(|h| matches!(h.action, Action::Update(_))));

@@ -310,6 +310,15 @@ const REDO: &[u16] = &[
 const CURSOR: &[u16] = &[
     0x400, 0x600, 0x700, 0x780, 0x7c0, 0x7e0, 0x7f0, 0x7f8, 0x660, 0x430, 0x030, 0x018,
 ];
+const EYE: &[u16] = &[
+    0x1f8, 0x30c, 0x666, 0xcf3, 0x8f1, 0xcf3, 0x666, 0x30c, 0x1f8,
+];
+const ABOVE: &[u16] = &[
+    0xfff, 0x861, 0x861, 0x861, 0x861, 0xfff, 0xfff, 0x861, 0x861, 0x861, 0x861, 0xfff,
+];
+const CUBE: &[u16] = &[
+    0x060, 0x198, 0x606, 0x801, 0xe07, 0x999, 0x861, 0x861, 0x861, 0x666, 0x1f8, 0x060,
+];
 const PAINT: &[u16] = &[
     0x003, 0x007, 0x00e, 0x01c, 0x038, 0x070, 0x060, 0x180, 0x3c0, 0x3c0, 0x780,
 ];
@@ -447,6 +456,7 @@ impl Editor {
             .as_ref()
             .and_then(|s| s.adventure.aim)
             .map(|(id, p)| (id, p, self.spell_targets(id)));
+        let angle = self.view_angle();
         let terrain_settings = self.terrain_settings();
         let mut ui = Panel {
             c: &mut self.canvas,
@@ -473,6 +483,11 @@ impl Editor {
             }
         }
         let view = View {
+            angle,
+            zoom: self
+                .playing
+                .as_ref()
+                .map_or(self.view_zoom, |session| session.view_zoom),
             lib: &self.lib,
             rules: &self.state.project.rules,
             map,
@@ -601,7 +616,11 @@ impl Editor {
                 return;
             }
             ui.c.label(
-                "W / S   Walk     •     A / D   Turn     •     Q / E   Strafe     •     Drag   Look     •     F   Use",
+                if view.angle.orthographic() {
+                    "W / S   Walk     •     A / D   Turn     •     Q / E   Strafe     •     Scroll   Zoom     •     F   Use"
+                } else {
+                    "W / S   Walk     •     A / D   Turn     •     Q / E   Strafe     •     Drag   Look     •     F   Use"
+                },
                 rect(area.x, h - 55., area.w, 40.),
                 18.,
                 TEXT,
@@ -620,17 +639,24 @@ impl Editor {
             world
         };
         if self.mode != Mode::Plan {
-            view.scene(ui.c, world, self.selected, asset);
+            view.scene_with_inset(
+                ui.c,
+                world,
+                self.selected,
+                asset,
+                inset.then_some(plan_area),
+            );
             overlay(ui.c, world, self.entry.as_ref(), now);
             ui.hit(world, Action::Look, "");
             if cfg!(target_os = "ios") {
                 ui.touch_controls(world);
             } else {
-                let width = if inset {
-                    (world.right() - plan_area.right() - 24.).min(441.)
+                let left = if inset {
+                    plan_area.right().max(world.x + 250.)
                 } else {
-                    441.
+                    world.x + 202.
                 };
+                let width = (world.right() - left - 24.).min(441.);
                 let band = rect(
                     world.right() - width - 12.,
                     world.bottom() - 45.,
@@ -640,7 +666,9 @@ impl Editor {
                 if width >= 330. {
                     ui.c.fill(band, [0.01, 0.04, 0.08, 0.8]);
                     ui.c.label(
-                        if width < 420. {
+                        if view.angle.orthographic() {
+                            "W/S Walk   A/D Turn   F Use   Scroll Zoom"
+                        } else if width < 420. {
                             "W/S Walk   A/D Turn   Q/E Strafe   F Use"
                         } else {
                             "W/S  Walk    A/D  Turn    Q/E  Strafe    Drag  Look    F  Use"
@@ -765,11 +793,27 @@ impl Editor {
             ui.c.frame(world);
         }
         {
-            let tools_y = if self.mode == Mode::Plan {
-                world.bottom() - 57.
-            } else {
-                top + 14.
-            };
+            let tools_y = world.bottom() - 57.;
+            let tools_x = world.x + 15.;
+            if self.mode != Mode::Plan {
+                for (i, (choice, icon, hint)) in [
+                    (Perspective::FirstPerson, EYE, "Preview first person"),
+                    (Perspective::TopDown, ABOVE, "Preview 2.5D top down"),
+                    (Perspective::Isometric, CUBE, "Preview isometric"),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    ui.icon(
+                        rect(tools_x + i as f32 * 46., top + 14., 42., 42.),
+                        Action::PreviewView(choice),
+                        icon,
+                        hint,
+                        choice == angle,
+                        false,
+                    );
+                }
+            }
             for (i, (t, shape, label)) in [
                 (
                     Tool::Paint,
@@ -795,7 +839,7 @@ impl Editor {
             .enumerate()
             {
                 ui.icon(
-                    rect(world.x + 15. + i as f32 * 48., tools_y, 43., 42.),
+                    rect(tools_x + i as f32 * 48., tools_y, 43., 42.),
                     Action::Tool(t),
                     shape,
                     label,
@@ -805,7 +849,7 @@ impl Editor {
             }
             if self.mode != Mode::Three {
                 ui.icon(
-                    rect(world.x + 159., tools_y, 43., 42.),
+                    rect(tools_x + 144., tools_y, 43., 42.),
                     Action::Tool(Tool::Room),
                     &[
                         0xfff, 0x801, 0x801, 0x801, 0x801, 0x801, 0x801, 0x801, 0xf0f,
@@ -815,9 +859,9 @@ impl Editor {
                     false,
                 );
             }
-            let select_x = if self.mode == Mode::Three { 159. } else { 207. };
+            let select_x = if self.mode == Mode::Three { 144. } else { 192. };
             ui.icon(
-                rect(world.x + select_x, tools_y, 43., 42.),
+                rect(tools_x + select_x, tools_y, 43., 42.),
                 Action::Tool(Tool::Select),
                 CURSOR,
                 "Select   V",
@@ -1385,6 +1429,24 @@ impl Editor {
         );
         ui.c.fill(rect(p.x + 6., p.y + 52., p.w - 12., 1.6), EDGE);
         let mut y = p.y + 55.;
+        if self.selected.is_none() {
+            let row = rect(x, y + 4., w, 34.);
+            if self.lib.is_wall(self.brush) {
+                ui.c.label("Wall · Always blocking", row, 16., MUTED);
+            } else if self.lib.is_door(self.brush) {
+                ui.c.label("Blocks when closed", row, 16., MUTED);
+            } else {
+                let blocking = self.lib.blocks(&self.state.project, self.brush);
+                ui.c.label("All maps", rect(x, y + 4., w * 0.36, 34.), 16., MUTED);
+                ui.button(
+                    rect(x + w * 0.36, y + 4., w * 0.64, 34.),
+                    Action::ToggleBlocking,
+                    if blocking { "Blocking" } else { "Non-blocking" },
+                    blocking,
+                );
+            }
+            y += 42.;
+        }
         if self.lib.is_light(self.brush) && target.is_none() {
             ui.section(
                 rect(p.x + 7., y, p.w - 14., 43.),
@@ -1714,6 +1776,11 @@ impl Editor {
         let view = View {
             lib: &self.lib,
             rules: &self.state.project.rules,
+            angle: self.state.project.perspective_for(s.map),
+            zoom: self
+                .playing
+                .as_ref()
+                .map_or(self.view_zoom, |session| session.view_zoom),
             map: &self.state.project.maps[s.map],
             camera: s.camera,
             time: now as f32 / 1000.,

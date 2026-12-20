@@ -5,6 +5,7 @@ export default {
     'first-walk',
     'brass-seal',
     'editor',
+    'perspective',
     'libraries',
     'behavior',
     {

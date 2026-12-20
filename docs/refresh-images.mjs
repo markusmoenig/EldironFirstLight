@@ -4,7 +4,11 @@ import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 
 const project = new URL('../', import.meta.url);
+const threeViews = JSON.parse(readFileSync(new URL('./src/three-views.json', import.meta.url), 'utf8'));
 const captures = {
+  render_three_views: ['viewport-cameras', ...threeViews.map(({file}) => file)],
+  render_isometric: ['perspective', 'iso-overland', 'iso-crypt', 'iso-tavern'],
+  render_tile_blocking: ['tile-blocking'],
   render_ceilings: ['crypt-ceiling','ceiling-brush','ceiling-open'],
   render_brass_seal: ['brass-plan', 'brass-graph', 'brass-text', 'brass-editor', 'brass-choice'],
   render_feature_art: ['tiles', 'actors', 'items', 'spells', 'terrain', 'buildings', 'lighting', 'behavior'].map(name => 'feature-' + name),
@@ -49,7 +53,7 @@ copyFileSync(new URL('apple/Assets.xcassets/AppIcon.appiconset/Mac-32@2x.png', p
 const shots = JSON.parse(readFileSync(new URL('./src/screenshots.json', import.meta.url), 'utf8'));
 const thumbnails = new URL('thumbnails/', images);
 mkdirSync(thumbnails, {recursive: true});
-for (const {file} of shots) {
+for (const {file} of [...threeViews, ...shots]) {
   await sharp(fileURLToPath(new URL(file + '.png', images)))
     .resize(720, 450, {fit: 'contain', background: '#0c1117'})
     .webp({quality: 86})

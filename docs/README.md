@@ -33,6 +33,10 @@ Open [the homepage](http://127.0.0.1:3000/) or [the guide](http://127.0.0.1:3000
 
 Run `npm run refresh-images` here after changing the editor or renderer. This step requires the [native build dependencies](../DEVELOPMENT.md) and a GPU. The [refresh script](refresh-images.mjs) runs the relevant Rust tests, copies their PNGs into `static/img/` and refreshes the UI sheet and app icon. Regenerate the app icons first if the lantern changed.
 
+The homepage section **One scene, three views** uses `render_three_views`. That test also renders `viewport-cameras.png` for the guide. Keep the player on the same Overland bridge plank, facing the same way at dusk across all three captures. Frame the overhead shots to include the Tavern entrance and the Traveller. [The comparison list](src/three-views.json) controls their order, captions and thumbnails.
+
+The `render_isometric` test captures the project and map settings plus Overland, Crypt and Tavern through the native camera. Check [Choosing a perspective](how-to/perspective.md) and the gallery when changing camera framing or cutaways.
+
 The homepage header uses the starter camera in Overland at midnight. The `render_overland_header` test captures the scene without the Play interface. The refresh script saves it as a lossless WebP. Keep shading for the title in the homepage CSS so the capture stays unchanged.
 
 The eight feature illustrations use the editor’s own sprite frames. The `render_feature_art` test counts the brushes shown under **Tiles** and the starter definitions. Run `npm run refresh-images` after changing either library to refresh [the counts](src/library-counts.json) and artwork together.

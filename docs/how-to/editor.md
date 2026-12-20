@@ -3,7 +3,7 @@ title: Working in the editor
 description: Switch between Plan and 3D, navigate with the keyboard or trackpad, find brushes and save projects.
 ---
 
-Use **Plan** for the layout, **3D** for the view at eye level and **Plan + 3D** to keep both on screen. **Tab** switches between Plan and 3D.
+Use **Plan** for the layout, **3D** for the [three camera previews](./perspective.md#preview-the-scene) and **Plan + 3D** to keep both on screen. **Tab** switches between Plan and 3D. Find the editing tools at the lower left. The camera icons at the upper left of the scene switch between first person, 2.5D top down and isometric.
 
 In **Plan + 3D**, drag the diagonal arrow at the upper right of the plan. Drag up to make it taller, right to make it wider, or diagonally to change both. The lower-left corner stays put. First Light remembers the size when you switch views during the session.
 
@@ -19,6 +19,7 @@ In Plan, choose **Select** and drag the mint-green player marker to a walkable t
 | Zoom at the pointer | Pinch, scroll the wheel or use ⌘-scroll on Mac |
 | Recenter the plan | **Fit** or **F** in Plan |
 | Walk and turn in 3D | **W/S** to walk, **A/D** to turn, **Q/E** to sidestep |
+| Zoom the isometric or top-down view | Scroll or pinch over the scene |
 | Use a nearby door, chest or character | **F** or tap the prompt in Play |
 | Cast the first known spell | **H** or tap the spell in Play |
 | Inventory, craft, spellbook and journal in Play | **I**, **C**, **B** and **V** |
@@ -32,6 +33,8 @@ Use **Tiles**, **Actors**, **Items** and **Spells** at the top of the left sideb
 ## Work with brushes
 
 Choose **Tiles**. Open **More** beside a category for the full set. Press **/** to search by name, role or ID such as `#43`. Select a brush, then click or drag on the plan. One undo reverses one stroke.
+
+Choose a tile in the library to [change whether it blocks movement](./artwork.md#change-tile-blocking) on every map. Select a placement on the plan to edit its events.
 
 The tools run from left to right in this order.
 
@@ -80,7 +83,7 @@ This prototype has no autosave. Keep a backup of projects you care about while t
 
 ## Menus and shortcuts
 
-The menu bar lists the shortcuts beside each command. Use **⌘** in place of **Ctrl** on Apple keyboards. The single-letter tools above also work without modifiers in Plan.
+The menu bar lists the shortcuts beside each command. In **Play**, the first pair starts at the project start, the second pair starts here and **Stop Play** sits below the last divider. Use **⌘** in place of **Ctrl** on Apple keyboards. The single-letter tools above also work without modifiers in Plan.
 
 | Menu | Commands |
 | --- | --- |

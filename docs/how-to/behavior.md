@@ -128,4 +128,4 @@ Under **Locations**, save the selected cell and storey. A location radius define
 
 Use **Property** or **Inverse property** for a continuously updated effect. A change event can also drive strength from **Previous** or **Current**. **View** follows the player across maps, **Map** stays on the current map, **Location** uses a named area, **Tile** stays where the event ran and **Self** follows its object. Up to 16 effects can overlap. **Clear color FX** removes the selected grade or all effects on that target.
 
-Set map rain, fog and storm intensity in **Rules → Locations** and watch the same properties on a graph. Rain and storm visuals appear outdoors. Fog also works inside. **Set blocking → Tile default** restores ordinary collision rules.
+Set map rain, fog and storm intensity in **Rules → Locations** and watch the same properties on a graph. Rain and storm visuals appear outdoors. Fog also works inside. **Set blocking → Tile default** clears the placement override and uses the [project’s tile settings](./artwork.md#change-tile-blocking) again.

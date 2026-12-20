@@ -1,0 +1,17 @@
+[
+  {
+    "file": "bridge-first-person",
+    "title": "First person",
+    "alt": "From the bridge at dusk, the Crypt gate stands to the left and the timber Tavern to the right."
+  },
+  {
+    "file": "bridge-top-down",
+    "title": "2.5D top down",
+    "alt": "The Traveller stands on the wooden bridge below the torchlit road and the Tavern’s timber facade."
+  },
+  {
+    "file": "bridge-isometric",
+    "title": "Isometric",
+    "alt": "An isometric view of the same bridge, with the Crypt gate on the left and the Tavern on the right."
+  }
+]

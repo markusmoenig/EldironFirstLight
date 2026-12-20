@@ -1,4 +1,4 @@
-.galleryGrid {
+.galleryGrid, .comparison {
   display: grid;
   gap: 1.35rem;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -19,6 +19,14 @@
   color: #dfd6c9;
   line-height: 1.35;
   font-size: .95rem;
+}
+.comparison figcaption {
+  color: var(--ifm-heading-color);
+  font-family: var(--ifm-heading-font-family);
+  font-size: clamp(1.1rem, 1.6vw, 1.4rem);
+}
+@media (max-width: 700px) {
+  .comparison {grid-template-columns: 1fr}
 }
 body:has(.screenshotViewer[open]) {overflow: hidden}
 .screenshotViewer {

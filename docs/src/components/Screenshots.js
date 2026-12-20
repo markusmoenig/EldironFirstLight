@@ -1,9 +1,10 @@
 import React, {useRef, useState} from 'react';
 import useBaseUrl from '@docusaurus/useBaseUrl';
-import shots from '../screenshots.json';
+import gallery from '../screenshots.json';
 import styles from './Screenshots.module.css';
 
-export default function Screenshots() {
+export default function Screenshots({shots = gallery, comparison = false}) {
+  const titleId = React.useId();
   const path = useBaseUrl('/img/');
   const viewer = useRef(null);
   const touch = useRef(null);
@@ -43,7 +44,7 @@ export default function Screenshots() {
 
   return (
     <>
-      <div className={styles.galleryGrid}>
+      <div className={comparison ? styles.comparison : styles.galleryGrid}>
         {shots.map(({file, title, alt}, i) => (
           <figure className={styles.screenshot} key={file}>
             <a href={path + file + '.png'} aria-label={`${title}, view full-size screenshot`} onClick={(event) => open(event, i)}>
@@ -55,7 +56,7 @@ export default function Screenshots() {
         ))}
       </div>
       <dialog ref={viewer} className={styles.screenshotViewer}
-        aria-labelledby="screenshot-title" onClose={() => setIndex(null)}
+        aria-labelledby={titleId} onClose={() => setIndex(null)}
         onClick={(event) => {
           if (event.target === event.currentTarget) event.currentTarget.close();
         }}
@@ -66,7 +67,7 @@ export default function Screenshots() {
           }
         }}>
         <form method="dialog" className={styles.viewerToolbar}>
-          <h3 id="screenshot-title" aria-live="polite">{shot?.title}</h3>
+          <h3 id={titleId} aria-live="polite">{shot?.title}</h3>
           <button>Close</button>
         </form>
         {shot && (

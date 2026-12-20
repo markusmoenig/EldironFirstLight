@@ -1,4 +1,5 @@
 use super::*;
+mod projection;
 mod structure;
 mod timber;
 
@@ -192,6 +193,8 @@ fn floor_tint(id: BrushId) -> Color {
 }
 
 pub(super) struct View<'a> {
+    pub angle: Perspective,
+    pub zoom: f32,
     pub lib: &'a Library,
     pub map: &'a Map,
     pub rules: &'a crate::rpg_rules::encounter::Rules,
@@ -436,13 +439,26 @@ enum Material {
 }
 
 const CEILING: f32 = 1.5;
+const ACTOR_HEIGHT: f32 = 1.85;
 type Quad = [[f32; 3]; 4];
+
 type DrawFace<'a> = dyn FnMut(Quad, BrushId, Material, f32) -> [[f32; 4]; 2] + 'a;
 
 // Build the cemetery entrance in local coordinates. Six courses flank
 // the recessed door. Each stone has a return so it also reads in profile.
-fn portal(x: f32, z: f32, horizontal: bool, draw: &mut dyn FnMut(Quad, Material, f32)) {
+fn portal(
+    x: f32,
+    z: f32,
+    horizontal: bool,
+    compact: bool,
+    draw: &mut dyn FnMut(Quad, Material, f32),
+) {
     let at = |u: f32, y: f32, d: f32| {
+        let (u, y, d) = if compact {
+            (u * 0.83, (y + 1.) * 0.9 - 1., d * 0.42)
+        } else {
+            (u, y, d)
+        };
         if horizontal {
             [x + u, y, z + d]
         } else {
@@ -504,6 +520,10 @@ fn portal(x: f32, z: f32, horizontal: bool, draw: &mut dyn FnMut(Quad, Material,
         }
     }
     for (row, count) in [5, 4, 3, 2].into_iter().enumerate() {
+        // A single lintel course keeps the passage visible from above.
+        if compact && row > 0 {
+            break;
+        }
         for i in 0..count {
             stone(
                 (i as f32 - (count - 1) as f32 / 2.) * 0.5,
@@ -640,11 +660,35 @@ fn arch(x: f32, z: f32, horizontal: bool, tiles: HouseTiles, face: &mut DrawFace
 // plane and interpolates UVs and world coordinates in perspective.
 impl View<'_> {
     pub fn scene(&self, c: &mut Canvas, r: Rect, selected: Option<Point>, asset: &styles::Asset) {
+        self.scene_with_inset(c, r, selected, asset, None);
+    }
+    pub(super) fn scene_with_inset(
+        &self,
+        c: &mut Canvas,
+        r: Rect,
+        selected: Option<Point>,
+        asset: &styles::Asset,
+        inset: Option<Rect>,
+    ) {
         let style = asset.technique;
         let camera = self.camera;
-        let [dx, dz] = camera.forward();
-        let (sin, cos) = camera.pitch.sin_cos();
-        let focus = r.w.min(r.h * 1.6) * 0.61;
+        let mut lens = self.projection(r);
+        if let Some(plan) = inset
+            && lens.ortho
+        {
+            lens.avoid(plan, r);
+        }
+        let ortho = lens.ortho;
+        let top_down = self.angle == Perspective::TopDown;
+        let [dx, dz] = if top_down { [0., -1.] } else { lens.axis };
+        let sprite_scale = if top_down {
+            projection::SPRITE_SCALE
+        } else if ortho {
+            lens.cos
+        } else {
+            1.
+        };
+        let focus = lens.focus;
         c.lighting = Some(lighting::Lighting::new(
             self,
             style,
@@ -670,25 +714,16 @@ impl View<'_> {
                 camera.yaw,
             ];
         }
-        let eye = self.map.elevation(camera);
         let corner = |[x, world_y, z]: [f32; 3],
                       uv: [f32; 2],
                       material: Material,
                       brightness: f32,
                       base: f32| {
-            let y = world_y - eye;
-            let x0 = x - camera.x;
-            let z0 = z - camera.y;
-            let forward = x0 * dx + z0 * dz;
-            let depth = forward * cos + y * sin;
-            let pos = [
-                (2. * r.cx() / c.screen.w - 1.) * depth
-                    + 2. * focus * (z0 * dx - x0 * dz) / c.screen.w,
-                (1. - 2. * r.cy() / c.screen.h) * depth
-                    + 2. * focus * (y * cos - forward * sin) / c.screen.h,
-                depth - 0.045,
-                depth,
-            ];
+            let sprite = matches!(
+                material,
+                Material::Actor | Material::Prop | Material::Emitter
+            );
+            let pos = lens.clip([x, world_y, z], c.screen, sprite.then_some(base - 1.));
             Vertex {
                 pos,
                 uv,
@@ -698,14 +733,22 @@ impl View<'_> {
             }
         };
         let mut highlight = None;
+        let owner = std::cell::Cell::new(None);
         let mut emit = |p: Quad, uv: Rect, mat: Material, f: f32, base: f32| {
             let a = uv.inset(0.01);
-            let vs = [
+            let mut vs = [
                 corner(p[0], [a.x, a.y], mat, f, base),
                 corner(p[1], [a.right(), a.y], mat, f, base),
                 corner(p[2], [a.x, a.bottom()], mat, f, base),
                 corner(p[3], [a.right(), a.bottom()], mat, f, base),
             ];
+            // Keep the local player legible behind narrow scenery such as
+            // a door jamb, while retaining the actor's world-space lighting.
+            if ortho && owner.get().is_none() {
+                for v in &mut vs {
+                    v.pos[2] = 0.01;
+                }
+            }
             const QUAD: [usize; 6] = [0, 1, 2, 1, 2, 3];
             // Stamp the same cutout behind the sprite. Keeping the offsets in
             // clip space avoids sampling adjacent frames from the atlas.
@@ -727,21 +770,81 @@ impl View<'_> {
                     }
                 }
             }
+            if ortho && let Some((level, point)) = owner.get() {
+                c.ortho_hits.push((c.vertices.len(), level, point));
+            }
             c.vertices.extend(QUAD.map(|i| vs[i]));
             [vs[0].pos, vs[3].pos]
         };
         for (level, cells) in self.map.layers() {
+            if !self.visible_level(level) {
+                continue;
+            }
             for (&p @ [i, j], cell) in cells {
+                owner.set(Some((level, p)));
                 let x = i as f32;
                 let z = j as f32;
-                if (x - camera.x).hypot(z - camera.y) > if outdoors { 38. } else { 22. }
-                    || cell.wall.is_some()
+                if ortho
+                    && lens.outside_column(
+                        x,
+                        z,
+                        r,
+                        cell.facade.entrance != Entrance::Plain
+                            && cell.object.is_some_and(|id| self.lib.is_door(id)),
+                    )
                 {
                     continue;
                 }
+                if (x - camera.x).hypot(z - camera.y) > if outdoors { 38. } else { 22. } {
+                    continue;
+                }
+                // Show a descending flight through its opening without exposing
+                // the rest of the basement outside the active room.
+                if top_down && !outdoors && level < camera.level && cell.surface.incline.is_none() {
+                    continue;
+                }
+                if let Some(wall) = cell.wall {
+                    if ortho && outdoors {
+                        let low = self.map.low(level, p, *cell) - 1.;
+                        if !lens.obstructs(x, z, low, low + 2.5) {
+                            let y = low + 2.5;
+                            emit(
+                                [
+                                    [x - 0.5, y, z - 0.5],
+                                    [x + 0.5, y, z - 0.5],
+                                    [x - 0.5, y, z + 0.5],
+                                    [x + 0.5, y, z + 0.5],
+                                ],
+                                self.lib.uv(if wall == WALL { FLOOR } else { wall }, 0),
+                                Material::Floor,
+                                0.81,
+                                low + 1.,
+                            );
+                        }
+                    }
+                    continue;
+                }
                 let base = self.map.floor_at(level, p, *cell, 0., 0.);
-                self.structure(p, level, *cell, &mut |q, uv, mat, f| {
+                // Cut the column over the player as well as the diagonal
+                // sightline. At high clearances these are different tiles.
+                if ortho
+                    && level > camera.level
+                    && (camera.point() == p || lens.obstructs(x, z, base - 1.25, base + 1.5))
+                {
+                    continue;
+                }
+                self.structure(&lens, p, level, *cell, &mut |q, uv, mat, f| {
+                    if ortho && matches!(mat, Material::WallX | Material::WallZ) {
+                        let neighbor = [
+                            (q[0][0] + q[1][0] - x).round() as i32,
+                            (q[0][2] + q[1][2] - z).round() as i32,
+                        ];
+                        if cells.get(&neighbor).is_some_and(|n| n.wall.is_some()) {
+                            owner.set(Some((level, neighbor)));
+                        }
+                    }
                     emit(q, uv, mat, f, base);
+                    owner.set(Some((level, p)));
                 });
                 let mut face = |mut quad: Quad, id, mat, f| {
                     for v in &mut quad {
@@ -783,20 +886,26 @@ impl View<'_> {
                 } else if id == 813 && self.lib.classic {
                     (-1., 0.34)
                 } else if door {
-                    (-1., 2.)
+                    (-1., if ortho && !outdoors { 1.8 } else { 2. })
                 } else if matches!(id, 25..=27) {
                     (-1., 3.4 + ((i * 7 + j * 3).rem_euclid(10) as f32) * 0.18)
                 } else if id == FIREPLACE {
-                    (-1., 1.25)
+                    (-1., if ortho { 1.54 } else { 1.25 })
                 } else if id == 37 {
                     (-1., 0.32)
                 } else if actor {
-                    (-1., 1.65)
+                    (-1., if ortho { ACTOR_HEIGHT } else { 1.65 })
                 } else if id == TORCH {
-                    (-0.2, 1.18)
+                    (if top_down && !outdoors { -0.67 } else { -0.2 }, 1.18)
                 } else {
-                    (-1., 0.8)
+                    (-1., if ortho { 1.07 } else { 0.8 })
                 };
+                if ortho
+                    && matches!(id, 25..=27)
+                    && lens.obstructs(x, z, base + bottom, base + bottom + h)
+                {
+                    continue;
+                }
                 let (sx, sz) = if door {
                     let open = |p| cells.get(&p).is_some_and(|n| n.wall.is_none());
                     if cell.facade.facing.map_or_else(
@@ -809,22 +918,31 @@ impl View<'_> {
                     }
                 } else {
                     let uv = self.lib.uv(id, 0);
-                    let w = 0.5 * h * uv.w / uv.h;
+                    let w = 0.5 * h * uv.w / uv.h * sprite_scale;
                     (-dz * w, dx * w)
                 };
                 let trim = cell.facade.entrance;
+                let compact = ortho && !outdoors && trim == Entrance::Auto;
                 if door
                     && trim != Entrance::Plain
-                    && (matches!(trim, Entrance::Stone | Entrance::Timber)
+                    && (compact
+                        || matches!(trim, Entrance::Stone | Entrance::Timber)
                         || (outdoors && cell.gate.is_some()))
-                    && (trim == Entrance::Stone
+                    && (compact
+                        || trim == Entrance::Stone
                         || !timber::entrance(p, cells, sx != 0., cell.facade, &mut face))
                 {
                     // One complete block per face, taken from the top course.
                     let wall = self.lib.uv(cell.facade.tiles.stone, 0);
                     let block = rect(wall.x, wall.y, wall.w / 2., wall.h / 4.);
-                    portal(x, z, sx != 0., &mut |q, m, f| {
-                        emit(q.map(|[x, y, z]| [x, y + base, z]), block, m, f, base);
+                    portal(x, z, sx != 0., compact, &mut |q, m, f| {
+                        emit(
+                            q.map(|[x, y, z]| [x, y + base, z]),
+                            block,
+                            m,
+                            if compact { f * 1.33 } else { f },
+                            base,
+                        );
                     });
                 } else if door && !outdoors && trim == Entrance::Auto {
                     arch(x, z, sx != 0., cell.facade.tiles, &mut face);
@@ -889,10 +1007,36 @@ impl View<'_> {
                 }
             }
         }
+        if ortho
+            && let Some(hero) = self.rules.actors.get(&self.rules.player)
+            && self
+                .map
+                .span(camera.level, camera.point(), camera.x, camera.y)
+                .is_some()
+        {
+            owner.set(None);
+            let uv = self.lib.animated(hero.icon, self.time);
+            let height = ACTOR_HEIGHT;
+            let half = 0.5 * height * uv.w / uv.h * sprite_scale;
+            let base = self.map.elevation(camera);
+            let at = |u: f32, h: f32| [camera.x - dz * u, base - 1. + h, camera.y + dx * u];
+            let player = [
+                at(-half, height),
+                at(half, height),
+                at(-half, 0.),
+                at(half, 0.),
+            ];
+            emit(player, uv, Material::Actor, 1.2, base);
+            lens.facing(c, camera);
+        }
         // Fill uncovered pixels at the far plane before editor overlays.
-        if sky || c.colors.output[0] != 0 {
+        if ortho || sky || c.colors.output[0] != 0 {
             let start = c.vertices.len();
-            let background = [0.025, 0.065, 0.1, 1.];
+            let background = if ortho {
+                rgb(0x090d14)
+            } else {
+                [0.025, 0.065, 0.1, 1.]
+            };
             c.quad(
                 r,
                 rect(
@@ -939,6 +1083,9 @@ impl Editor {
     // Ray through a viewport pixel in the same basis as scene(). Stop at
     // the first occupied cell or floor instead of painting through a wall.
     pub(super) fn pick_scene(&self, r: Rect) -> Option<Point> {
+        if self.view_angle().orthographic() {
+            return self.pick_orthographic();
+        }
         let camera = self.camera;
         let [dx, dz] = camera.forward();
         let (s, c) = camera.pitch.sin_cos();

@@ -113,6 +113,7 @@ pub struct Canvas {
     pub spaces: Vec<u32>,
     pub lighting: Option<super::lighting::Lighting>,
     pub vertices: Vec<Vertex>,
+    pub(super) ortho_hits: Vec<(usize, super::Level, super::Point)>,
     pub uploads: Vec<(u32, u32, RgbaImage)>,
     pub screen: Rect,
     pub clip: Rect,
@@ -130,6 +131,7 @@ impl Canvas {
             capture: None,
             minute: 720.,
             vertices: Vec::new(),
+            ortho_hits: Vec::new(),
             spaces: vec![],
             lighting: None,
             mapping: None,
@@ -152,6 +154,7 @@ impl Canvas {
     }
     pub fn begin(&mut self, size: [u32; 2], scale: f32) {
         self.vertices.clear();
+        self.ortho_hits.clear();
         self.lighting = None;
         self.spaces.clear();
         self.scale = scale;

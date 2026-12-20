@@ -142,6 +142,7 @@ enum Action {
     Floor(FloorAction),
     Host(Command),
     Mode(Mode),
+    PreviewView(Perspective),
     Style(i32),
     Inspect(StyleAction),
     MapSettings(MapAction),
@@ -181,6 +182,7 @@ enum Action {
     Maps(i32),
     LightPanel,
     ArtPanel,
+    ToggleBlocking,
 }
 #[derive(Clone)]
 struct Hit {
@@ -265,8 +267,7 @@ impl Library {
         }
     }
     fn ground_brush(&self, id: BrushId) -> bool {
-        matches!(self.brush(id).group.as_str(), "Surfaces" | "Water")
-            && !matches!(self.rules.get(&id), Some(Placement::Wall))
+        matches!(self.brush(id).group.as_str(), "Surfaces" | "Water") && !self.is_wall(id)
     }
     fn brush(&self, id: BrushId) -> &Brush {
         &self.catalog.entries[self.indices[&id]]
@@ -295,6 +296,26 @@ impl Library {
     }
     fn animated(&self, id: BrushId, time: f32) -> Rect {
         self.uv(id, self.animation_frame(id, time).unwrap_or(0))
+    }
+    fn is_wall(&self, id: BrushId) -> bool {
+        matches!(self.rules.get(&id), Some(Placement::Wall))
+    }
+    fn default_blocking(&self, id: BrushId) -> bool {
+        matches!(id, 25..=27)
+            || matches!(
+                self.rules.get(&id),
+                Some(Placement::SolidProp | Placement::Chest)
+            )
+    }
+    fn blocks(&self, project: &Project, id: BrushId) -> bool {
+        project
+            .blocking
+            .get(&id)
+            .copied()
+            .unwrap_or_else(|| self.default_blocking(id))
+    }
+    fn tile_blocked(&self, project: &Project, cell: &Cell) -> bool {
+        self.blocks(project, cell.floor) || cell.object.is_some_and(|id| self.blocks(project, id))
     }
     fn is_door(&self, id: BrushId) -> bool {
         self.brush(id).group == "Doors"
@@ -467,6 +488,8 @@ pub struct Editor {
     center: [f32; 2],
     extent: [i32; 4],
     zoom: f32,
+    preview_view: Option<Perspective>,
+    view_zoom: f32,
     palette: Rect,
     scroll: f32,
     limit: f32,
@@ -561,6 +584,8 @@ impl Editor {
             center: [(l + r) as f32 / 2., (t + b) as f32 / 2.],
             extent,
             zoom: 1.,
+            preview_view: None,
+            view_zoom: 1.,
             palette: Rect::default(),
             scroll: 0.,
             limit: 0.,
@@ -605,6 +630,13 @@ impl Editor {
     fn validate_project(&self, project: &mut Project, runtime: bool) -> Result<(), String> {
         let valid =
             |id| self.lib.indices.contains_key(&id) && self.lib.brush(id).sheet != "interface";
+        if project
+            .blocking
+            .keys()
+            .any(|&id| !valid(id) || self.lib.is_door(id) || self.lib.is_wall(id))
+        {
+            return Err("Invalid blocking tile".into());
+        }
         if !project.styles.valid(valid) {
             return Err("Invalid project style".into());
         }
@@ -954,7 +986,12 @@ impl Editor {
                 || state.map != self.state.map
                 || state.project.maps[state.map].id != self.state.project.maps[self.state.map].id;
             self.previous = None;
-            if change || self.map_page != travel::Page::Ceilings {
+            if change
+                || !matches!(
+                    self.map_page,
+                    travel::Page::Ceilings | travel::Page::Perspective
+                )
+            {
                 self.map_page = travel::Page::Main;
             }
             self.landing_mark = None;
@@ -1178,7 +1215,7 @@ impl Editor {
                 self.opened.remove(&(self.camera.level, p));
                 return;
             }
-        } else if matches!(self.lib.rules.get(&id), Some(Placement::Wall)) {
+        } else if self.lib.is_wall(id) {
             c.wall = Some(id);
             c.edges = Default::default();
             c.object = None;
@@ -1256,14 +1293,33 @@ impl Editor {
             && self.drag.is_none()
             && self.hit().is_some_and(|h| h.action == Action::Plan)
     }
-    /// Deltas in canvas units. Physical wheels and modified scroll zoom,
-    /// precise two-axis scrolling moves the plan with the fingers.
+    // The camera override is editor state. Hosts, saves and Play only see
+    // the project perspective and map override.
+    fn view_angle(&self) -> Perspective {
+        if self.playing.is_none()
+            && let Some(angle) = self.preview_view
+        {
+            return angle;
+        }
+        self.state.project.perspective_for(self.state.map)
+    }
+    fn over_orthographic_view(&self) -> bool {
+        self.view_angle().orthographic()
+            && self.drag.is_none()
+            && self.hit().is_some_and(|h| h.action == Action::Look)
+    }
+    /// Physical wheels and modified scroll zoom. A two-finger scroll
+    /// pans the plan or zooms the overhead view under the pointer.
     pub fn scroll(&mut self, delta: [f32; 2], zoom: bool) {
         if self.renaming() || self.launch.is_some() {
             return;
         }
         #[cfg(feature = "desktop")]
         if self.menu.is_some() || self.update_open() {
+            return;
+        }
+        if self.graph.is_none() && self.over_orthographic_view() {
+            self.magnify((delta[1] * 0.003).exp());
             return;
         }
         if (self.playing.is_some() && self.graph.is_none()) || self.drag.is_some() {
@@ -1301,6 +1357,14 @@ impl Editor {
         }
         if let Some(g) = &mut self.graph {
             g.zoom_at(self.mouse, factor);
+            return;
+        }
+        if self.over_orthographic_view() && factor.is_finite() && factor > 0. {
+            let zoom = self
+                .playing
+                .as_mut()
+                .map_or(&mut self.view_zoom, |session| &mut session.view_zoom);
+            *zoom = (*zoom * factor).clamp(0.75, 3.);
             return;
         }
         if !self.over_plan() || !factor.is_finite() || factor <= 0. {
@@ -1371,7 +1435,9 @@ impl Editor {
                     turned || (start[0] - p[0]).hypot(start[1] - p[1]) > 4.,
                 ));
                 self.camera.yaw += dx * 0.007;
-                self.camera.pitch = (self.camera.pitch - dy * 0.005).clamp(-1., 1.);
+                if !self.view_angle().orthographic() {
+                    self.camera.pitch = (self.camera.pitch - dy * 0.005).clamp(-1., 1.);
+                }
             }
             Some(Drag::Player) if self.plan.area.has(p) => {
                 let q = self.plan.at(p);
@@ -1503,6 +1569,7 @@ impl Editor {
                 | Action::Rule(..)
                 | Action::Event(events::Command::Scroll(_))
                 | Action::Plan
+                | Action::PreviewView(_)
                 | Action::ResizePlan
                 | Action::Look
                 | Action::Book(library::Cmd::Select(_))
@@ -1617,6 +1684,11 @@ impl Editor {
                 self.floor_action(action)
             }
             Action::Host(c) => return Some(c),
+            Action::PreviewView(angle) => {
+                self.clear_entry();
+                self.preview_view =
+                    (angle != self.state.project.perspective_for(self.state.map)).then_some(angle);
+            }
             Action::Mode(m) => {
                 self.mode = m;
                 if m == Mode::Three
@@ -1739,6 +1811,17 @@ impl Editor {
             }
             Action::LightPanel => self.light_panel = !self.light_panel,
             Action::ArtPanel => self.art_panel = !self.art_panel,
+            Action::ToggleBlocking => {
+                let id = self.brush;
+                let next = !self.lib.blocks(&self.state.project, id);
+                self.begin();
+                if next == self.lib.default_blocking(id) {
+                    self.state.project.blocking.remove(&id);
+                } else {
+                    self.state.project.blocking.insert(id, next);
+                }
+                self.commit();
+            }
             Action::Radius | Action::Intensity => {
                 self.begin();
                 let radius = hit.action == Action::Radius;

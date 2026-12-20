@@ -993,3 +993,96 @@ fn render_ceilings() {
     e.camera.pitch = 0.6;
     capture(&mut e, "ceiling-open");
 }
+
+#[test]
+fn tile_blocking_follows_the_brush_across_maps_and_history() {
+    let mut e = Editor::crypt_fixture();
+    let chest = [2, -2];
+    assert_eq!(e.cells()[&chest].object, Some(712));
+    assert!(!e.passable(chest));
+    choose_tile(&mut e, 712);
+    click_action(&mut e, Action::ToggleBlocking);
+    assert!(e.passable(chest));
+    e.history(false);
+    assert!(!e.passable(chest));
+    e.history(true);
+    assert!(e.passable(chest));
+    let bytes = e.encode();
+    e.new_project();
+    e.load(&bytes).unwrap();
+    e.switch_map(1);
+    assert!(e.passable(chest));
+    e.switch_map(0);
+    let p = e.camera.point();
+    assert!(e.passable(p));
+    e.cells_mut().get_mut(&p).unwrap().object = Some(712);
+    assert!(e.passable(p));
+    choose_tile(&mut e, 712);
+    click_action(&mut e, Action::ToggleBlocking);
+    assert!(!e.passable(p));
+    assert!(e.state.project.blocking.is_empty());
+}
+
+#[test]
+fn blocking_respects_floor_tiles_doors_and_runtime_overrides() {
+    let mut e = Editor::crypt_fixture();
+    let chest = [2, -2];
+    let other = [8, -4];
+    choose_tile(&mut e, 712);
+    click_action(&mut e, Action::ToggleBlocking);
+    e.play();
+    assert!(e.passable(chest) && e.passable(other));
+    e.playing
+        .as_mut()
+        .unwrap()
+        .fixtures
+        .blocking
+        .insert(1, true);
+    assert!(!e.passable(chest) && e.passable(other));
+    e.play();
+    assert!(e.passable(chest));
+    let floor = e.cells()[&chest].floor;
+    choose_tile(&mut e, floor);
+    click_action(&mut e, Action::ToggleBlocking);
+    assert!(!e.passable(chest));
+    e.history(false);
+    assert!(e.passable(chest));
+    let door = [0, -4];
+    let door_id = e.cells()[&door].object.unwrap();
+    e.opened.clear();
+    assert!(!e.passable(door));
+    e.opened.insert((0, door));
+    assert!(e.passable(door));
+    for id in [WALL, door_id] {
+        choose_tile(&mut e, id);
+        e.compose([1152, 740], 1., [0.; 3]);
+        assert!(!e.hits.iter().any(|h| h.action == Action::ToggleBlocking));
+    }
+    for id in [WALL, door_id, BrushId::MAX] {
+        let mut project = e.state.project.clone();
+        project.blocking.insert(id, false);
+        assert!(e.validate_project(&mut project, false).is_err());
+    }
+}
+
+#[test]
+#[ignore = "renders the brush inspector for the guide"]
+fn render_tile_blocking() {
+    let mut gpu = gpu::Gpu::new(
+        gpu::Gpu::adapter(&wgpu::Instance::default(), None).unwrap(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    )
+    .unwrap();
+    let mut e = Editor::crypt_fixture();
+    e.mode = Mode::Mixed;
+    e.camera.x = 1.55;
+    e.camera.y = 0.6;
+    e.camera.pitch = -0.24;
+    choose_tile(&mut e, 712);
+    e.motion([0., 0.]);
+    e.compose([1152, 740], 1., [0.; 3]);
+    RgbaImage::from_raw(1152, 740, read_frame(&mut gpu, &mut e.canvas, 1152, 740))
+        .unwrap()
+        .save("target/tile-blocking.png")
+        .unwrap();
+}

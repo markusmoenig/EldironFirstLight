@@ -82,13 +82,9 @@ impl Editor {
                     && c.field != Some(Magic::Barrier)
                     && m.ground(l.level, p).walkable()
                     && m.cap(l.level, p, *c) - m.high(l.level, p, *c) >= HEADROOM
+                    && !self.lib.tile_blocked(&self.state.project, c)
                     && c.object.is_none_or(|id| {
-                        !self.lib.is_door(id)
-                            && self.lib.brush(id).sheet != "actors"
-                            && !matches!(
-                                self.lib.rules.get(&id),
-                                Some(Placement::SolidProp | Placement::Chest)
-                            )
+                        !self.lib.is_door(id) && self.lib.brush(id).sheet != "actors"
                     }))
                 .then_some((distance, p))
             })

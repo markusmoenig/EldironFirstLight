@@ -20,6 +20,16 @@ The two views below use the same camera and lighting. The knight, cask and chest
 
 Both sets work with all five [rendering styles](./styles.md). For example, try the Classic artwork with Storybook lighting. The Classic rendering style changes the way the scene is shaded. It leaves your artwork choice alone.
 
+## Change tile blocking
+
+In **Tiles**, press **/** and search for `#712`. Choose **Chest**. The inspector shows its role, `Props.Chest`, and the **All maps** button shows **Blocking**. Click once to make it **Non-blocking**. Walk through a chest in Play, then stop and undo the change.
+
+<Screenshot file="tile-blocking.png" alt="The Chest brush selected in Tiles, with the All maps blocking button above its role and artwork." />
+
+This setting applies to existing and future uses of that brush as a floor or object in this project. It survives a switch between Classic and First Light. Copying artwork onto a different brush leaves that brush’s own rules in place.
+
+A blocked floor still stops you under a non-blocking object. Walls, gates and closed doors keep their own rules. For one particular chest, use **Set blocking** in its [event graph](./behavior.md) and choose **Tile default** when the exception should end.
+
 ## Preview character poses
 
 Select a skeleton in **Plan** or **3D**. In **Artwork**, choose **Idle**, **Walk**, **Attack** or **Fall** to see the clip. Fall holds its last pose. Select the clip again to restart it.

@@ -2,6 +2,7 @@ use super::*;
 mod artwork;
 mod authoring;
 mod gameplay;
+mod perspective;
 mod preview;
 use crate::rpg_rules::encounter::Trigger::Interact;
 
@@ -414,6 +415,8 @@ fn render_art_trial() {
             ),
         ] {
             let scene = view::View {
+                angle: Perspective::FirstPerson,
+                zoom: 1.,
                 lib: &editor.lib,
                 rules: &editor.state.project.rules,
                 map: &editor.state.project.maps[editor.state.map],
@@ -670,6 +673,8 @@ fn render_styles() {
         ),
     ] {
         let view = view::View {
+            angle: Perspective::FirstPerson,
+            zoom: 1.,
             lib: &editor.lib,
             rules: &editor.state.project.rules,
             map: &editor.state.project.maps[editor.state.map],
@@ -901,6 +906,8 @@ fn render_project_colors() {
         e.sync_colors();
         e.canvas.begin([640, 400], 1.);
         let view = view::View {
+            angle: Perspective::FirstPerson,
+            zoom: 1.,
             lib: &e.lib,
             rules: &e.state.project.rules,
             map: &e.state.project.maps[e.state.map],
@@ -1022,6 +1029,8 @@ fn render_style_inspector() {
         e.sync_colors();
         e.canvas.begin([512, 320], 1.);
         let view = view::View {
+            angle: Perspective::FirstPerson,
+            zoom: 1.,
             lib: &e.lib,
             rules: &e.state.project.rules,
             map: &e.state.project.maps[e.state.map],
@@ -1254,6 +1263,8 @@ fn render_output_palette() {
         e.sync_colors();
         e.canvas.begin([512, 320], 1.);
         let view = view::View {
+            angle: Perspective::FirstPerson,
+            zoom: 1.,
             lib: &e.lib,
             rules: &e.state.project.rules,
             map: &e.state.project.maps[e.state.map],
@@ -1384,6 +1395,8 @@ fn render_overland_header() {
     e.canvas.minute = 0.;
     let screen = e.canvas.screen;
     let view = view::View {
+        angle: Perspective::FirstPerson,
+        zoom: 1.,
         lib: &e.lib,
         rules: &e.state.project.rules,
         map: &e.state.project.maps[e.state.map],
@@ -2280,11 +2293,15 @@ fn mixed_plan_resizes_from_the_corner_without_editing_the_map() {
     e.motion([5000., -5000.]);
     draw(&mut e);
     assert!(e.plan.area.right() < world.right());
-    assert!(hit(&e, Action::ResizePlan).y > hit(&e, Action::Tool(Tool::Room)).bottom());
+    assert!(
+        hit(&e, Action::ResizePlan).y
+            > hit(&e, Action::PreviewView(Perspective::Isometric)).bottom()
+    );
     e.motion([-5000., 5000.]);
     draw(&mut e);
     e.release();
     assert!(e.plan.area.w > 150. && e.plan.area.h > 100.);
+    assert!(hit(&e, Action::ResizePlan).bottom() < hit(&e, Action::Tool(Tool::Room)).y);
     assert_eq!(e.encode(), project);
     assert!(!e.dirty());
 }
@@ -2300,7 +2317,10 @@ fn shared_plan_and_compact_view_controls_fit_the_viewport() {
         let plan = hit(Action::Plan);
         assert!(plan.w >= world.w * 0.46 && plan.h >= world.h * 0.45);
         assert!(plan.right() <= world.cx() + 0.01);
-        assert!(plan.y > hit(Action::Tool(Tool::Room)).bottom());
+        assert!(plan.y > hit(Action::PreviewView(Perspective::FirstPerson)).bottom());
+        let tools = hit(Action::Tool(Tool::Room));
+        assert!(tools.y > hit(Action::ResizePlan).bottom());
+        assert!((plan.bottom() - tools.bottom() - 15.).abs() < 0.01);
         let gap = hit(Action::Floor(FloorAction::Toggle)).x - hit(Action::Terrain).right();
         assert!((3. ..=7.).contains(&gap));
         let first = hit(Action::Mode(Mode::Plan));
@@ -2324,7 +2344,14 @@ fn render_desktop_menu() {
     e.updates = Some(updates::Updates::fixture());
     e.mode = Mode::Mixed;
     e.menu = Some(0);
-    e.mouse = [130., 198.];
+    e.compose([1152, 740], 1., [0.; 3]);
+    let update = e
+        .hits
+        .iter()
+        .find(|hit| hit.action == Action::Shortcut('u', false))
+        .unwrap()
+        .rect;
+    e.motion([update.cx(), update.cy()]);
     e.compose([1152, 740], 1., [0.; 3]);
     RgbaImage::from_raw(1152, 740, read_frame(&mut gpu, &mut e.canvas, 1152, 740))
         .unwrap()

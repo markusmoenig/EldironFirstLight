@@ -5,6 +5,11 @@
     "alt": "A wall torch selected beside the floor plan, with light and animation controls on the right"
   },
   {
+    "file": "iso-overland",
+    "title": "Two roads at dusk",
+    "alt": "An isometric view of the torchlit paths to the Crypt and the tavern"
+  },
+  {
     "file": "house-materials",
     "title": "Choosing a new sign for the tavern",
     "alt": "A reinforced door, red brick gable and potion sign with the individual tile choices beside the building"
@@ -20,9 +25,19 @@
     "alt": "Sand selected in the Terrain inspector above a view of the bridge and tavern"
   },
   {
+    "file": "iso-crypt",
+    "title": "Inside the Crypt",
+    "alt": "A cutaway view of the Warden and the burial chamber under blue torchlight"
+  },
+  {
     "file": "spell-aim",
     "title": "Aiming a fireball",
     "alt": "A gold reticle marks the Warden and small markers show the blast radius in the Crypt."
+  },
+  {
+    "file": "iso-tavern",
+    "title": "The Tavern in isometric view",
+    "alt": "A staircase rising from the firelit hall to the gallery"
   },
   {
     "file": "gallery",

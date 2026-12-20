@@ -4,7 +4,7 @@
 
 **Eldiron: First Light** is the internal name for the dedicated first-person retro RPG maker in the Eldiron family. Use `EldironFirstLight` for the repository and directory, `eldiron-first-light` for the Cargo package and `eldiron_first_light` for Rust imports.
 
-The goal is to make building a world as enjoyable as exploring it. A creator who can draw pixel art should be able to make a first-person adventure without learning 3D modeling.
+The goal is to make building a world as enjoyable as exploring it. A creator who can draw pixel art should be able to make an adventure without learning 3D modeling. First person is the default. In 0.3, the same adventure can also be played in 2.5D top-down or isometric view.
 
 **Decision status.** Build a focused first-person maker in a fresh repository. Keep Ultimate RPG Creator’s shared Rust/wgpu editor, thin Xcode host and authoritative multiplayer design. Begin with meaningful brushes, then test construction and exploration together. The [Plan](concepts/editor-plan-v1.png) and [Plan + 3D](concepts/editor-mixed-v1.png) mockups guide the editor. The grid, rendering details and character art remain open to testing.
 
@@ -24,6 +24,20 @@ The two tools have distinct identities.
 | Eldiron: First Light | Step inside a world you built, explore it at eye level and change it as you go. |
 
 Take inspiration from the physical interactions of Ultima Underworld, the freedom of Daggerfall, the colorful sprite characters of Might & Magic VI and the atmospheric lighting of Lunacid. Develop an original visual identity from the existing Eldiron artwork.
+
+## Three perspectives on one world in 0.3
+
+Start with a road where the player can see the tavern and the Crypt gate together. Walk into the Crypt and see the lock at eye level. The creator chooses where that change happens. All three views draw the same geometry, including the bridge, the space below it, stairs, lights and actors.
+
+In **Map → View**, choose **First person**, **2.5D top down** or **Isometric** for the project. Each map can inherit that choice or override it with any of the three. For example, use 2.5D for the road, first person for the Crypt and isometric for the Tavern. Both Play modes resolve that choice on entry. Preserve the source view during a blend.
+
+In **3D** and **Plan + 3D**, three icons at the top left of the viewport preview the scene from the same position. The eye shows first person, the grid previews a 2.5D top-down view inspired by Ultima VI and VII, and the cube shows an isometric cutaway. The 2.5D view keeps the ground grid square and draws height diagonally, so you see the faces of walls, doors and steps. Characters stand upright. **Plan** stays flat. The editing tools stay at the bottom left in all three layouts. Previewing an angle never changes the saved game camera. Stop Play to restore the preview and its zoom.
+
+Both overhead cameras follow the player at a fixed angle. A gold marker shows which way the character faces, independently of the sprite. Keep the player's position, facing, interaction range and spell rules the same across views. Zoom is local to the viewer. A multiplayer host can resolve movement and interactions without trusting the camera or what a client can see.
+
+Cut ceilings, beams and foreground walls in the renderer. Keep enough stone to read the boundary. In 2.5D show the active floor and descending stairs. In isometric view reveal the hall and gallery together where the space is open and cut back overhead slabs that cross the player. Preserve outdoor facades and pitched roofs. Climbing upstairs changes the active floor. Collision, light occlusion, headroom and the saved building stay intact. In the editor, a visible object on another storey must never redirect an edit to the floor below.
+
+See [Choosing a perspective](docs/how-to/perspective.md) for the three starter scenes and the mixed-perspective walkthrough.
 
 ## What a first session could feel like
 
@@ -48,6 +62,10 @@ First Light and Classic are project-wide artwork choices under **Style → Artwo
 ## First step — give the artwork meaning
 
 The [brush catalog](assets/tileset.json) groups the supplied drawings into named brushes. Follow the [catalog guide](assets/README.md) to inspect the sheets, review provisional assignments and check the [placement defaults](assets/brush-rules.json). A wall torch is one brush with several flame frames. The same brush can provide the Plan icon and the first-person artwork. The placed torch owns its light settings.
+
+Maps store a permanent brush number. The chest is `#712`, with the catalog role `Props.Chest`. A future tileset importer can match roles while preserving the project’s numbers, placement rules and events. Changing sheets or replacing frames already leaves those references intact.
+
+Choose a brush in **Tiles** to set **Blocking** or **Non-blocking** across the project. A floor and a placed object can each stop movement. A behavior can temporarily override the placement in Play. Returning to **Tile default** restores the project rule. Building materials are visual, and structural walls and gates retain their own movement rules.
 
 ## First editor experiment — build and walk through a room
 

@@ -72,7 +72,7 @@ fn event_color(base:vec3f, p:vec2f,sky:bool,kind:u32)->vec3f {
         let tile = vec2i(floor(v.uv)) % vec2i(128);
         c *= textureLoad(chrome, tile + vec2i(0, 96), 0);
     } else if v.mode == 19u {
-        if scene.sky.x!=0. {c=vec4f(sky_color(v.uv,v.pos.xy),1.);}
+        if scene.sky.x!=0. && scene.forward.w==0. {c=vec4f(sky_color(v.uv,v.pos.xy),1.);}
         c = scene_output(event_color(c.rgb,vec2f(0.),true,v.mode), v.pos.xy);
     } else if v.mode >= FLOOR {
         let uv = vec2i(floor(v.uv));

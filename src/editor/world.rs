@@ -347,8 +347,34 @@ pub struct Storey {
     pub cells: Cells,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Perspective {
+    #[default]
+    FirstPerson,
+    TopDown,
+    Isometric,
+}
+
+impl Perspective {
+    pub const ALL: [Self; 3] = [Self::FirstPerson, Self::TopDown, Self::Isometric];
+
+    pub fn orthographic(self) -> bool {
+        self != Self::FirstPerson
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::FirstPerson => "First person",
+            Self::TopDown => "2.5D top down",
+            Self::Isometric => "Isometric",
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Map {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub perspective: Option<Perspective>,
     #[serde(default)]
     pub ceiling: super::ceiling::Ceiling,
     #[serde(default, skip_serializing_if = "crate::terrain::Terrain::is_empty")]
@@ -382,6 +408,7 @@ mod cells {
 impl Map {
     pub fn new(name: &str) -> Self {
         Self {
+            perspective: None,
             ceiling: Default::default(),
             terrain: Default::default(),
             storeys: BTreeMap::new(),
@@ -429,7 +456,10 @@ pub struct Replacement {
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(from = "ProjectFile")]
 pub struct Project {
+    pub perspective: Perspective,
     pub rules: Rules,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub blocking: BTreeMap<BrushId, bool>,
     pub next_placement: u32,
     pub clock: WorldClock,
     pub maps: Vec<Map>,
@@ -444,8 +474,12 @@ fn initial_placement() -> u32 {
 }
 #[derive(Deserialize)]
 struct ProjectFile {
+    #[serde(default)]
+    perspective: Perspective,
     #[serde(default = "super::encounter::starter_rules")]
     rules: Rules,
+    #[serde(default)]
+    blocking: BTreeMap<BrushId, bool>,
     #[serde(default = "initial_placement")]
     next_placement: u32,
     #[serde(default)]
@@ -476,7 +510,9 @@ impl From<ProjectFile> for Project {
         }
         Self {
             maps,
+            perspective: file.perspective,
             rules: file.rules,
+            blocking: file.blocking,
             next_placement: file.next_placement,
             clock: file.clock,
             art: file.art,
@@ -486,6 +522,10 @@ impl From<ProjectFile> for Project {
     }
 }
 impl Project {
+    pub fn perspective_for(&self, map: usize) -> Perspective {
+        self.maps[map].perspective.unwrap_or(self.perspective)
+    }
+
     pub fn index(&self, id: u32) -> Option<usize> {
         self.maps.iter().position(|m| m.id == id)
     }
@@ -757,7 +797,9 @@ impl Project {
             }),
         );
         Self {
+            perspective: Perspective::default(),
             rules: super::encounter::starter_rules(),
+            blocking: BTreeMap::new(),
             next_placement: 6,
             clock: WorldClock::default(),
             maps: vec![overland, crypt, cellar, vault, tavern],

@@ -1,9 +1,9 @@
 [package]
 name = "eldiron-first-light"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-description = "First-person RPG maker with a native Rust and wgpu editor"
+description = "First-person and isometric RPG maker with a native Rust and wgpu editor"
 repository = "https://github.com/markusmoenig/EldironFirstLight"
 homepage = "https://markusmoenig.github.io/EldironFirstLight/"
 include = ["/src/**", "/assets/**", "/examples/**", "/build.rs", "/README.md", "/LICENSE-*", "/packaging/update-key.base64", "/apple/Assets.xcassets/AppIcon.appiconset/Mac-256@1x.png"]
