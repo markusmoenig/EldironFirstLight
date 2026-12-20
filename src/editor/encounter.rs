@@ -12,6 +12,44 @@ pub(super) fn starter_rules() -> Rules {
     rules
 }
 
+// Keep stock interactions useful in an empty world. Only the Crypt should
+// give directions to its east door or take a blood toll.
+pub(super) fn blank_rules() -> Rules {
+    use crate::rpg_rules::behavior::{Output, OutputPort, Wire};
+    let mut rules = starter_rules();
+    let greeting = rules
+        .behaviors
+        .get_mut(&3)
+        .unwrap()
+        .events
+        .get_mut(&Trigger::Interact)
+        .unwrap();
+    *greeting = EventGraph {
+        nodes: BTreeMap::from([(1, Step::Say("What brings you here?".into()))]),
+        wires: vec![Wire {
+            from: OutputPort {
+                node: 0,
+                output: Output::Next,
+            },
+            to: 1,
+        }],
+        ..Default::default()
+    };
+    if let Some(Step::Op(question)) = rules
+        .behaviors
+        .get_mut(&4)
+        .unwrap()
+        .events
+        .get_mut(&Trigger::Interact)
+        .unwrap()
+        .nodes
+        .get_mut(&1)
+    {
+        question.key = "Need a lantern?".into();
+    }
+    rules
+}
+
 // The original brush of each definition is the Classic version of its icon.
 pub(super) fn templates() -> Rules {
     let player = Actor {
@@ -455,10 +493,9 @@ impl Field {
         })
     }
     pub(super) fn limit(self) -> usize {
-        if matches!(
-            self,
-            Self::Dialogue(..) | Self::Operand(..) | Self::Setting(_) | Self::Setup(_)
-        ) {
+        if matches!(self, Self::Dialogue(..)) {
+            512
+        } else if matches!(self, Self::Operand(..) | Self::Setting(_) | Self::Setup(_)) {
             54
         } else {
             20

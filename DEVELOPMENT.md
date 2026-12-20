@@ -47,6 +47,12 @@ Use `--core PATH` to choose another checkout. Include the synchronized Rust file
 
 ### Play and the development room
 
+Run `cargo test --locked --lib tests::preview` after changing project creation, text input, placement, scripting or Play. [The Brass Seal](src/editor/tests/preview.rs) uses the editor commands, saves and reloads the map and checks the key, door, both choices and dialogue order. Run `cd docs && npm run refresh-images` on a GPU host to regenerate the downloadable project and guide images.
+
+[Play controls](src/editor/playtest.rs) belong to the local session. Keep view mode independent of the launch origin. Enter and Shift+Enter start at the first arrival. Test both modes from a second map using From Here, change a light, switch views, then stop and check the editor camera, undo stack and project bytes. The small plan edits the test copy only.
+
+[Text editing](src/editor/text_edit.rs) uses UTF-8 byte ranges with grapheme movement. Check mouse and Shift selection, cut, copy, paste, undo, redo and cancellation in a graph and a project field. Check Shift+Enter in dialogue. Desktop shortcuts must give the current field priority over graph and artwork commands.
+
 The [gameplay checklist](concepts/gameplay.md) links the authoring surfaces and runtime. Run `cargo test --lib gameplay` for focused tests. The desktop checkpoint stores one slot per SHA-256 digest of the project in `.eldiron-first-light` under LOCALAPPDATA or HOME. The project stays untouched during Play. Local checkpoints and room snapshots are development files and can change before v1.
 
 Run `cargo run --example local_room` in a writable directory with an optional project file after `--`. The host binds two trusted local seats on 127.0.0.1 ports 47301 and 47302. Each connection accepts one line. Read the current state before choosing the next sequence for that seat.
@@ -82,6 +88,7 @@ The [sidebar and inspector](src/editor/ui/library.rs) share the main editor canv
 - `cargo test --lib graph_` checks graph editing, staged execution and project reloads. Run `cargo test --lib render_event_graph -- --ignored` for the graph capture.
 - `cargo test` checks brush coverage, edits, undo, room creation, picking, play isolation and project round trips.
 - `cargo test --lib terrain_previews -- --ignored` renders the terrain tools, valley, bridge and tavern exterior under `target/`.
+- `cargo test --locked --lib -- --include-ignored ceiling` checks [ceiling defaults and room overrides](src/editor/ceiling.rs) through the editor, including inheritance, beam direction and spacing, openings under solid storeys, undo, serialization and invalid tiles. It renders three guide images on a GPU. The Rust surface cap and the rendered underside must agree. The sky flag is negative for an interior opening, zero for a closed interior and positive for outdoor lighting.
 - `cargo test --lib render_tavern -- --ignored` renders both floor plans, the hall, stairs, gallery, ramp and basement under `target/`.
 - `cargo test --lib render_previews -- --ignored` requires a GPU. It checks torch falloff against an unlit render and writes Plan, Plan + 3D, 3D, compact and Play previews under `target/`.
 - `cargo test --lib render_project_colors -- --ignored` checks the live grade and undo on the GPU and writes the Artwork and Color FX previews under `target/`.

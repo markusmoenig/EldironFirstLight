@@ -3,7 +3,7 @@ title: Your first walk
 description: Explore the starter valley, enter the tavern and open the Crypt gate in Play.
 ---
 
-Open a new project. You start on **Overland**, looking down at the plan. Press **Play** to stand on the hill above the bridge.
+Choose **New Project → Starter World**. You start on **Overland**, looking down at the plan. Press **Play** to stand on the hill above the bridge.
 
 <Screenshot file="valley.png" alt="The road from the hill crosses a timber bridge toward two torchlit buildings." />
 
@@ -39,7 +39,7 @@ Talking to the Warden costs six health points. Press **H** or tap **Heal** to re
 
 ## Change the encounter
 
-Choose **Select** (**V**) and click the skeleton in the Crypt. In **On Interact**, click the line beneath **Say**, type a replacement and press **Enter**. Adjust **Drain HP** or set it to zero for a friendly greeting. Open **On Look** to change what the player sees when examining the Warden. In Play, face the Warden and try **O** to look and **F** to interact.
+Choose **Select** (**V**) and click the skeleton in the Crypt. In **On Interact**, click the line beneath **Say**, type a replacement and press **Enter**. Adjust **Drain HP** or set it to zero for a friendly greeting. Open **On Look** to change what the player sees when examining the Warden. From the arrow beside **Play**, choose **From Here → Play in Editor**. Face the Warden and try **O** to look and **F** to interact.
 
 <Screenshot file="crypt-rules.png" alt="The Warden’s On Interact and On Look events, each with a Graph button. The greeting and health cost are visible." />
 

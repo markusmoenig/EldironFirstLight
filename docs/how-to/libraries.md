@@ -19,13 +19,13 @@ Click the picture beside the name to open the artwork picker. Use the arrows ben
 
 1. In Plan, open **Tavern** and choose **Actors** above the brush palette.
 2. Choose **+ New**. Give the actor a name and pick a sprite under **Art**.
-3. Choose **Events**, open **Graph** beside **On Interact**, select **Show dialogue** and replace the greeting. **Apply** returns to the same sidebar.
+3. Choose **Shared events**, open **Graph** beside **On Interact**, select **Show dialogue** and replace the greeting. **Apply** returns to the same sidebar.
 4. Click an empty floor tile. Click another to place a second instance. Press **V** to switch to Select, then click either actor to see its events on the right.
-5. Start **Play**, face the actor and press **F** or tap the prompt.
+5. Use the arrow beside **Play** and choose **From Here → Play in Editor**. Face the actor and press **F** or tap the prompt.
 
 <Screenshot file="actors.png" alt="The Warden is selected on the left. The right inspector shows attributes, reaction and movement while the Crypt remains visible." />
 
-Placing the same actor again shares all its events. To give one character a different line, switch to **Tiles**, select that placement on the map, open **Graph** and choose **Copy for this placement**. This copies every event for that placement. A duplicate in the library has its own events and statistics.
+The library edits the shared definition. Every new placement starts with its events. In a blank project the Warden gives a friendly greeting. The six HP toll and directions to the east door belong to the starter Crypt. To give one character a different line, switch to **Tiles**, select that placement on the map, open **Graph** and choose **Copy for this placement**. This copies every event for that placement. A duplicate in the library has its own events and statistics.
 
 **Make player** picks the actor you control when you start Play. Strength adds melee damage. Dexterity affects hit chance. Intelligence sets the player’s maximum MP. Set starting gold in **Stats**. Under **Gear**, click the item name in **Starting inventory** to cycle through items and set the count for each. Zero removes the item. Toggle the spells you want the actor to know. Use the arrows beside **Known spells** to see the next four.
 
@@ -82,7 +82,7 @@ Dispel clears the chosen field cell. **Break seal** removes a magical seal. **Un
 
 In the tavern, face the innkeeper near the fireplace and press **F**. Choose **Yes** twice to buy a lantern for eight gold. Open **Bag** and use it. Choose **No** at the first question to hear the healing offer instead.
 
-Choose **Actors → Innkeeper → Events** and click **Graph** beside **On Interact**. Select **Stock shop**, scroll to **Actions** in the Node library and add another **Stock shop** card. Pick a different item with the arrows on the right. Apply and talk to the innkeeper again. Both items now appear on the same shop page at their library prices.
+Choose **Actors → Innkeeper → Shared events** and click **Graph** beside **On Interact**. Select **Stock shop**, scroll to **Actions** in the Node library and add another **Stock shop** card. Pick a different item with the arrows on the right. Apply and talk to the innkeeper again. Both items now appear on the same shop page at their library prices.
 
 See the [graph reference](./behavior.md) for events, conditions and effects.
 

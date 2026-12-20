@@ -18,6 +18,7 @@ pub(super) struct Scene {
 
 pub(super) struct Session {
     pub original: Project,
+    pub test: playtest::Test,
     pub adventure: adventure::Adventure,
     pub player: crate::rpg_rules::encounter::Player,
     pub fixtures: crate::rpg_rules::encounter::Fixtures,
@@ -37,6 +38,7 @@ pub(super) enum Page {
     Main,
     Manage,
     ConfirmDelete,
+    Ceilings,
     Landing,
 }
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -84,6 +86,16 @@ impl Editor {
         }
     }
     pub(super) fn play(&mut self) {
+        self.toggle_play(PlayMode::Full, Origin::Here)
+    }
+    pub(super) fn start_play(&mut self, mode: PlayMode, origin: Origin) {
+        self.launch = None;
+        if self.playing.is_none() {
+            self.toggle_play(mode, origin);
+        }
+    }
+    fn toggle_play(&mut self, mode: PlayMode, origin: Origin) {
+        self.clear_keys();
         self.clear_entry();
         self.notice = None;
         if let Some(session) = self.playing.take() {
@@ -94,6 +106,22 @@ impl Editor {
             self.opened = s.opened;
             self.preview = s.style;
         } else {
+            let editor = self.scene_state();
+            if origin == Origin::Start {
+                self.state.map = 0;
+                self.camera = self.map().start_camera();
+                self.preview = self.resolved();
+            }
+            self.opened.clear();
+            self.relocate();
+            if !self.passable(self.camera.point()) {
+                self.state.map = editor.map;
+                self.camera = editor.camera;
+                self.preview = editor.style;
+                self.opened = editor.opened;
+                self.message("Draw a walkable room before starting Play");
+                return;
+            }
             let mut clock = self.state.project.clock;
             clock.start_ms = self.now_ms();
             self.playing = Some(Session {
@@ -101,12 +129,11 @@ impl Editor {
                 adventure: Default::default(),
                 player: self.state.project.rules.spawn().expect("validated player"),
                 fixtures: Default::default(),
-                editor: self.scene_state(),
+                editor,
+                test: playtest::Test::new(mode),
                 clock,
                 doors: BTreeMap::new(),
             });
-            self.opened.clear();
-            self.relocate();
             self.start_events();
         }
     }
@@ -149,6 +176,7 @@ impl Editor {
             .insert(source.map, std::mem::take(&mut self.opened));
         self.opened = session.doors.remove(&dest).unwrap_or_default();
         self.state.map = dest;
+        session.test.selected = None;
         self.camera = gate
             .arrival
             .map_or_else(|| self.map().start_camera(), Arrival::camera);
@@ -190,6 +218,10 @@ impl Editor {
         self.clear_entry();
         match action {
             Page(page) => {
+                if page == self::Page::Ceilings {
+                    self.ceiling_brush.beam = false;
+                    self.tool = Tool::Select;
+                }
                 self.map_page = page;
                 return;
             }
@@ -233,7 +265,8 @@ impl Editor {
                 return;
             }
             Rename => {
-                self.map_name = Some(String::new());
+                self.map_name = Some(self.map().name.clone());
+                self.focus_field();
                 return;
             }
             Edit => {

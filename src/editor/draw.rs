@@ -287,6 +287,22 @@ impl Canvas {
             WHITE,
         );
     }
+    pub(super) fn advance(&mut self, text: &str, size: f32) -> f32 {
+        let px = (size * self.scale).round();
+        let mut shaper = self
+            .shaper
+            .builder(self.fonts[Face::Body as usize].get())
+            .size(px)
+            .build();
+        shaper.add_str(text);
+        let mut width = 0.;
+        shaper.shape_with(|cluster| {
+            for glyph in cluster.glyphs {
+                width += glyph.advance;
+            }
+        });
+        width / self.scale
+    }
     pub fn text(&mut self, value: &str, r: Rect, size: f32, face: Face, c: Color, center: bool) {
         if r.intersect(self.clip).h <= 0. || r.w <= 0. {
             return;

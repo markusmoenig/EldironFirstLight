@@ -1,6 +1,6 @@
 [package]
 name = "eldiron-first-light"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 description = "First-person RPG maker with a native Rust and wgpu editor"
@@ -13,7 +13,7 @@ crate-type = ["rlib", "staticlib"]
 
 [features]
 default = ["desktop"]
-editor = ["dep:rodio", "dep:ureq", "dep:percent-encoding", "dep:wgpu", "dep:swash", "dep:image", "dep:bytemuck", "dep:pollster"]
+editor = ["dep:unicode-segmentation", "dep:rodio", "dep:ureq", "dep:percent-encoding", "dep:wgpu", "dep:swash", "dep:image", "dep:bytemuck", "dep:pollster"]
 desktop = ["editor", "dep:base64", "dep:ring", "dep:semver", "dep:sha2", "dep:flate2", "dep:tempfile", "dep:webbrowser", "dep:winit", "dep:arboard", "dep:rfd", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
 
 [[bin]]
@@ -22,6 +22,7 @@ path = "src/main.rs"
 required-features = ["desktop"]
 
 [dependencies]
+unicode-segmentation = { version = "1.14", optional = true }
 rodio = { version = "0.22.2", optional = true, default-features = false, features = ["playback"] }
 base64 = { version = "0.22", optional = true }
 ring = { version = "0.17.14", optional = true }

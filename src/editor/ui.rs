@@ -1,14 +1,18 @@
 use super::{view::*, *};
 mod adventure;
+mod ceiling_panel;
 mod floors;
 mod graph;
+pub(super) use graph::wrapped as dialogue_lines;
 mod library;
 mod map_panel;
 mod options;
+mod playtest;
 mod rules;
 mod settings;
 mod style_panel;
 mod terrain_panel;
+mod text_edit;
 
 impl Group {
     fn grid(
@@ -231,18 +235,28 @@ impl Panel<'_> {
             16.,
             if hover { GOLD } else { TEXT },
         );
-        self.hit(r, Action::Number(field), "Enter a value");
+        self.hit(r, Action::Number(field), value);
     }
     fn number(&mut self, r: Rect, field: Number, label: &str, input: &Option<(Number, String)>) {
         let text = input
             .as_ref()
             .filter(|(k, _)| *k == field)
             .map(|(_, s)| format!("{s}|"));
-        self.button(
+        self.c.button(r, text.is_some(), r.has(self.mouse));
+        self.c.label(
+            text.as_deref().unwrap_or(label),
+            r.inset(3.),
+            17.,
+            if text.is_some() { INK } else { TEXT },
+        );
+        self.hit(
             r,
             Action::Number(field),
-            text.as_deref().unwrap_or(label),
-            text.is_some(),
+            label
+                .split_whitespace()
+                .last()
+                .unwrap_or_default()
+                .trim_start_matches('#'),
         );
     }
     fn panel(&mut self, r: Rect) {
@@ -317,7 +331,13 @@ const PASTE: &[u16] = &[
 
 impl Editor {
     pub(super) fn compose(&mut self, size: [u32; 2], dpi: f32, movement: [f32; 3]) {
-        if self.graph.is_none() {
+        self.draw_workspace(size, dpi, movement);
+        if self.searching() {
+            self.draw_input();
+        }
+    }
+    fn draw_workspace(&mut self, size: [u32; 2], dpi: f32, movement: [f32; 3]) {
+        if self.graph.is_none() && self.launch.is_none() && !self.renaming() {
             self.advance(if let Some(Drag::Walk(f, s)) = self.drag {
                 [f, s, movement[2]]
             } else {
@@ -355,7 +375,17 @@ impl Editor {
             .map_or(f32::from(self.state.project.clock.minute), |s| {
                 s.clock.minute_at(now)
             });
-        let area = if self.playing.is_some() { r } else { world };
+        let embedded = self
+            .playing
+            .as_ref()
+            .is_some_and(|s| s.test.mode == PlayMode::Editor);
+        let area = if embedded {
+            rect(side, 72., w - 2. * side, h - 144.)
+        } else if self.playing.is_some() {
+            r
+        } else {
+            world
+        };
         self.prepare_entry(size, scale, area, now);
         self.sync_colors();
         let asset = self.state.project.styles.display(
@@ -462,7 +492,7 @@ impl Editor {
         };
         self.plan = Plan::default();
         if let Some(session) = &self.playing {
-            view.scene(ui.c, r, None, asset);
+            view.scene(ui.c, area, None, asset);
             let [rain, fog, storm] = session.player.weather;
             if fog != 0 {
                 ui.c.fill(r, [0.54, 0.62, 0.66, f32::from(fog) * 0.005]);
@@ -490,7 +520,10 @@ impl Editor {
                         .unwrap_or(6) as f32,
                 );
             }
-            overlay(ui.c, r, self.entry.as_ref(), now);
+            overlay(ui.c, area, self.entry.as_ref(), now);
+            if embedded {
+                ui.play_frame(area);
+            }
             let minute = ui.c.minute as u16;
             let stamp = rect(w - 248., 16., 232., 42.);
             ui.c.fill(stamp, [0.01, 0.04, 0.08, 0.76]);
@@ -500,7 +533,7 @@ impl Editor {
                 17.,
                 TEXT,
             );
-            ui.hit(r, Action::Look, "");
+            ui.hit(area, Action::Look, "");
             let player = &session.player;
             let rules = &self.state.project.rules;
             let status = rect(166., 16., 186., 42.);
@@ -526,15 +559,18 @@ impl Editor {
                 );
             }
             if let Some((id, p, targets)) = aim {
-                ui.aim(&view, id, p, &targets);
+                ui.aim(&view, area, id, p, &targets);
                 return;
             }
-            ui.magic_hud(&view, session);
+            ui.magic_hud(&view, area, session);
             if session.modal() {
                 ui.play_modal(session, rules, &self.lib, local, &view);
                 return;
             }
-            ui.play_hud(session, rules, &self.lib, target);
+            if embedded {
+                self.plan = ui.play_tools(area, &view, session, target);
+            }
+            ui.play_hud(session, rules, &self.lib, target, area);
             if let Some(prompt) = prompt {
                 let hint = rect(w / 2. - 144., h - 115., 288., 42.);
                 let action = if cfg!(target_os = "ios") { "Use" } else { "F" };
@@ -566,7 +602,7 @@ impl Editor {
             }
             ui.c.label(
                 "W / S   Walk     •     A / D   Turn     •     Q / E   Strafe     •     Drag   Look     •     F   Use",
-                rect(0., h - 55., w, 40.),
+                rect(area.x, h - 55., area.w, 40.),
                 18.,
                 TEXT,
             );
@@ -623,6 +659,9 @@ impl Editor {
             let sculpt = matches!(self.tool, Tool::Sculpt(_));
             view.plan(ui.c, g, self.selected, (!sculpt).then_some(self.mouse));
             ui.c.clip = area;
+            if self.floor_panel && self.floor_page == building::FloorPage::Ceilings {
+                ui.ceiling_overlay(&view, g);
+            }
             for (&p, c) in map.layer(self.camera.level) {
                 if c.tile.is_some() || c.ground.is_some() {
                     let [cx, cy] = g.xy(p[0] as f32, p[1] as f32);
@@ -845,7 +884,11 @@ impl Editor {
             }
             ui.icon(
                 rect(x, menu_height + 14., unit - 3., 40.),
-                Action::Host(cmd),
+                if cmd == Command::New {
+                    Action::Launch(Some(Launch::Project))
+                } else {
+                    Action::Host(cmd)
+                },
                 shape,
                 name,
                 false,
@@ -907,13 +950,23 @@ impl Editor {
         );
         ui.c.text(
             "Play",
-            rect(play.x + 40., play.y, 75., play.h),
+            rect(play.x + 38., play.y, 55., play.h),
             18.,
             Face::Body,
             TEXT,
             true,
         );
-        ui.hit(play, Action::Play, "Test this map");
+        ui.hit(play, Action::Play, "Play in Editor from the start   Enter");
+        let arrow = rect(play.right() - 32., play.y, 32., play.h);
+        ui.c.fill(rect(arrow.x, arrow.y + 5., 1., arrow.h - 10.), EDGE);
+        ui.icon(
+            arrow,
+            Action::Launch(Some(Launch::Play)),
+            DOWN,
+            "Play modes and starting point",
+            false,
+            true,
+        );
         let bar = rect(side, world.bottom(), world.w, bottom);
         ui.panel(bar);
         let paging = self.state.project.maps.len() > 3;
@@ -1029,10 +1082,28 @@ impl Editor {
         line(0., &format!("{}  ·  {}", map.name, tool), TEXT);
         if self.plan.area.has(self.mouse) {
             let point = self.plan.at(self.mouse);
-            let name = map
-                .layer(self.camera.level)
-                .get(&point)
-                .map_or("Empty", |c| self.lib.brush(c.top()).name.as_str());
+            let name = map.layer(self.camera.level).get(&point).map_or_else(
+                || "Empty".to_owned(),
+                |&cell| {
+                    if self.floor_panel
+                        && self.floor_page == building::FloorPage::Ceilings
+                        && cell.wall.is_none()
+                    {
+                        let roof = map.ceiling_at(cell);
+                        if roof.finish.open {
+                            if map.cap(self.camera.level, point, cell).is_finite() {
+                                "Floor above".into()
+                            } else {
+                                "Open sky".into()
+                            }
+                        } else {
+                            format!("#{} · {:.2}", roof.finish.tile, roof.height as f32 * 0.25)
+                        }
+                    } else {
+                        self.lib.brush(cell.top()).name.clone()
+                    }
+                },
+            );
             line(
                 1.,
                 &format!("{}, {}  ·  {}", point[0], point[1], name),
@@ -1092,6 +1163,9 @@ impl Editor {
             self.canvas.fill(box_r, INK);
             self.canvas.edge(box_r, 1., EDGE);
             self.canvas.label(&msg, box_r.inset(5.), 17., TEXT);
+        }
+        if let Some(menu) = self.launch {
+            self.draw_launch(menu);
         }
         #[cfg(feature = "desktop")]
         self.menu_overlay();
@@ -1421,7 +1495,15 @@ impl Editor {
                     let active = self.events.layer == layer;
                     ui.c.button(r, active, r.has(ui.mouse));
                     ui.c.label(name, r, 14., if active { INK } else { TEXT });
-                    ui.hit(r, Action::Event(E::Layer(layer)), name);
+                    ui.hit(
+                        r,
+                        Action::Event(E::Layer(layer)),
+                        match layer {
+                            Layer::Object => "Object events move with this actor, item or prop",
+                            Layer::Tile => "Tile events stay at this square when its object moves",
+                            Layer::Ground => "Ground events belong to the painted floor",
+                        },
+                    );
                 }
                 y += 36.;
                 if self.events.layer == Layer::Object {

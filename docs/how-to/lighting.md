@@ -14,6 +14,10 @@ The toolbar previews daylight and sets the project start time in five-minute ste
 
 One clock runs across maps. Go inside, spend some time in the tavern and walk back out to see the effect.
 
+## Mount a torch
+
+Choose **Tiles** and search for `#294`. Click a wall to place the torch on its exposed side nearest the camera. Its symbol appears on the adjacent floor tile. Select that symbol to adjust or erase the torch. A chest, character or door in that spot blocks placement. At an automatic room boundary, click the last floor tile inside the room.
+
 ## Light the Crypt
 
 1. Select **Crypt** in the map strip and switch to **Plan + 3D**.

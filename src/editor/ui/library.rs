@@ -267,7 +267,7 @@ impl Editor {
                 if tab == Tab::Spells {
                     name
                 } else {
-                    "Drag onto the plan or click an empty floor to place"
+                    "Place on an empty floor. Select it on the map for local events."
                 },
             );
         }
@@ -370,7 +370,7 @@ impl Editor {
             ui.bc(
                 rect(x, p.bottom() - 56., w, 41.),
                 B::Section(S::Events),
-                "Events",
+                "Shared events",
                 false,
             );
         }

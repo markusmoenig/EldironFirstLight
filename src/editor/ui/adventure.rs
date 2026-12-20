@@ -8,6 +8,7 @@ impl Panel<'_> {
         rules: &Rules,
         lib: &Library,
         target: Option<Binding>,
+        area: Rect,
     ) {
         let p = &s.player;
         let r = self.c.screen;
@@ -26,7 +27,7 @@ impl Panel<'_> {
         }
         if let Some(b) = target {
             let e = &rules.behaviors[&b.behavior];
-            let mut y = 78.;
+            let mut y = area.y.max(6.) + 72.;
             for (t, label) in [
                 (Trigger::Attack, "Attack"),
                 (Trigger::Talk, "Talk"),
@@ -43,48 +44,55 @@ impl Panel<'_> {
                     A::Event(t)
                 };
                 self.button(
-                    rect(r.right() - 146., y, 130., 41.),
+                    rect(area.right() - 146., y, 130., 41.),
                     Action::Game(cmd),
                     label,
                     false,
                 );
                 y += 48.;
             }
-            let pages = e.events.len().div_ceil(6);
-            let page = s.adventure.scripts.min(pages.saturating_sub(1));
-            for &t in e.events.keys().skip(page * 6).take(6) {
-                self.button(
-                    rect(r.right() - 188., y, 172., 36.),
-                    Action::Game(A::Inspect(t)),
-                    &match t {
-                        Trigger::Watch(n) => format!("Edit On Change {}", n.saturating_add(1)),
-                        _ => format!("Edit {}", t.label()),
-                    },
-                    false,
-                );
-                y += 40.;
-            }
-            if pages > 1 {
-                if page > 0 {
+            let pages = e.events.len().div_ceil(5);
+            if s.test.mode == PlayMode::Editor && s.test.selected.is_none() {
+                y = 131.;
+                let page = s.adventure.scripts.min(pages.saturating_sub(1));
+                for &t in e.events.keys().skip(page * 5).take(5) {
                     self.button(
-                        rect(r.right() - 188., y, 81., 36.),
-                        Action::Game(A::ScriptPage(-1)),
-                        "Back",
+                        rect(r.right() - 188., y, 172., 36.),
+                        Action::Game(A::Inspect(t)),
+                        &match t {
+                            Trigger::Watch(n) => format!("Edit On Change {}", n.saturating_add(1)),
+                            _ => format!("Edit {}", t.label()),
+                        },
                         false,
                     );
+                    y += 40.;
                 }
-                if page + 1 < pages {
-                    self.button(
-                        rect(r.right() - 100., y, 81., 36.),
-                        Action::Game(A::ScriptPage(1)),
-                        "More",
-                        false,
-                    );
+                if pages > 1 {
+                    if page > 0 {
+                        self.button(
+                            rect(r.right() - 188., y, 81., 36.),
+                            Action::Game(A::ScriptPage(-1)),
+                            "Back",
+                            false,
+                        );
+                    }
+                    if page + 1 < pages {
+                        self.button(
+                            rect(r.right() - 100., y, 81., 36.),
+                            Action::Game(A::ScriptPage(1)),
+                            "More",
+                            false,
+                        );
+                    }
                 }
             }
         }
         if let Some((&id, &n)) = p.inventory.first_key_value() {
-            let bag = rect(16., 66., 232., 42.);
+            let bag = if s.test.mode == PlayMode::Editor {
+                rect(16., r.bottom() - 57., 232., 42.)
+            } else {
+                rect(16., 66., 232., 42.)
+            };
             self.c.fill(bag, INK);
             self.glyph(
                 lib,
@@ -120,7 +128,7 @@ impl Panel<'_> {
         if let Some(line) = a.lines.front() {
             let top = r.bottom() - 282.;
             self.panel(rect(x, top, 718., 258.));
-            for (i, part) in super::graph::wrapped(line, 54, 7).iter().enumerate() {
+            for (i, part) in line.split('\n').enumerate() {
                 self.c.text(
                     part,
                     rect(x + 24., top + 15. + i as f32 * 26., 666., 28.),
@@ -215,12 +223,14 @@ impl Panel<'_> {
                     false,
                 );
             }
-            self.c.label(
-                &format!("{} gold", p.gold),
-                rect(x + 545., center - 91., 153., 43.),
-                17.,
-                MUTED,
-            );
+            if !a.stock.is_empty() {
+                self.c.label(
+                    &format!("{} gold", p.gold),
+                    rect(x + 545., center - 91., 153., 43.),
+                    17.,
+                    MUTED,
+                );
+            }
 
             self.c
                 .label(q, rect(x + 20., center - 48., 678., 62.), 21., TEXT);
@@ -659,8 +669,7 @@ fn project(view: &View<'_>, r: Rect, p: Point, height: f32) -> Option<[f32; 2]> 
     ])
 }
 impl Panel<'_> {
-    pub(super) fn aim(&mut self, view: &View<'_>, id: u32, at: Point, targets: &[Point]) {
-        let r = self.c.screen;
+    pub(super) fn aim(&mut self, view: &View<'_>, r: Rect, id: u32, at: Point, targets: &[Point]) {
         self.hits.clear();
         let spell = &view.rules.spells[&id];
         let here = view.camera.point();
@@ -780,9 +789,8 @@ impl Panel<'_> {
             );
         }
     }
-    pub(super) fn magic_hud(&mut self, v: &View<'_>, s: &Session) {
+    pub(super) fn magic_hud(&mut self, v: &View<'_>, r: Rect, s: &Session) {
         use crate::rpg_rules::encounter::{Condition, Owner};
-        let r = self.c.screen;
         if let Some((p, id, at)) = s.adventure.bolt
             && let Some([x, y]) = project(v, r, p, 0.)
         {

@@ -3,6 +3,8 @@ title: Behavior graphs
 description: Connect an interaction to a key check, change a reply, and test both branches of a locked door in the Crypt.
 ---
 
+For a first project, [build The Brass Seal](./brass-seal.md). The examples below use **New Project → Starter World**. To test one room, move the camera into it and use the arrow beside **Play** to choose **From Here → Play in Editor**.
+
 ## Give the Warden a reply
 
 Open **Crypt**, choose **Actors**, press **V** for Select and click the Warden on the map. The right sidebar shows **On Interact** and **On Look**. Click an event name to expand its steps. The **Graph** button beside it opens just that event.
@@ -46,7 +48,7 @@ Select the green **Yes** output of **Has item** and choose **Take item**. The ed
 
 This is a second example you can build on a copy of the Crypt door. Add **On Pick** and open its graph. Add **Attribute check**, choose **DEX** and set the threshold to 10. Connect **Yes** to **Open door** followed by **Show dialogue**. Connect **No** to a different message. **G** attempts the pick in Play.
 
-**Run** traces an authored draft with a fresh character. During Play it uses a copy of the current player and fixture state. **Test Yes** and **Test No** force branch outcomes. The highlighted route never spends the real character’s items. For a test with your actual inventory, enter Play, face the door and choose **Edit On Pick**. The heading changes to **Live scripting**. Applying this edit affects the current session. Stop restores the authored graph.
+**Run** traces an authored draft with a fresh character. During Play it uses a copy of the current player and fixture state. **Test Yes** and **Test No** force branch outcomes. The highlighted route never spends the real character’s items. For a test with your actual inventory, enter **Play in Editor**, face the door and choose **Edit On Pick**. The heading changes to **Live scripting**. Applying this edit affects the current session. Stop restores the authored graph.
 
 ## Reuse one event
 
@@ -56,7 +58,7 @@ To edit a moving actor, open **Journal → Scripts** during Play. Choose a row b
 
 ## Shared events
 
-The inspector and the graph edit the same event. Choose **Copy for this placement** before changing just one of the two reward chests. This copies all events for the placement. Give the copy a distinct prompt by selecting **On Interact**. Item, actor and spell definitions still belong to the project.
+The inspector and the graph edit the same event. Choose **Copy for this placement** before changing just one of the two reward chests. This copies all events for the placement and keeps the current prompt. Select **On Interact** to change the prompt if needed. Item, actor and spell definitions still belong to the project.
 
 A chest with **Give item** in **On Interact** awards its stack once. For a repeatable conversation, guard gifts with a quest stage or a flag. **Take item** spends one. **Drain HP** leaves at least one HP on a living character. **Cast spell** checks the chosen spell against the player’s spellbook, level, MP and reagents. If a payment fails, earlier health and item changes in that interaction are cancelled. When a path contains several dialogue lines, **Next** or **Enter** advances through them in order after the final choice.
 
@@ -97,7 +99,7 @@ For a quest, use the same name on each card. **Start quest** opens stage one. **
 
 Time ranges use whole hours on the map clock and exclude the end hour. A range from 21 to 5 crosses midnight. Day starts at 06:00, dusk at 18:00 and night at 21:00. Chance uses a percentage from zero to 100.
 
-**Open door** opens the door now. **Unlock door** also lets everyone open it again. **Deal damage** can kill the player. **Travel** uses the map entrance or a named destination. An occupied destination can use the nearest free cell within its radius. **Walk to** guides the speaker toward tile X and Z on the same floor, one step at a time. The actor routes around obstacles. **Play sound** offers three cues and named project sounds. **Color FX** can apply a style grade to the scene or a local target. **Finish adventure** ends Play with a completion screen.
+**Open door** opens the door now. **Unlock door** also lets everyone open it again. **Deal damage** can kill the player. **Travel** uses the map entrance or a named destination. An occupied destination can use the nearest free cell within its radius. **Walk to** guides the speaker toward tile X and Z on the same floor, one step at a time. The actor routes around obstacles. **Play sound** offers three cues and named project sounds. **Color FX** can apply a style grade to the scene or a local target. **Finish adventure** shows the completion screen after the player dismisses any preceding dialogue. In **Show dialogue**, press **Shift+Enter** for a new line.
 
 ## Warn the player once on low health
 

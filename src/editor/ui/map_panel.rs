@@ -78,7 +78,16 @@ impl Editor {
             "Done",
             false,
         );
-        let name = row(46., 34.);
+        let mut name = row(46., 34.);
+        if page == Page::Main && !visual.outdoors {
+            name.w -= 94.;
+            ui.button(
+                rect(name.right() + 4., name.y, 90., name.h),
+                nav(Page::Ceilings),
+                "Ceilings…",
+                false,
+            );
+        }
         ui.c.fill(name, INK);
         ui.c.edge(
             name,
@@ -98,6 +107,17 @@ impl Editor {
         let half = (w - 4.) / 2.;
         let cell = |i: f32, y| rect(x + i * (half + 4.), p.y + y, half, 35.);
         let settings = Action::MapSettings;
+        if page == Page::Ceilings {
+            ui.ceiling_panel(
+                rect(x, p.y + 94., w, p.h - 94.),
+                &self.lib,
+                map.ceiling,
+                &self.ceiling_brush,
+                self.tool,
+                true,
+            );
+            return;
+        }
         if page == Page::Manage || page == Page::ConfirmDelete {
             let n = self.state.project.maps.len();
             let i = self.state.map;

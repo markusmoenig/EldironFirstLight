@@ -75,6 +75,7 @@ fn host_command(e: &mut Editor, command: Option<Command>) -> u32 {
         Some(Command::Guide) => 9,
         Some(Command::SaveAs) => 10,
         Some(Command::Quit) => 0,
+        None if cfg!(target_os = "macos") => 0,
         None if e.renaming() => 7,
         None if e.finding_palette() => {
             if let Some(search) = e.draft.as_mut().and_then(|d| d.lospec.as_mut())
@@ -128,6 +129,51 @@ unsafe extern "C" fn fl_key(host: &mut Host, key: *const c_char, phase: u32) {
             2 => host.editor.key_up(s),
             _ => host.editor.key(s),
         }
+    }
+}
+#[unsafe(no_mangle)]
+extern "C" fn fl_editing(host: &Host) -> bool {
+    host.editor.searching()
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn fl_selection(host: &mut Host) -> *const c_char {
+    host.output = host.editor.selected_text().as_bytes().to_vec();
+    host.output.push(0);
+    host.output.as_ptr().cast()
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn fl_insert_text(host: &mut Host, text: *const c_char) {
+    if let Ok(s) = unsafe { CStr::from_ptr(text) }.to_str() {
+        host.editor.insert_text(s);
+    }
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn fl_input(host: &mut Host) -> *const c_char {
+    host.output = host
+        .editor
+        .input_value()
+        .unwrap_or_default()
+        .as_bytes()
+        .to_vec();
+    host.output.push(0);
+    host.output.as_ptr().cast()
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn fl_commit_input(host: &mut Host, text: *const c_char) {
+    let e = &mut host.editor;
+    if !e.renaming() {
+        return;
+    }
+    if let Ok(text) = unsafe { CStr::from_ptr(text) }.to_str() {
+        if Some(text) == e.input_value() {
+            e.finish_name(false);
+            return;
+        }
+        e.key("SelectAll");
+        e.key("Backspace");
+        e.insert_text(text);
+        e.finish_name(true);
     }
 }
 #[unsafe(no_mangle)]

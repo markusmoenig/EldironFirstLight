@@ -2,6 +2,7 @@ use super::*;
 mod artwork;
 mod authoring;
 mod gameplay;
+mod preview;
 use crate::rpg_rules::encounter::Trigger::Interact;
 
 impl Editor {
@@ -1584,7 +1585,7 @@ fn keyboard_turns_on_tap_and_hold_without_interfering_with_text() {
     e.key("j");
     e.key("Left");
     e.key("l");
-    assert_eq!(e.query, "jl");
+    assert_eq!(e.query, "lj"); // Left moves the caret while the search field has focus.
     assert_eq!(e.camera.yaw, yaw);
     assert!(!e.dirty());
 }

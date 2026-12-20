@@ -116,6 +116,16 @@ fn rebuild_starter_from_blank_with_editor_tools() {
         if idx > 0 {
             click_action(&mut e, Action::Add);
         }
+        if m.name == "Crypt" {
+            click_action(&mut e, Action::MapSettings(MapAction::Toggle));
+            click_action(&mut e, Action::MapSettings(MapAction::Page(Page::Ceilings)));
+            choose_tile(&mut e, WALL);
+            click_action(
+                &mut e,
+                Action::Floor(FloorAction::Ceiling(ceiling::Edit::Pattern(-1))),
+            );
+            click_action(&mut e, Action::MapSettings(MapAction::Toggle));
+        }
         e.map_action(MapAction::Rename, r);
         e.key(&m.name);
         e.key("Enter");
@@ -269,6 +279,34 @@ fn rebuild_starter_from_blank_with_editor_tools() {
             }
         }
     }
+    // Blank projects don't include the Crypt's toll or directions.
+    use crate::rpg_rules::{
+        behavior::{Output, OutputPort},
+        encounter::Trigger,
+    };
+    use encounter::Field;
+    use events::Command as C;
+    let t = Trigger::Interact;
+    e.switch_map(1);
+    e.select([0, -7]);
+    e.events.layer = events::Layer::Object;
+    e.event_command(C::Delete(t, 1));
+    for (node, kind) in [(0, graph::Kind::Drain), (1, graph::Kind::Say)] {
+        e.event_command(C::Append(
+            t,
+            OutputPort {
+                node,
+                output: Output::Next,
+            },
+        ));
+        e.event_command(C::Insert(kind));
+    }
+    e.edit_rule(Field::Drain(3, t, 1), 5);
+    e.commit_rule_text(
+        Field::Dialogue(3, t, 2),
+        "The brass key fits the east door.",
+    );
+    e.commit_rule_text(Field::Operand(4, t, 1), "Need a lantern for the crypt?");
     let mut reopened = Editor::new();
     reopened.load(&e.encode()).unwrap();
     for (map, m) in reopened.state.project.maps.iter().zip(&target.maps) {
@@ -279,6 +317,19 @@ fn rebuild_starter_from_blank_with_editor_tools() {
             }
         }
     }
+    // Opening the graph saves its automatically calculated node positions.
+    let event = reopened
+        .state
+        .project
+        .rules
+        .behaviors
+        .get_mut(&3)
+        .unwrap()
+        .events
+        .get_mut(&t)
+        .unwrap();
+    event.positions.clear();
+    assert_eq!(*event, target.rules.behaviors[&3].events[&t]);
     assert!(reopened.state.project == target);
 }
 
@@ -346,7 +397,7 @@ fn bridge_from_pointer_strokes_is_walkable_above_and_below() {
     assert_eq!((e.camera.point(), e.camera.level), ([3, 0], 0));
 }
 
-fn stroke(e: &mut Editor, from: [f32; 2], to: [f32; 2]) {
+pub(super) fn stroke(e: &mut Editor, from: [f32; 2], to: [f32; 2]) {
     e.compose([1152, 740], 1., [0.; 3]);
     e.motion(e.plan.xy(from[0], from[1]));
     assert_eq!(e.hit().unwrap().action, Action::Plan);
@@ -359,7 +410,9 @@ fn stroke(e: &mut Editor, from: [f32; 2], to: [f32; 2]) {
 fn authoring_edges_corner_and_timber_with_pointer() {
     let mut e = Editor::new();
     assert_eq!(e.shortcut('n', true), Some(Command::Blank));
-    assert_eq!(e.shortcut('n', false), Some(Command::New));
+    assert_eq!(e.shortcut('n', false), None);
+    assert_eq!(e.launch, Some(Launch::Project));
+    e.key("Escape");
     e.new_blank_project();
     let map = Action::MapSettings;
     let floor = Action::Floor;
@@ -579,6 +632,7 @@ Overland comes from Map > Manage > Build Overland valley. Link both
 doors after adding the interiors. For a hand-built valley, start with
 one solid outdoor room. Enter heights before cutting the holes. Turn
 on Auto rock on cliffs in Paint tiles and use Radius 1 for the grid.
+In Crypt, choose Map > Ceilings, tile #171 and No beams.
 On Tavern Ground, apply Double height to the hall before the flights.
 Build the gallery and basement first. Add stairs at (-4,0) and (-3,0)
 on Ground and a ramp at (5,4) on Floor -1, all heading north.
@@ -827,4 +881,115 @@ fn material_edge_brush_samples_the_far_side_and_paints_independent_runs() {
         },
     );
     assert!(loaded.load(&e.encode()).is_err());
+}
+
+#[test]
+fn ceiling_tools_round_trip_and_reject_bad_tiles() {
+    use ceiling::{Beams, Edit::*};
+    let mut e = Editor::new();
+    e.new_blank_project();
+    stroke(&mut e, [-4., -4.], [4., 4.]);
+    let floor = Action::Floor;
+    let edit = |e| floor(FloorAction::Ceiling(e));
+    click_action(&mut e, Action::MapSettings(MapAction::Toggle));
+    click_action(&mut e, Action::MapSettings(MapAction::Page(Page::Ceilings)));
+    choose_tile(&mut e, WALL);
+    click_action(&mut e, edit(Height(1)));
+    click_action(&mut e, edit(Direction));
+    click_action(&mut e, edit(Spacing(1)));
+    click_action(&mut e, edit(Slot(true)));
+    choose_tile(&mut e, 392);
+    let style = e.map().ceiling;
+    assert_eq!(style.finish.tile, WALL);
+    assert_eq!(style.finish.beam_tile, 392);
+    e.history(false);
+    assert_eq!(e.map_page, Page::Ceilings);
+    assert_eq!(e.map().ceiling.finish.beam_tile, art::PLANKS);
+    e.history(true);
+    assert!(style.finish.runs([0, -2], true));
+    assert!(!style.finish.runs([1, 1], false));
+    let cap = |e: &Editor, p| e.map().cap(0, p, e.cells()[&p]);
+    assert_eq!(cap(&e, [0, 0]), 2.75);
+    click_action(&mut e, edit(Room));
+    click_action(&mut e, edit(Pattern(1)));
+    click_action(&mut e, edit(Height(-1)));
+    choose_tile(&mut e, art::PLANKS);
+    stroke(&mut e, [0., 0.], [1., 1.]);
+    let local = e.map().ceiling_at(e.cells()[&[0, 0]]);
+    assert_eq!(local.finish.beams, Beams::Crossed);
+    assert!(local.finish.runs([1, 1], true) && local.finish.runs([1, 1], false));
+    assert_eq!(local.finish.tile, art::PLANKS);
+    assert_eq!(cap(&e, [1, 1]), 2.5);
+    assert_eq!(cap(&e, [2, 1]), 2.75);
+    click_action(&mut e, edit(Open));
+    stroke(&mut e, [-1., 0.], [-1., 1.]);
+    assert!(cap(&e, [-1, 0]).is_infinite());
+    e.history(false);
+    assert_eq!(cap(&e, [-1, 0]), 2.75);
+    e.history(true);
+    click_action(&mut e, edit(Sample));
+    click_plan_tile(&mut e, [0, 0]);
+    assert_eq!(e.ceiling_brush.settings, local);
+    click_action(&mut e, floor(FloorAction::Paint(Build::InheritCeiling)));
+    click_plan_tile(&mut e, [1, 1]);
+    assert_eq!(cap(&e, [1, 1]), 2.75);
+    e.floor_action(FloorAction::Add(1));
+    e.build_region(Build::Deck, [-1, 0], [-1, 0]);
+    e.commit();
+    assert_eq!(cap(&e, [-1, 0]), 2.75);
+    let mut other = Editor::new();
+    other.load(&e.encode()).unwrap();
+    assert_eq!(other.map().ceiling, style);
+    assert_eq!(other.map().ceiling_at(other.cells()[&[0, 0]]), local);
+    assert!(cap(&other, [-1, 1]).is_infinite());
+    e.map_mut().ceiling.finish.spacing = 0;
+    assert!(other.load(&e.encode()).is_err());
+    e.map_mut().ceiling = style;
+    e.map_mut()
+        .cells
+        .get_mut(&[0, 0])
+        .unwrap()
+        .ceiling
+        .as_mut()
+        .unwrap()
+        .tile = u32::MAX;
+    assert!(other.load(&e.encode()).is_err());
+}
+
+#[test]
+#[ignore = "requires GPU"]
+fn render_ceilings() {
+    let mut gpu = gpu::Gpu::new(
+        gpu::Gpu::adapter(&wgpu::Instance::default(), None).unwrap(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    )
+    .unwrap();
+    let mut e = Editor::crypt_fixture();
+    e.selected = None;
+    e.mode = Mode::Mixed;
+    e.camera.pitch = 0.29;
+    e.camera.y = 2.;
+    let mut capture = |e: &mut Editor, name: &str| {
+        e.motion([0., 0.]);
+        e.compose([1280, 810], 1., [0.; 3]);
+        let pixels = read_frame(&mut gpu, &mut e.canvas, 1280, 810);
+        RgbaImage::from_raw(1280, 810, pixels)
+            .unwrap()
+            .save(format!("target/{name}.png"))
+            .unwrap();
+    };
+    click_action(&mut e, Action::MapSettings(MapAction::Toggle));
+    click_action(&mut e, Action::MapSettings(MapAction::Page(Page::Ceilings)));
+    capture(&mut e, "crypt-ceiling");
+    let edit = |e| Action::Floor(FloorAction::Ceiling(e));
+    click_action(&mut e, edit(ceiling::Edit::Room));
+    click_action(&mut e, edit(ceiling::Edit::Pattern(-1)));
+    e.build_region(Build::Ceiling, [-3, -3], [3, 3]);
+    e.commit();
+    capture(&mut e, "ceiling-brush");
+    click_action(&mut e, edit(ceiling::Edit::Open));
+    e.build_region(Build::Ceiling, [-1, -2], [1, 1]);
+    e.commit();
+    e.camera.pitch = 0.6;
+    capture(&mut e, "ceiling-open");
 }

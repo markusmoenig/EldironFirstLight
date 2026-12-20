@@ -28,7 +28,7 @@ pub const GROUPS: &[(&str, &[Item])] = &[
     (
         "File",
         &[
-            item("New Project", 'n', Action::Host(Command::New)),
+            item("New Project…", 'n', Action::Launch(Some(Launch::Project))),
             shifted("New Blank Project", 'n', Action::Host(Command::Blank)),
             item("Open…", 'o', Action::Host(Command::Open)),
             item("Save", 's', Action::Host(Command::Save)),
@@ -78,7 +78,26 @@ pub const GROUPS: &[(&str, &[Item])] = &[
     (
         "Play",
         &[
-            item("Start Play", 'p', Action::Play),
+            item(
+                "Play in Editor",
+                'p',
+                Action::Start(PlayMode::Editor, Origin::Start),
+            ),
+            shifted(
+                "Full Screen Play",
+                'p',
+                Action::Start(PlayMode::Full, Origin::Start),
+            ),
+            item(
+                "Play Here in Editor",
+                'k',
+                Action::Start(PlayMode::Editor, Origin::Here),
+            ),
+            shifted(
+                "Full Screen Here",
+                'k',
+                Action::Start(PlayMode::Full, Origin::Here),
+            ),
             item("Stop Play", '.', Action::Play),
         ],
     ),
@@ -143,6 +162,7 @@ impl Editor {
             self.menu = None;
         }
         self.clear_keys();
+        self.launch = None;
         self.release();
         if !item.enabled(self) {
             return None;
@@ -155,6 +175,7 @@ impl Editor {
                 draft.lospec = None;
             }
             self.search = true;
+            self.focus_field();
             self.scroll = 0.;
             return None;
         }

@@ -439,25 +439,6 @@ const CEILING: f32 = 1.5;
 type Quad = [[f32; 3]; 4];
 type DrawFace<'a> = dyn FnMut(Quad, BrushId, Material, f32) -> [[f32; 4]; 2] + 'a;
 
-fn beam(x: f32, z: f32, face: &mut DrawFace<'_>) {
-    let (l, r, a, b) = (x - 0.10, x + 0.10, z - 0.5, z + 0.5);
-    let y = CEILING - 0.18;
-    for u in [l, r] {
-        face(
-            [[u, CEILING, a], [u, CEILING, b], [u, y, a], [u, y, b]],
-            art::PLANKS,
-            Material::WallX,
-            1.52,
-        );
-    }
-    face(
-        [[l, y, a], [r, y, a], [l, y, b], [r, y, b]],
-        art::PLANKS,
-        Material::Ceiling,
-        1.1,
-    );
-}
-
 // Build the cemetery entrance in local coordinates. Six courses flank
 // the recessed door. Each stone has a return so it also reads in profile.
 fn portal(x: f32, z: f32, horizontal: bool, draw: &mut dyn FnMut(Quad, Material, f32)) {
@@ -672,10 +653,18 @@ impl View<'_> {
             &mut c.spaces,
         ));
         let outdoors = self.map.visual.outdoors;
-        if outdoors {
+        // A negative sky flag draws the sky through a shaft without
+        // applying outdoor ambient light to the surrounding interior.
+        let sky = outdoors
+            || self.map.ceiling.finish.open
+            || self
+                .map
+                .layers()
+                .any(|(_, cells)| cells.values().any(|c| c.ceiling.is_some_and(|f| f.open)));
+        if sky {
             let sun = crate::rpg_visual::daylight(c.minute);
             c.lighting.as_mut().unwrap().sky = [
-                1.,
+                if outdoors { 1. } else { -1. },
                 sun,
                 c.minute * std::f32::consts::TAU / 1440.,
                 camera.yaw,
@@ -901,7 +890,7 @@ impl View<'_> {
             }
         }
         // Fill uncovered pixels at the far plane before editor overlays.
-        if outdoors || c.colors.output[0] != 0 {
+        if sky || c.colors.output[0] != 0 {
             let start = c.vertices.len();
             let background = [0.025, 0.065, 0.1, 1.];
             c.quad(

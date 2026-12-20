@@ -190,6 +190,36 @@ impl App {
         }
     }
     fn shortcut(&mut self, key: char, shift: bool) {
+        if self.editor.searching() {
+            match key.to_ascii_lowercase() {
+                'a' => self.editor.key("SelectAll"),
+                'z' => self.editor.key(if shift { "Redo" } else { "Undo" }),
+                'y' => self.editor.key("Redo"),
+                'c' | 'x' | 'v' => {
+                    if self.clipboard.is_none() {
+                        self.clipboard = arboard::Clipboard::new().ok();
+                    }
+                    let Some(cb) = self.clipboard.as_mut() else {
+                        return;
+                    };
+                    if key.eq_ignore_ascii_case(&'v') {
+                        if let Ok(value) = cb.get_text() {
+                            self.editor.insert_text(&value);
+                        }
+                    } else {
+                        let text = self.editor.selected_text();
+                        if !text.is_empty()
+                            && cb.set_text(text.to_owned()).is_ok()
+                            && key.eq_ignore_ascii_case(&'x')
+                        {
+                            self.editor.key("Delete");
+                        }
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
         if key == 'q' && !shift && cfg!(target_os = "macos") {
             self.command(Command::Quit);
         } else if let Some(command) = self.editor.shortcut(key, shift) {
@@ -200,6 +230,18 @@ impl App {
         use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
         if event.state.is_pressed() && (self.modifiers.super_key() || self.modifiers.control_key())
         {
+            if self.editor.searching()
+                && let Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight) = event.logical_key
+            {
+                let end = event.logical_key == Key::Named(NamedKey::ArrowRight);
+                self.editor.key(match (end, self.modifiers.shift_key()) {
+                    (true, true) => "Shift+End",
+                    (true, false) => "End",
+                    (false, true) => "Shift+Home",
+                    _ => "Home",
+                });
+                return;
+            }
             if !event.repeat
                 && let Key::Character(s) = event.key_without_modifiers()
                 && let Some(key) = s.chars().next()
@@ -208,12 +250,16 @@ impl App {
             }
             return;
         }
-        let key = match event.logical_key {
-            Key::Character(c) if self.editor.renaming() => c.to_string(),
+        let mut key = match event.logical_key {
+            Key::Named(NamedKey::Home) => "Home".into(),
+            Key::Named(NamedKey::End) => "End".into(),
+            Key::Named(NamedKey::Delete) => "Delete".into(),
+            Key::Character(c) if self.editor.searching() => c.to_string(),
             Key::Character(c) => c.to_lowercase(),
             Key::Named(NamedKey::Escape) => "Escape".into(),
             Key::Named(NamedKey::Tab) => "Tab".into(),
             Key::Named(NamedKey::Backspace) => "Backspace".into(),
+            Key::Named(NamedKey::Enter) if self.modifiers.shift_key() => "Shift+Enter".into(),
             Key::Named(NamedKey::Enter) => "Enter".into(),
             Key::Named(NamedKey::ArrowLeft) => "Left".into(),
             Key::Named(NamedKey::ArrowRight) => "Right".into(),
@@ -223,7 +269,16 @@ impl App {
             _ => return,
         };
         if event.state.is_pressed() {
-            if event.repeat && !(self.editor.searching() && key == "Backspace") {
+            if self.editor.searching()
+                && self.modifiers.shift_key()
+                && matches!(
+                    key.as_str(),
+                    "Left" | "Right" | "Up" | "Down" | "Home" | "End"
+                )
+            {
+                key.insert_str(0, "Shift+");
+            }
+            if event.repeat && !self.editor.searching() {
                 return;
             }
             self.editor.key_down(&key);

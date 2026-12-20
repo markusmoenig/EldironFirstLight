@@ -45,7 +45,32 @@ For a wide patch of ground, use the [terrain brush](./terrain.md).
 
 ## Choose a starting point
 
-**New Project** opens the starter world. **New Blank Project** starts with one empty map and the stock libraries and behaviors. Draw a room with **R** or open **Map → Manage** to [build the starter valley](./authoring.md). The **+ Map** button adds an empty map to the current project.
+**New Project** lets you choose **Starter World** or **Blank Project**. **New Blank Project** skips the chooser. Draw a room with **R** or open **Map → Manage** to [build the starter valley](./authoring.md). **+ Map** adds a map to this project.
+
+Move the green marker to the starting tile and choose **Map → Set arrival at camera**. The first map in the strip and its arrival determine where a new game begins. Moving the camera later leaves that arrival alone.
+
+## Test your adventure
+
+| Mode | Shortcut | What you see |
+| --- | --- | --- |
+| Play in Editor | **Enter** or **Play** | The game between a small plan and the test controls |
+| Full Screen Play | **Shift+Enter** | The game fills the app window |
+
+Use the arrow beside **Play** to choose either mode **From Start** or **From Here**. From Here uses the current map, floor, camera position and facing. Both start a fresh character. To keep your inventory and switch views during a test, press **Shift+Enter** while exploring.
+
+<Screenshot file="brass-editor.png" alt="Play in Editor with a plan and brush palette at the left, game view in the middle and test controls on the right." />
+
+In the editor test, click a torch on the small plan to change its intensity. Pick a brush to try a different floor, or choose **Select instead** to inspect again. Select a character to open an event graph. **Follow player** returns to the interaction in front of you. The hour buttons change the test clock.
+
+**Stop** restores the editor camera and discards the test, including live edits. Close an open panel or conversation before using **Escape** to stop. Make permanent changes after stopping. [The Brass Seal](./brass-seal.md) walks through a complete playtest.
+
+## Edit text
+
+When a field opens, its current value is selected. Type to replace it or click to put the caret inside the text. Drag or hold **Shift** with the arrow keys to select a range. Double-click a word to select it. Use **Ctrl+A** to select all, **Ctrl+X** to cut, **Ctrl+C** to copy, **Ctrl+V** to paste and **Ctrl+Z** to undo. On Mac use **⌘**. **Shift+Ctrl+Z** redoes a change.
+
+<Screenshot file="brass-text.png" alt="The word Warden is selected inside a line of dialogue." />
+
+Press **Enter** to apply or **Escape** to cancel. In dialogue, **Shift+Enter** inserts a line break. Long speeches can run to 512 characters. The player reads them a page at a time.
 
 ## Save a project
 
@@ -63,7 +88,7 @@ The menu bar lists the shortcuts beside each command. Use **⌘** in place of **
 | Edit | **Ctrl+Z** Undo · **Ctrl+Shift+Z** Redo · **Ctrl+C** Copy Artwork · **Ctrl+V** Paste · **Ctrl+F** Find Brush |
 | View | **Ctrl+1** Plan · **Ctrl+2** 3D · **Ctrl+3** Plan + 3D · **Ctrl+0** Fit Plan |
 | Tools | **Ctrl+Shift** with **B** Place, **E** Erase, **I** Pick, **R** Room or **V** Select |
-| Play | **Ctrl+P** Start Play · **Ctrl+.** Stop Play |
+| Play | **Ctrl+P** Play in Editor · **Ctrl+Shift+P** Full Screen Play · **Ctrl+K** Play Here in Editor · **Ctrl+Shift+K** Full Screen Here · **Ctrl+.** Stop Play |
 | Help | **Ctrl+/** Creator’s Guide |
 
 On Windows and Linux, use **Ctrl+U** for [Check for Updates](./updates.md) and **Ctrl+Q** to quit. On Mac, use **⌘Q** to quit.

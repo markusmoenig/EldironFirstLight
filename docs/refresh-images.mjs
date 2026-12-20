@@ -5,6 +5,8 @@ import {execFileSync} from 'node:child_process';
 
 const project = new URL('../', import.meta.url);
 const captures = {
+  render_ceilings: ['crypt-ceiling','ceiling-brush','ceiling-open'],
+  render_brass_seal: ['brass-plan', 'brass-graph', 'brass-text', 'brass-editor', 'brass-choice'],
   render_feature_art: ['tiles', 'actors', 'items', 'spells', 'terrain', 'buildings', 'lighting', 'behavior'].map(name => 'feature-' + name),
   render_art_sets: ['artwork', 'art-first-light', 'art-classic'],
   render_desktop_menu: ['desktop-menu'],
@@ -25,6 +27,8 @@ const captures = {
 execFileSync('cargo', ['test', '--locked', '--lib', '--', '--ignored', ...Object.keys(captures)], {
   cwd: fileURLToPath(project), stdio: 'inherit',
 });
+mkdirSync(new URL('./static/examples/', import.meta.url), {recursive: true});
+copyFileSync(new URL('target/the-brass-seal.efl', project), new URL('./static/examples/the-brass-seal.efl', import.meta.url));
 copyFileSync(new URL('target/starter-plans.txt', project), new URL('./static/starter-plans.txt', import.meta.url));
 copyFileSync(new URL('target/library-counts.json', project), new URL('./src/library-counts.json', import.meta.url));
 const images = new URL('./static/img/', import.meta.url);

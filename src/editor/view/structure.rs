@@ -74,20 +74,96 @@ impl View<'_> {
             draw(quad, uv, Material::Floor, 0.88);
         }
         if cap.is_finite() {
-            draw(
-                plane(cap),
-                self.lib.uv(art::PLANKS, 0),
-                Material::Ceiling,
-                0.72,
-            );
-            if p[0] % 2 != 0 && cap - base >= 2.5 && surface.incline.is_none() {
-                beam(x, z, &mut |mut q, id, mat, f| {
-                    for v in &mut q {
-                        v[1] += cap - CEILING;
+            let finish = map.ceiling_at(cell).finish;
+            let tile = if finish.open {
+                // The next storey remains solid, even under an open roof.
+                map.layers()
+                    .filter(|(l, _)| *l > level)
+                    .find_map(|(l, cells)| cells.get(&p).map(|&above| map.floor_art(l, p, above)))
+                    .unwrap_or(finish.tile)
+            } else {
+                finish.tile
+            };
+            draw(plane(cap), self.lib.uv(tile, 0), Material::Ceiling, 0.72);
+            if cap - base >= 2.5 && surface.incline.is_none() {
+                for east in [false, true] {
+                    if !finish.runs(p, east) {
+                        continue;
                     }
-                    draw(q, self.lib.uv(id, 0), mat, f);
-                    [[0.; 4]; 2]
-                });
+                    let at = |u: f32, v: f32, y: f32| {
+                        if east {
+                            [x + v, y, z + u]
+                        } else {
+                            [x + u, y, z + v]
+                        }
+                    };
+                    let bottom = cap
+                        - if east && finish.beams == ceiling::Beams::Crossed {
+                            0.20
+                        } else {
+                            0.18
+                        };
+                    let uv = self.lib.uv(finish.beam_tile, 0);
+                    for u in [-0.1, 0.1] {
+                        draw(
+                            [
+                                at(u, -0.5, cap),
+                                at(u, 0.5, cap),
+                                at(u, -0.5, bottom),
+                                at(u, 0.5, bottom),
+                            ],
+                            uv,
+                            if east {
+                                Material::WallZ
+                            } else {
+                                Material::WallX
+                            },
+                            1.52,
+                        );
+                    }
+                    draw(
+                        [
+                            at(-0.1, -0.5, bottom),
+                            at(0.1, -0.5, bottom),
+                            at(-0.1, 0.5, bottom),
+                            at(0.1, 0.5, bottom),
+                        ],
+                        uv,
+                        Material::Ceiling,
+                        1.1,
+                    );
+                    // Close exposed ends where a run meets a different finish or height.
+                    for dir in if east { [1, 3] } else { [0, 2] } {
+                        let [dx, dz] = DIRECTIONS[dir];
+                        let next = [p[0] + dx, p[1] + dz];
+                        if map.layer(level).get(&next).is_some_and(|&other| {
+                            let f = map.ceiling_at(other).finish;
+                            other.wall.is_some()
+                                || (f.runs(next, east)
+                                    && f.beam_tile == finish.beam_tile
+                                    && other.surface.incline.is_none()
+                                    && (map.cap(level, next, other) - 1. - cap).abs() < 0.001)
+                        }) {
+                            continue;
+                        }
+                        let v = (dx + dz) as f32 * 0.5;
+                        draw(
+                            [
+                                at(-0.1, v, cap),
+                                at(0.1, v, cap),
+                                at(-0.1, v, bottom),
+                                at(0.1, v, bottom),
+                            ],
+                            rect(uv.x, uv.y, uv.w * 0.2, uv.h * 0.2),
+                            if east {
+                                Material::WallX
+                            } else {
+                                Material::WallZ
+                            },
+                            1.1,
+                        );
+                    }
+                }
             }
         }
         for (dir, [di, dj]) in DIRECTIONS.into_iter().enumerate() {
@@ -238,6 +314,8 @@ impl View<'_> {
             }
             if upper.is_finite() {
                 cover(bottom, upper, draw);
+            } else if bottom.is_finite() && !map.visual.outdoors {
+                cover(bottom, bottom + 0.25, draw);
             }
             if edge == Boundary::Auto
                 && opposite.kind() == Boundary::Auto

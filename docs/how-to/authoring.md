@@ -10,11 +10,11 @@ Want to try just the bridge? [Draw a small crossing](#bridge) on a fresh outdoor
 
 ## Start with an empty world
 
-1. Choose **File → New Blank Project** or **Map → Manage → New blank project**. You get one empty map, the stock brushes, actor, item and spell libraries and the starter behaviors. **New Project** opens the complete example.
+1. Choose **File → New Blank Project** or **Map → Manage → New blank project**. You get one empty map, the stock brushes, actor, item and spell libraries and reusable behaviors. **New Project → Starter World** opens the complete example.
 2. Open **Map**, click the name, type **Overland** and press **Enter**. Choose **Manage → Build Overland valley**. The editor lays out the hills, dry channel, trees, cemetery, bridge and tavern exterior. Both doors start as local doors. You can edit the result or undo it in one step.
 3. Use **+ Map** to add **Crypt**, **Cellar**, **Vault** and **Tavern**, in that order. Leave these four as interiors. The first map in the strip opens when you load the project.
 
-In **Plan**, hover over a tile to read its X and Z in the lower right. X increases to the east and Z to the south. Use **Tiles** and search for a number such as `#177`. To change a search, clear the old text first. **Fit** brings the whole map back into view.
+In **Plan**, hover over a tile to read its X and Z in the lower right. X increases to the east and Z to the south. Use **Tiles** and search for a number such as `#177`. Press **/** again to start a fresh search. **Fit** brings the whole map back into view.
 
 ## Shape Overland without the generator
 
@@ -75,6 +75,8 @@ The starter uses the default tiles. To try a different trade at this address, op
 
 Follow the key above each floor grid. Draw rectangles with **Room**, paint the floor materials, then add walls and objects. A dot means no floor there. **Opening** cuts excess floor away. A one-tile doorway outside the main grid of a room needs its own tile. The surrounding walls of interior rooms appear automatically.
 
+In **Crypt**, open **Map → Ceilings**. Click **Ceiling tile** and choose `#171` in **Tiles**. Set **No beams** and keep the height at **2.50**. This gives every room a stone ceiling, including the timber-floored guard post. See [ceilings](./floors.md#ceilings) for room overrides.
+
 For Tavern, draw the main hall from (−6, −6) to (6, 5) and apply **Double height** across it. Add the gallery on Floor +1 and the basement on Floor −1. Leave the stair runs and ramp clear until the floors are in place.
 
 - On Ground, place two **N** stairs at (−4, 0) and (−3, 0).
@@ -82,6 +84,11 @@ For Tavern, draw the main hall from (−6, −6) to (6, 5) and apply **Double he
 - Add the fireplace, torches and furnishings from the plans. Select each light to set its radius, intensity, tint and flicker. The fireplace supplies its own flame.
 
 For exact behavior assignments, place the pictures from **Tiles** first. Press **V**, click the object and use the arrows under **Behavior → Object**. Assign **Open chest** to the two Crypt chests, **Unlock door** to the local east door, **Talk to Warden** to the skeleton and **Talk to Innkeeper** to the figure by the fire. The numbers in the plans give the placement order. Leave the red knight at (8, 1) as a picture. The Scout stays in the actor library. See [behavior graphs](./behavior.md) to edit the events.
+
+The blank project leaves out two details specific to this world. Set them in the shared actor events before you test.
+
+- **Actors → Warden → Shared events → On Interact**. Change the greeting to *The brass key fits the east door.* In the graph, click the output of **On Interact**, insert **Drain HP** before the greeting and set the amount to 6. Choose **Apply**.
+- **Actors → Innkeeper → Shared events → On Interact**. Set the question to *Need a lantern for the crypt?* Keep its existing replies and actions.
 
 ## Set arrivals and styles
 

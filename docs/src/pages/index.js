@@ -118,6 +118,7 @@ function Tour() {
             </button>
           ))}
         </div>
+        <p>Start with an empty room in <Link to="/guide/brass-seal/">The Brass Seal tutorial</Link>. Build a lock and key puzzle, meet the Warden and download the finished adventure.</p>
         <p>Try the <Link to="/guide/libraries/">starter libraries</Link>. Place the Scout in the tavern, recruit a companion or aim a fireball in the Crypt.</p>
         <p>Curious how the bridge works? <Link to="/guide/authoring/">Rebuild the starter world</Link> with floor plans and brush numbers. Then <Link to="/guide/floors/#building-materials">give the tavern a new sign</Link>.</p>
         <Link to="/guide/first-walk/">Take your first walk →</Link>

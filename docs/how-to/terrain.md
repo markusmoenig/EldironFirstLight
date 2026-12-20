@@ -39,6 +39,6 @@ Try **Raise** on the grass away from the road. Each stroke moves the terrain onc
 
 ## Test the route
 
-Click **Done**, press **Play** and walk your new route in both directions. If a rise blocks you, stop and use **Smooth** to spread the climb over more tiles. Beneath a bridge, leave enough space to [walk under the deck](./floors.md).
+Click **Done**, use the arrow beside **Play** to choose **From Here → Play in Editor** and walk your new route in both directions. If a rise blocks you, stop and use **Smooth** to spread the climb over more tiles. Beneath a bridge, leave enough space to [walk under the deck](./floors.md).
 
 The starter channel is dry. Water depth and swimming are planned.

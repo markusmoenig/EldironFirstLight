@@ -144,9 +144,10 @@ impl Editor {
         };
         use building::{Detail, FloorPage};
         let active = self.floor_page;
-        let third = (w + 4.) / 3.;
+        let tab = (w + 4.) / 4.;
         for (i, (name, page)) in [
             ("Height", FloorPage::Floors),
+            ("Ceilings", FloorPage::Ceilings),
             ("Edges", FloorPage::Edges),
             ("Building", FloorPage::Building),
         ]
@@ -154,11 +155,22 @@ impl Editor {
         .enumerate()
         {
             ui.button(
-                rect(x + i as f32 * third, r.y + 91., third - 4., 33.),
+                rect(x + i as f32 * tab, r.y + 91., tab - 4., 33.),
                 Action::Floor(Page(page)),
                 name,
                 page == active || page == FloorPage::Building && active == FloorPage::Materials,
             );
+        }
+        if active == FloorPage::Ceilings {
+            ui.ceiling_panel(
+                rect(x, r.y + 134., w, r.h - 134.),
+                &self.lib,
+                self.ceiling_brush.settings,
+                &self.ceiling_brush,
+                self.tool,
+                false,
+            );
+            return;
         }
         let compass = |ui: &mut Panel<'_>, y| {
             for (i, label) in ["N", "E", "S", "W"].into_iter().enumerate() {

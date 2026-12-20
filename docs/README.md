@@ -39,6 +39,10 @@ The eight feature illustrations use the editor’s own sprite frames. The `rende
 
 The six-image homepage gallery uses [screenshots.json](src/screenshots.json) for its order, captions and alt text. Use the PNG filename without its extension. The refresh command also builds compact WebP thumbnails.
 
+The `render_brass_seal` test creates the [tutorial](how-to/brass-seal.md) screenshots and saves [the downloadable adventure](static/examples/the-brass-seal.efl). Change the editor steps in [the test](../src/editor/tests/preview.rs) and regenerate both together.
+
+The `render_ceilings` test shows the stone Crypt ceiling, then adds crossed beams and a skylight to the test copy. Check the [ceiling guide](how-to/floors.md#ceilings) after changing map defaults or room overrides.
+
 The `render_authoring_materials` test also generates the [printable starter plans](static/starter-plans.txt) from the example maps. Check the placement list and [rebuild guide](how-to/authoring.md) together after changing the starter.
 
 Review the affected pages and keep the updated captures with the guide. For a new screenshot, add a render to [the editor tests](../src/editor/tests.rs) and register the output under its test name in the refresh script. The website build uses the saved PNGs directly.

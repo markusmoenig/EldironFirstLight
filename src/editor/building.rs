@@ -54,10 +54,11 @@ impl Map {
     // All heights are absolute. A slab above clips the space below, including
     // the underside of a balcony. Empty columns in a gallery stay open.
     pub fn cap(&self, level: Level, p: Point, c: Cell) -> f32 {
-        let top = if self.visual.outdoors {
+        let ceiling = self.ceiling_at(c);
+        let top = if ceiling.finish.open {
             f32::INFINITY
         } else {
-            c.surface.top(level)
+            c.surface.base(level) + f32::from(ceiling.height) * 0.25
         };
         self.layers()
             .filter(|(l, _)| *l > level)
@@ -133,6 +134,7 @@ impl Map {
             let c = self.layer_mut(level).entry(q).or_default();
             c.edges = Default::default();
             c.surface = Surface::flight(n, dir, stairs);
+            c.ceiling = None;
             if stairs {
                 c.floor = art::PLANKS;
             }
@@ -327,6 +329,8 @@ impl Map {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Build {
+    Ceiling,
+    InheritCeiling,
     Wall,
     Paving,
     Edge(Boundary),
@@ -343,6 +347,7 @@ pub(super) enum Build {
 }
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum FloorAction {
+    Ceiling(ceiling::Edit),
     Page(FloorPage),
     Appearance(Detail, i32),
     Material(materials::Slot),
@@ -357,6 +362,7 @@ pub(super) enum FloorAction {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum FloorPage {
+    Ceilings,
     Floors,
     Edges,
     Building,
@@ -386,6 +392,8 @@ impl Build {
             },
             Self::Raise => "Raise",
             Self::Lower => "Lower",
+            Self::Ceiling => "Paint",
+            Self::InheritCeiling => "Inherit",
             Self::CeilingUp => "Higher",
             Self::CeilingDown => "Lower",
             Self::Hall => "Double height",
@@ -416,6 +424,7 @@ impl Editor {
             self.materials.clear_focus();
         }
         match action {
+            Ceiling(edit) => self.ceiling_action(edit),
             Material(slot) => {
                 self.materials.sampling = false;
                 self.materials.slot = (self.materials.slot != Some(slot)).then_some(slot);
@@ -434,6 +443,13 @@ impl Editor {
             Page(page) => {
                 self.floor_page = page;
                 self.tool = Tool::Select;
+                if page == FloorPage::Ceilings {
+                    self.ceiling_brush = ceiling::Brush::new(self.map());
+                    self.tool = Tool::Build(Build::Ceiling);
+                    if self.mode == Mode::Three {
+                        self.mode = Mode::Mixed;
+                    }
+                }
                 if self.mode == Mode::Three && page == FloorPage::Edges {
                     self.mode = Mode::Mixed;
                 }
@@ -488,6 +504,7 @@ impl Editor {
             }
             Direction(dir) => self.direction = dir,
             Paint(tool) => {
+                self.ceiling_brush.sampling = false;
                 if matches!(tool, Build::Wall | Build::Paving)
                     && self.lib.brush(self.brush).group != "Surfaces"
                 {
@@ -536,6 +553,7 @@ impl Editor {
             return;
         }
         let outdoors = self.map().visual.outdoors && level == 0;
+        let default_height = self.map().ceiling.height;
         let [x, y] = p;
         let [u, v] = end;
         if (x - u).unsigned_abs() >= 128 || (y - v).unsigned_abs() >= 128 {
@@ -545,6 +563,17 @@ impl Editor {
         for i in x.min(u)..=x.max(u) {
             for j in y.min(v)..=y.max(v) {
                 let q = [i, j];
+                if matches!(
+                    tool,
+                    Build::Ceiling
+                        | Build::InheritCeiling
+                        | Build::CeilingDown
+                        | Build::CeilingUp
+                        | Build::Hall
+                ) {
+                    self.paint_ceiling(q, tool);
+                    continue;
+                }
                 if let Build::Edge(edge) = tool {
                     let dir = self.direction as usize;
                     // A rectangle draws one continuous run on the chosen perimeter only.
@@ -615,10 +644,12 @@ impl Editor {
                 match tool {
                     Build::Raise => s.lift = (s.lift + 1).min(9),
                     Build::Lower => s.lift = (s.lift - 1).max(-4),
-                    Build::CeilingUp => s.height = (s.height + 1).min(32),
-                    Build::CeilingDown => s.height = (s.height - 1).max(7),
-                    Build::Hall => s.height = 22,
-                    Build::Reset => *s = Surface::default(),
+                    Build::Reset => {
+                        *s = Surface::default();
+                        if c.ceiling.is_some() {
+                            s.height = default_height;
+                        }
+                    }
                     _ => unreachable!(),
                 }
             }

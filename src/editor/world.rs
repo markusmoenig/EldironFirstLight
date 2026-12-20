@@ -275,6 +275,8 @@ impl Facade {
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize, Debug)]
 pub struct Cell {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ceiling: Option<super::ceiling::Finish>,
     #[serde(default, skip_serializing_if = "auto_edges")]
     pub edges: [CellEdge; 4],
     #[serde(default, skip_serializing_if = "Facade::unchanged")]
@@ -306,6 +308,7 @@ pub struct Cell {
 impl Default for Cell {
     fn default() -> Self {
         Self {
+            ceiling: None,
             edges: Default::default(),
             facade: Default::default(),
             binding: None,
@@ -346,6 +349,8 @@ pub struct Storey {
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Map {
+    #[serde(default)]
+    pub ceiling: super::ceiling::Ceiling,
     #[serde(default, skip_serializing_if = "crate::terrain::Terrain::is_empty")]
     pub terrain: crate::terrain::Terrain,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -377,6 +382,7 @@ mod cells {
 impl Map {
     pub fn new(name: &str) -> Self {
         Self {
+            ceiling: Default::default(),
             terrain: Default::default(),
             storeys: BTreeMap::new(),
             id: 0,
@@ -485,6 +491,8 @@ impl Project {
     }
     pub fn starter() -> Self {
         let mut crypt = Map::new("Crypt");
+        crypt.ceiling.finish.tile = WALL;
+        crypt.ceiling.finish.beams = super::ceiling::Beams::None;
         crypt.room(-3, -3, 3, 3);
         crypt.room(0, -4, 0, 4);
         // The burial chamber and a small, damp side chapel.

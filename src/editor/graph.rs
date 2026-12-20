@@ -94,6 +94,7 @@ pub(super) struct Graph {
     pub trace: Vec<Id>,
     draft: Draft,
     original: Id,
+    pub shared: bool,
     pub trigger: Trigger,
     pub library: Option<library::Book>,
     pub scroll: f32,
@@ -178,6 +179,7 @@ impl Graph {
             draft: Draft { rules, id },
             library: None,
             original: id,
+            shared: true,
             trigger,
             scroll: 0.,
             limit: 0.,
@@ -458,7 +460,6 @@ impl Graph {
         self.editable();
         let mut copy = self.behavior().clone();
         copy.owner = None;
-        copy.prompt = format!("{} copy", copy.prompt.chars().take(15).collect::<String>());
         self.draft.rules.behaviors.insert(id, copy);
         self.draft.id = id;
     }
@@ -518,6 +519,19 @@ impl Editor {
             {
                 graph.placement = b.placement;
             }
+            graph.shared = graph.behavior().owner.is_some()
+                || self
+                    .state
+                    .project
+                    .maps
+                    .iter()
+                    .flat_map(Map::layers)
+                    .flat_map(|(_, cells)| cells.values())
+                    .flat_map(|c| [c.binding, c.tile, c.ground])
+                    .flatten()
+                    .filter(|b| b.behavior == id)
+                    .nth(1)
+                    .is_some();
             let fx = &self.state.project.styles.get(self.preview).colors.fx;
             graph.grades = fx
                 .ids()

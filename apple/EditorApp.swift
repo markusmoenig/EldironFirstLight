@@ -67,6 +67,7 @@ final class Session: ObservableObject {
     @Published var problem = false
     @Published var searching = false
     @Published var renaming = false
+    @Published var inputText = ""
     @Published var lospec = false
     var pending: FLCommand = FLNone
     var project: Adventure?
@@ -96,6 +97,24 @@ final class Session: ObservableObject {
     }
     func shortcut(_ key: Character, shift: Bool) {
         guard let host, let code = key.asciiValue else { return }
+        #if os(macOS)
+        if fl_editing(host) {
+            switch key {
+            case "a": self.key("SelectAll")
+            case "z": self.key(shift ? "Redo" : "Undo")
+            case "v":
+                if let string = NSPasteboard.general.string(forType: .string) { fl_insert_text(host, string) }
+            case "x", "c":
+                let selection = String(cString: fl_selection(host))
+                if !selection.isEmpty {
+                    NSPasteboard.general.clearContents()
+                    if NSPasteboard.general.setString(selection, forType: .string), key == "x" { self.key("Delete") }
+                }
+            default: break
+            }
+            return
+        }
+        #endif
         let cmd = fl_shortcut(host, UInt32(code), shift)
         if cmd != FLNone { perform(cmd) }
     }
@@ -138,7 +157,10 @@ final class Session: ObservableObject {
             #endif
         }
         if cmd == FLOpen { opening = true }
-        if cmd == FLRename { renaming = true }
+        if cmd == FLRename {
+            inputText = String(cString: fl_input(host))
+            renaming = true
+        }
         if cmd == FLLospec { lospec = true }
         if cmd == FLSearch {
             #if os(iOS)
@@ -161,8 +183,24 @@ final class Session: ObservableObject {
                         // A provider may grant read access only. Offer Save As.
                     }
                 }
+                #if os(macOS)
+                let panel = NSSavePanel()
+                panel.title = "Save Project"
+                panel.prompt = "Save"
+                panel.nameFieldStringValue = projectURL?.lastPathComponent ?? "Adventure.efl"
+                panel.directoryURL = projectURL?.deletingLastPathComponent()
+                panel.allowedContentTypes = [UTType(filenameExtension: "efl") ?? .data]
+                if panel.runModal() == .OK, let url = panel.url {
+                    do {
+                        try data.write(to: url, options: .atomic)
+                        projectURL = url
+                        fl_saved(host)
+                    } catch { problem = true }
+                }
+                #else
                 project = Adventure(data)
                 saving = true
+                #endif
                 return
             }
             #if os(macOS)
@@ -220,9 +258,30 @@ final class MetalView: NSView {
     private func input(_ event: NSEvent) -> String {
         let special: [UInt16:String] = [48:"Tab", 53:"Escape", 51:"Backspace", 36:"Enter",
                                          123:"Left", 124:"Right", 125:"Down", 126:"Up"]
+        if event.keyCode == 36 && event.modifierFlags.contains(.shift) { return "Shift+Enter" }
         return special[event.keyCode] ?? event.charactersIgnoringModifiers?.lowercased() ?? ""
     }
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let host = session?.host, fl_editing(host), event.modifierFlags.contains(.command),
+           let letter = event.charactersIgnoringModifiers?.lowercased().first, "acxvz".contains(letter) {
+            session?.shortcut(letter, shift: event.modifierFlags.contains(.shift))
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
     override func keyDown(with event: NSEvent) {
+        if let host = session?.host, fl_editing(host) {
+            let shift = event.modifierFlags.contains(.shift)
+            let command = event.modifierFlags.contains(.command)
+            let nav: [UInt16:String] = [115:"Home",119:"End",123:command ? "Home" : "Left",
+                                        124:command ? "End" : "Right",125:"Down",126:"Up"]
+            if let move = nav[event.keyCode] { session?.key((shift ? "Shift+" : "") + move) }
+            else if event.keyCode == 117 { session?.key("Delete") }
+            else if [48, 53, 51, 36].contains(event.keyCode) { session?.key(input(event)) }
+            else if !command, let text = event.characters { fl_insert_text(host, text) }
+            else { super.keyDown(with: event) }
+            return
+        }
         guard !event.modifierFlags.contains(.command) else { super.keyDown(with: event); return }
         let key = input(event)
         if !event.isARepeat || key == "Backspace" { session?.key(key, phase: 1) }
@@ -289,6 +348,7 @@ final class MetalView: UIView {
         case .keyboardRightArrow: return "Right"
         case .keyboardUpArrow: return "Up"
         case .keyboardDownArrow: return "Down"
+        case .keyboardReturnOrEnter: return key.modifierFlags.contains(.shift) ? "Shift+Enter" : "Enter"
         case .keyboardEscape: return "Escape"
         case .keyboardTab: return "Tab"
         default:
@@ -362,7 +422,6 @@ struct Surface: UIViewRepresentable {
 struct Workspace: View {
     @StateObject var session = Session()
     @State var search = ""
-    @State var styleName = ""
     @State var paletteQuery = ""
     @Environment(\.scenePhase) var phase
     let timer = Timer.publish(every: 1.0/30, on: .main, in: .common).autoconnect()
@@ -385,13 +444,11 @@ struct Workspace: View {
                 Button("Cancel", role: .cancel) { session.key("Escape") }
             }
             .alert("Edit Text", isPresented: $session.renaming) {
-                TextField("New text", text: $styleName)
+                TextField("New text", text: $session.inputText)
                 Button("Apply") {
-                    for c in styleName.prefix(54) { session.key(String(c)) }
-                    session.key("Enter")
-                    styleName = ""
+                    if let host = session.host { fl_commit_input(host, session.inputText) }
                 }
-                Button("Cancel", role: .cancel) { session.key("Escape"); styleName = "" }
+                Button("Cancel", role: .cancel) { session.key("Escape") }
             }
             .alert("Find brushes", isPresented: $session.searching) {
                 TextField("Name or role", text: $search)
@@ -434,7 +491,7 @@ struct EditorCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            command("New Project", "n")
+            command("New Project…", "n")
             command("New Blank Project", "n", shift: true)
             command("Open…", "o")
         }
@@ -465,7 +522,10 @@ struct EditorCommands: Commands {
             command("Select", "v", shift: true)
         }
         CommandMenu("Play") {
-            command("Start Play", "p")
+            command("Play in Editor", "p")
+            command("Full Screen Play", "p", shift: true)
+            command("Play Here in Editor", "k")
+            command("Full Screen Here", "k", shift: true)
             command("Stop Play", ".")
         }
         CommandGroup(replacing: .help) {

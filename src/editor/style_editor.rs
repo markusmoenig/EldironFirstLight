@@ -156,6 +156,14 @@ impl Editor {
             OutputField::Scale => output.scale = v as u8,
         }
     }
+    pub(super) fn input_value(&self) -> Option<&str> {
+        self.rule_text
+            .as_ref()
+            .map(|(_, v)| v.as_str())
+            .or_else(|| self.number.as_ref().map(|(_, v)| v.as_str()))
+            .or(self.map_name.as_deref())
+            .or_else(|| self.draft.as_ref()?.rename.as_deref())
+    }
     pub fn renaming(&self) -> bool {
         self.rule_text.is_some()
             || self.number.is_some()
@@ -273,7 +281,10 @@ impl Editor {
             }
             Compare => self.drag = Some(Drag::Compare),
             Duplicate => d.book.duplicate(),
-            Rename => d.rename = Some(String::new()),
+            Rename => {
+                d.rename = Some(d.book.current().name.clone());
+                self.cursor.focus(d.rename.as_deref().unwrap());
+            }
             Reset => {
                 let a = d.book.current();
                 if !a.colors.is_default() || !a.settings.is_empty() {

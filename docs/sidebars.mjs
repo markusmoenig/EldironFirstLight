@@ -3,6 +3,7 @@ export default {
     'index',
     'updates',
     'first-walk',
+    'brass-seal',
     'editor',
     'libraries',
     'behavior',

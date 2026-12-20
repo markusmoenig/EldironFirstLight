@@ -14,6 +14,11 @@ void fl_scroll(void *host, float x, float y, float dx, float dy, bool precise, b
 void fl_magnify(void *host, float x, float y, float factor);
 // phase 0 is text input, 1 is key down, 2 is key up.
 void fl_key(void *host, const char *key, uint32_t phase);
+bool fl_editing(void *host);
+const char *fl_selection(void *host);
+void fl_insert_text(void *host, const char *text);
+const char *fl_input(void *host);
+void fl_commit_input(void *host, const char *text);
 void fl_clear_keys(void *host);
 bool fl_dirty(void *host);
 void fl_reset(void *host, bool blank);

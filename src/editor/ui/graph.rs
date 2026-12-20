@@ -108,24 +108,24 @@ fn socket(c: &mut Canvas, x: f32, y: f32, z: f32, color: Color, filled: bool) {
         bevel(c, area.inset(d * 0.4), d * 0.4, INK);
     }
 }
-pub(super) fn wrapped(s: &str, limit: usize, max: usize) -> Vec<String> {
+pub(in crate::editor) fn wrapped(s: &str, limit: usize, max: usize) -> Vec<String> {
     let mut lines = Vec::new();
-    let mut line = String::new();
-    for word in s.split_whitespace() {
-        if !line.is_empty() && line.chars().count() + word.chars().count() + 1 > limit {
-            lines.push(std::mem::take(&mut line));
-        }
-        if !line.is_empty() {
-            line.push(' ');
-        }
-        for ch in word.chars() {
-            if line.chars().count() >= limit {
+    for para in s.split('\n') {
+        let mut line = String::new();
+        for word in para.split_whitespace() {
+            if !line.is_empty() && line.chars().count() + word.chars().count() + 1 > limit {
                 lines.push(std::mem::take(&mut line));
             }
-            line.push(ch);
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            for ch in word.chars() {
+                if line.chars().count() >= limit {
+                    lines.push(std::mem::take(&mut line));
+                }
+                line.push(ch);
+            }
         }
-    }
-    if !line.is_empty() {
         lines.push(line);
     }
     if lines.len() > max {
@@ -406,12 +406,22 @@ impl Panel<'_> {
                     TEXT,
                     true,
                 );
-                self.c.label(
-                    &summary,
-                    rect(card.cx() - 51. * z, card.cy() + 6. * z, 102. * z, 21. * z),
-                    15. * z,
-                    TEXT,
-                );
+                // The diamond narrows towards the bottom. Use the wide
+                // middle for two lines and keep the full question in Properties.
+                for (i, line) in wrapped(&summary, 16, 2).iter().enumerate() {
+                    let width = [142., 108.][i] * z;
+                    self.c.label(
+                        line,
+                        rect(
+                            card.cx() - width / 2.,
+                            card.cy() + (4. + i as f32 * 16.) * z,
+                            width,
+                            17. * z,
+                        ),
+                        14. * z,
+                        TEXT,
+                    );
+                }
             } else {
                 self.c.text(
                     label,
@@ -689,6 +699,8 @@ impl Panel<'_> {
                 "Applies only during Play"
             } else if g.forked() {
                 "Editing a separate copy"
+            } else if !g.shared {
+                "Only this placement uses this event"
             } else {
                 "Edits affect all uses of this event"
             },

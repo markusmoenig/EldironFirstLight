@@ -1,12 +1,41 @@
 ---
 title: Building a gallery
-sidebar_label: Floors and stairs
-description: Build a gallery and customize roof, window, sign, wall, fence post, board and railing tiles.
+sidebar_label: Floors, stairs and ceilings
+description: Change dungeon ceilings, paint beams and open skylights. Build stairs, a gallery, roofs, fences and railings.
 ---
 
 Open **Tavern** in the bottom map strip. Use the right arrow to see more maps. Switch between **Ground** and **Floor +1** to see how the gallery overlaps the hall.
 
 <Screenshot file="gallery.png" alt="Looking across the upper gallery in the tavern." />
+
+## Change a dungeon ceiling {#ceilings}
+
+Open **Crypt**, switch to **Plan + 3D** and drag upward in the 3D view to look at the stonework. Click **Map → Ceilings** beside the map name. The Crypt uses stone tile `#171`, a height of **2.50** tiles and **No beams**.
+
+<Screenshot file="crypt-ceiling.png" alt="The Crypt in Plan + 3D with the stone ceiling and map settings visible." />
+
+Click **Ceiling tile** and choose artwork in **Tiles**. Press **/** to find a tile by number. The change applies immediately to rooms using the map default. The tile contributes its first frame. You can use the same picture for a floor and a ceiling and change the ceiling assignment independently.
+
+### Give one room beams
+
+1. Choose **Paint individual rooms** or open **Floors → Ceilings**. The right sidebar now edits a brush. The plan shows the ceiling of the current storey.
+2. Change **No beams** to **Parallel beams** or **Crossed beams**. Select **Beam tile** and choose wood `#105` from **Tiles**. Click the direction button to run parallel beams north–south or east–west. Crossed beams run both ways.
+3. Set **Spacing** between 1 and 8 tiles. A spacing of 2 runs beams along every other row or column. Adjacent strokes line up on the same grid. Leave at least **2.50** tiles of clear height for beams.
+4. Choose **Paint** and drag across the room in Plan. Gold outlines mark local settings. Hover over a square to see its tile number and height. A stroke leaves walls, stairs and ramps alone.
+
+<Screenshot file="ceiling-brush.png" alt="A gold rectangle on the ceiling plan marks a room with crossed timber beams under the stone ceiling." />
+
+Choose **Sample** and click an existing ceiling to load it into the brush. To remove a local ceiling, choose **Inherit** and drag across the same squares. **Map defaults** returns to the map controls.
+
+### Raise the roof or open it
+
+The height arrows move in quarter tiles between 1.75 and 8.00. **Floors → Height → Higher** and **Lower** adjust existing heights by one step. **Double height** sets a hall to 5.50 tiles. The floor above always limits the available space.
+
+In **Floors → Ceilings**, click **Closed ceiling** to switch to **Open ceiling**. Paint an opening on the plan. Blue squares indicate an opening. If a floor lies above, you see its underside. For a skylight, make sure there is no floor above that spot. Use **Floor +1 → Height → Opening** to cut through an empty section of upper floor if needed.
+
+<Screenshot file="ceiling-open.png" alt="The sky through a rectangular opening in the Crypt. Blue squares on the plan show where the ceiling was removed." />
+
+An opening shows the current sky while the room keeps its interior lighting. Outdoors already has open sky. Use the room brush to put a local ceiling over a sheltered area.
 
 ## Make room for the stairs
 
@@ -36,7 +65,7 @@ For an edge, choose **N**, **E**, **S** or **W**. Pick **Railing**, **Fence** or
 <Screenshot file="fencing.png" alt="A fence made with Dark Wood posts and Wood Slats boards. The Boards swatch is selected in Edges." />
 
 1. Pick **Fence**. Click **Posts** in the right sidebar, then choose Dark Wood (`#211`) in **Tiles** on the left.
-2. Click **Boards** and choose Wood Slats (`#207`). The two pictures show which tiles the brush will use. Press **/** to search by number. Clear the old query before searching again.
+2. Click **Boards** and choose Wood Slats (`#207`). The two pictures show which tiles the brush will use. Press **/** to search by number. Press **/** again for a fresh search.
 3. Choose a compass direction and drag in Plan. Paint over an existing stretch to change just that stretch. One undo reverses the stroke.
 
 **Railing** and **Auto** each have their own post and board choices. To change the starter bridge, switch to Floor +1, choose **Auto** and paint along the exposed sides. The rail still disappears where the deck meets a bank. **Low wall** uses one **Wall tile**.

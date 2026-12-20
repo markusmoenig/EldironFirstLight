@@ -732,13 +732,23 @@ impl Editor {
         }
     }
     pub(super) fn apply_report(&mut self, p: Point, b: Option<Binding>, report: Report) {
-        if report.lines.len() > 1 {
-            self.playing
-                .as_mut()
-                .unwrap()
-                .adventure
+        // A one-line toast would be hidden underneath the end screen.
+        if report.lines.len() > 1
+            || report
                 .lines
-                .extend(report.lines);
+                .iter()
+                .any(|line| line.contains('\n') || line.chars().count() > 68)
+            || (!report.lines.is_empty()
+                && self
+                    .playing
+                    .as_ref()
+                    .is_some_and(|s| s.player.won || s.player.hp == 0))
+        {
+            let lines = &mut self.playing.as_mut().unwrap().adventure.lines;
+            for text in report.lines {
+                let wrapped = ui::dialogue_lines(&text, 54, usize::MAX);
+                lines.extend(wrapped.chunks(7).map(|page| page.join("\n")));
+            }
         } else if !report.message.is_empty() {
             self.message(report.message)
         }

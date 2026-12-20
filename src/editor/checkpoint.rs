@@ -127,6 +127,7 @@ impl Editor {
         session.clock.start_ms = now;
         session.doors = saved.doors;
         session.adventure = saved.adventure;
+        session.test.selected = None;
         session.player = saved.player;
         session.fixtures = saved.fixtures;
         self.state.project = saved.project;

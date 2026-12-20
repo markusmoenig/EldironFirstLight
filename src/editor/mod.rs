@@ -1,6 +1,10 @@
 mod adventure;
+mod playtest;
+mod text_edit;
+use playtest::{Launch, Origin, PlayMode};
 mod art;
 mod building;
+mod ceiling;
 #[cfg(feature = "desktop")]
 mod checkpoint;
 mod landscape;
@@ -142,6 +146,9 @@ enum Action {
     Inspect(StyleAction),
     MapSettings(MapAction),
     Play,
+    Launch(Option<Launch>),
+    Start(PlayMode, Origin),
+    Test(playtest::Edit),
     Tool(Tool),
     Zoom(f32),
     Fit,
@@ -426,8 +433,10 @@ pub struct Editor {
     preview: styles::StyleId,
     draft: Option<StyleDraft>,
     playing: Option<Session>,
+    launch: Option<Launch>,
     floor_panel: bool,
     floor_page: building::FloorPage,
+    ceiling_brush: ceiling::Brush,
     materials: materials::Materials,
     sculpt: Sculpt,
     paint_radius: i32,
@@ -439,6 +448,7 @@ pub struct Editor {
     number: Option<(Number, String)>,
     corner: Option<Point>,
     rule_text: Option<(encounter::Field, String)>,
+    cursor: text_edit::Cursor,
     previous: Option<Scene>,
     entry: Option<Entry>,
     held: BTreeSet<String>,
@@ -511,6 +521,7 @@ impl Editor {
             preview: 0,
             draft: None,
             playing: None,
+            launch: None,
             camera,
             held: BTreeSet::new(),
             opened: BTreeSet::new(),
@@ -518,6 +529,7 @@ impl Editor {
             entry: None,
             floor_panel: false,
             floor_page: building::FloorPage::Floors,
+            ceiling_brush: Default::default(),
             materials: Default::default(),
             sculpt: Sculpt::default(),
             paint_radius: 1,
@@ -529,6 +541,7 @@ impl Editor {
             number: None,
             corner: None,
             rule_text: None,
+            cursor: Default::default(),
             setup: Default::default(),
             library_tabs: [None; 3],
             book: None,
@@ -638,6 +651,8 @@ impl Editor {
                 m.id == 0
                     || !ids.insert(m.id)
                     || !m.arrival.valid()
+                    || !(7..=32).contains(&m.ceiling.height)
+                    || !m.ceiling.finish.valid(valid)
                     || !m.visual.entry.valid()
                     || m.visual
                         .style
@@ -668,6 +683,7 @@ impl Editor {
                                     && !project.rules.items.contains_key(&c.fixture.key))
                                 || (c.fixture.art != 0 && !valid(c.fixture.art))
                                 || !c.surface.valid()
+                                || c.ceiling.is_some_and(|finish| !finish.valid(valid))
                                 || !c.facade.valid()
                                 || !c.facade.tiles.valid(valid)
                                 || c.edges.iter().any(|edge| !edge.valid(valid))
@@ -733,6 +749,7 @@ impl Editor {
         self.landing_mark = None;
         self.clear_keys();
         self.playing = None;
+        self.launch = None;
         self.setup = Default::default();
         self.library_tabs = [None; 3];
         self.materials = Default::default();
@@ -776,6 +793,7 @@ impl Editor {
         let mut map = Map::new("Map 1");
         map.id = 1;
         self.state.project.maps = vec![map];
+        self.state.project.rules = encounter::blank_rules();
         self.state.project.styles = Default::default();
         self.state.project.next_placement = 1;
         self.switch_map(0);
@@ -936,7 +954,9 @@ impl Editor {
                 || state.map != self.state.map
                 || state.project.maps[state.map].id != self.state.project.maps[self.state.map].id;
             self.previous = None;
-            self.map_page = travel::Page::Main;
+            if change || self.map_page != travel::Page::Ceilings {
+                self.map_page = travel::Page::Main;
+            }
             self.landing_mark = None;
             if state.project.classic != self.lib.classic
                 || state.project.art != self.state.project.art
@@ -980,6 +1000,7 @@ impl Editor {
     fn switch_map(&mut self, i: usize) {
         self.clear_entry();
         self.state.map = i;
+        self.ceiling_brush = ceiling::Brush::new(self.map());
         self.materials.clear_focus();
         self.corner = None;
         self.number = None;
@@ -1115,8 +1136,35 @@ impl Editor {
         (dst.object, dst.binding, dst.light, dst.fixture) = object;
         self.inspect_tile(to);
     }
-    fn paint(&mut self, p: Point) {
+    // Wall lights are drawn from a walkable cell. Choose the exposed face
+    // nearest the viewer, without overwriting a chest, actor or doorway.
+    fn torch_cell(&self, p: Point) -> Option<Point> {
+        let cells = self.cells();
+        let face = DIRECTIONS
+            .iter()
+            .map(|[x, y]| [p[0] + x, p[1] + y])
+            .filter(|q| cells.get(q).is_some_and(|c| c.wall.is_none()))
+            .min_by(|a, b| {
+                let distance =
+                    |q: &Point| (self.camera.x - q[0] as f32).hypot(self.camera.y - q[1] as f32);
+                distance(a).total_cmp(&distance(b))
+            })?;
+        let c = cells[&face];
+        (c.gate.is_none() && c.binding.is_none() && (c.object.is_none() || c.object == Some(TORCH)))
+            .then_some(face)
+    }
+    fn paint(&mut self, mut p: Point) {
         let id = self.brush;
+        if self.tool != Tool::Erase
+            && id == TORCH
+            && self.cells().get(&p).is_some_and(|c| c.wall.is_some())
+        {
+            let Some(face) = self.torch_cell(p) else {
+                self.message("Choose an empty tile beside the wall");
+                return;
+            };
+            p = face;
+        }
         let mut c = self.cells().get(&p).copied().unwrap_or_default();
         if self.tool == Tool::Erase {
             if c.tile.take().is_some() {
@@ -1186,17 +1234,9 @@ impl Editor {
     pub fn searching(&self) -> bool {
         self.search || self.renaming() || self.finding_palette()
     }
+    #[cfg(test)]
     pub fn type_query(&mut self, s: &str) {
-        if s == "\u{8}" {
-            self.query.pop();
-        } else {
-            self.query.extend(
-                s.chars()
-                    .filter(|c| !c.is_control())
-                    .take(40usize.saturating_sub(self.query.len())),
-            );
-        }
-        self.scroll = 0.;
+        self.insert_text(s);
     }
     fn scroll_palette(&mut self, dy: f32) {
         let scroll = if let Some(b) = &mut self.book {
@@ -1219,6 +1259,9 @@ impl Editor {
     /// Deltas in canvas units. Physical wheels and modified scroll zoom,
     /// precise two-axis scrolling moves the plan with the fingers.
     pub fn scroll(&mut self, delta: [f32; 2], zoom: bool) {
+        if self.renaming() || self.launch.is_some() {
+            return;
+        }
         #[cfg(feature = "desktop")]
         if self.menu.is_some() || self.update_open() {
             return;
@@ -1253,6 +1296,9 @@ impl Editor {
         self.plan.center = self.center;
     }
     pub fn magnify(&mut self, factor: f32) {
+        if self.renaming() || self.launch.is_some() {
+            return;
+        }
         if let Some(g) = &mut self.graph {
             g.zoom_at(self.mouse, factor);
             return;
@@ -1280,6 +1326,10 @@ impl Editor {
     pub fn motion(&mut self, p: [f32; 2]) {
         let [x, y] = self.mouse;
         self.mouse = p;
+        if self.cursor.dragging {
+            self.cursor.drag(p);
+            return;
+        }
         self.hover = Instant::now();
         #[cfg(feature = "desktop")]
         if self.menu.is_some()
@@ -1344,6 +1394,7 @@ impl Editor {
         }
     }
     pub fn release(&mut self) {
+        self.cursor.dragging = false;
         let drag = self.drag.take();
         if matches!(drag, Some(Drag::Definition | Drag::Move(_)))
             && self.hit().is_some_and(|hit| hit.action == Action::Plan)
@@ -1433,10 +1484,17 @@ impl Editor {
     }
     pub fn press(&mut self, secondary: bool) -> Option<Command> {
         self.release();
-        self.finish_name(true);
+        if self.text_press() {
+            return None;
+        }
         self.search = false;
         let hit = self.hit()?.clone();
-        self.activate(hit, secondary)
+        self.launch = None;
+        let cmd = self.activate(hit, secondary);
+        if self.searching() {
+            self.focus_field();
+        }
+        cmd
     }
     fn activate(&mut self, hit: Hit, secondary: bool) -> Option<Command> {
         if !matches!(
@@ -1545,7 +1603,7 @@ impl Editor {
                     self.tool = Tool::Sculpt(Shape::Raise);
                 }
             }
-            Action::Number(field) => self.number = Some((field, String::new())),
+            Action::Number(field) => self.number = Some((field, hit.hint)),
             Action::TerrainSetting(a) => {
                 self.terrain_slider(hit.rect, a);
                 if !matches!(a, Adjust::Contours | Adjust::AutoRock) {
@@ -1575,7 +1633,14 @@ impl Editor {
                 }
             }
             Action::Inspect(action) => self.style_action(action, hit.rect),
-            Action::Play => self.play(),
+            Action::Play if self.playing.is_some() => self.play(),
+            Action::Play => self.start_play(PlayMode::Editor, Origin::Start),
+            Action::Launch(menu) => {
+                self.clear_keys();
+                self.launch = menu;
+            }
+            Action::Start(mode, origin) => self.start_play(mode, origin),
+            Action::Test(cmd) => self.test_edit(cmd),
             Action::Tool(t) => self.set_tool(t),
             Action::Fit => self.fit(),
             Action::Zoom(f) => self.zoom = (self.zoom * f).clamp(0.35, 4.),
@@ -1606,6 +1671,9 @@ impl Editor {
                 self.tool = Tool::Room;
                 self.mode = Mode::Plan;
                 self.commit();
+            }
+            Action::Brush(id) if self.editing_ceiling() => {
+                self.ceiling_action(ceiling::Edit::Tile(id))
             }
             Action::Brush(id)
                 if self.floor_panel
@@ -1710,6 +1778,15 @@ impl Editor {
                     self.drag = Some(Drag::GraphAdd(g.focus));
                 }
             }
+            Action::Rule(field, 0) => {
+                let value = match field {
+                    encounter::Field::Amount(_, n) | encounter::Field::GraphAmount(_, n) => {
+                        n.to_string()
+                    }
+                    _ => hit.hint,
+                };
+                self.rule_text = Some((field, value));
+            }
             Action::Rule(field, delta) => self.edit_rule(field, delta),
             Action::Walk(f, s) => self.drag = Some(Drag::Walk(f, s)),
             Action::Look => self.drag = Some(Drag::Turn(self.mouse, hit.rect, secondary)),
@@ -1723,6 +1800,11 @@ impl Editor {
                 let p = self.plan.at(self.mouse);
                 if secondary {
                     self.drag = Some(Drag::Pan);
+                } else if self.floor_panel
+                    && self.floor_page == building::FloorPage::Ceilings
+                    && self.ceiling_brush.sampling
+                {
+                    self.sample_ceiling(p);
                 } else if self.floor_panel && self.materials.sampling {
                     self.sample_edge(p);
                 } else if self.tool == Tool::Paint
@@ -1777,6 +1859,28 @@ impl Editor {
         None
     }
     pub fn key(&mut self, key: &str) {
+        if self.launch.is_some() {
+            if key == "Escape" {
+                self.launch = None;
+            }
+            return;
+        }
+        if key == "Shift+Enter" && self.multiline() {
+            self.insert_text("\n");
+            return;
+        }
+        if key == "Shift+Enter"
+            && self.graph.is_none()
+            && self.playing.as_ref().is_some_and(|s| !s.modal())
+        {
+            self.test_edit(playtest::Edit::Mode);
+            return;
+        }
+        let key = if (self.searching() || self.playing.is_some()) && key == "Shift+Enter" {
+            "Enter"
+        } else {
+            key
+        };
         #[cfg(feature = "desktop")]
         if self.menu.is_some() || self.update_open() {
             if key == "Escape" {
@@ -1795,8 +1899,8 @@ impl Editor {
             match key {
                 "Escape" => d.lospec = None,
                 "Enter" => search.submit(),
-                "Tab" | "Left" | "Right" | "Up" | "Down" | "left" | "right" => (),
-                _ => search.edit(key),
+                "Tab" => (),
+                _ => self.edit_text(key, false),
             }
             return;
         }
@@ -1804,30 +1908,7 @@ impl Editor {
             match key {
                 "Escape" => self.finish_name(false),
                 "Enter" | "Tab" => self.finish_name(true),
-                "Left" | "Right" | "Up" | "Down" | "left" | "right" => (),
-                _ => {
-                    let (name, limit) = if let Some((field, text)) = &mut self.rule_text {
-                        (text, field.limit())
-                    } else if let Some((_, text)) = &mut self.number {
-                        (text, 16)
-                    } else {
-                        (
-                            self.map_name.as_mut().unwrap_or_else(|| {
-                                self.draft.as_mut().unwrap().rename.as_mut().unwrap()
-                            }),
-                            32,
-                        )
-                    };
-                    if key == "Backspace" {
-                        name.pop();
-                    } else {
-                        name.extend(
-                            key.chars()
-                                .filter(|c| !c.is_control())
-                                .take(limit.saturating_sub(name.chars().count())),
-                        );
-                    }
-                }
+                _ => self.edit_text(key, false),
             }
             return;
         }
@@ -1848,9 +1929,7 @@ impl Editor {
                     self.search = false;
                 }
                 "Enter" => self.search = false,
-                "Left" | "Right" | "Up" | "Down" => (),
-                "Backspace" => self.type_query("\u{8}"),
-                _ => self.type_query(key),
+                _ => self.edit_text(key, false),
             }
             return;
         }
@@ -1881,6 +1960,8 @@ impl Editor {
             return;
         }
         match key {
+            "Enter" => self.start_play(PlayMode::Editor, Origin::Start),
+            "Shift+Enter" => self.start_play(PlayMode::Full, Origin::Start),
             "Tab" => {
                 self.mode = if self.mode == Mode::Plan {
                     if matches!(self.tool, Tool::Room | Tool::Build(_) | Tool::Sculpt(_)) {
@@ -1905,7 +1986,10 @@ impl Editor {
             "e" => self.set_tool(Tool::Erase),
             "/" => {
                 self.show_tiles();
-                self.search = true
+                self.query.clear();
+                self.scroll = 0.;
+                self.search = true;
+                self.focus_field();
             }
             "f" => self.fit(),
             _ => (),
