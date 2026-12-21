@@ -1,4 +1,5 @@
 import React, {useRef, useState} from 'react';
+import Link from '@docusaurus/Link';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import gallery from '../screenshots.json';
 import styles from './Screenshots.module.css';
@@ -45,13 +46,15 @@ export default function Screenshots({shots = gallery, comparison = false}) {
   return (
     <>
       <div className={comparison ? styles.comparison : styles.galleryGrid}>
-        {shots.map(({file, title, alt}, i) => (
+        {shots.map(({file, title, alt, guide}, i) => (
           <figure className={styles.screenshot} key={file}>
             <a href={path + file + '.png'} aria-label={`${title}, view full-size screenshot`} onClick={(event) => open(event, i)}>
               <img src={path + 'thumbnails/' + file + '.webp'}
                 alt={alt} width="720" height="450" loading="lazy" />
             </a>
-            <figcaption>{title}</figcaption>
+            <figcaption>
+              {guide ? <Link to={guide}>{title}<span aria-hidden="true"> →</span></Link> : title}
+            </figcaption>
           </figure>
         ))}
       </div>

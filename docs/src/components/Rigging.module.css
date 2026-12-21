@@ -1,0 +1,84 @@
+.demo {
+  max-width: 990px;
+  margin: 0 auto 3.5rem;
+  text-align: center;
+}
+.demo button {
+  border: 1px solid #665139;
+  background: #131b22;
+  min-height: 40px;
+  padding: 4px 14px;
+  font: inherit;
+  cursor: pointer;
+}
+.demo button:is(:hover, :focus-visible):enabled,
+.demo button[aria-pressed=true] {
+  border-color: #ffbd70;
+  background-color: #392a1f;
+  color: #ffd798;
+}
+.demo button:disabled {opacity: .5; cursor: default}
+.faces {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  max-width: 680px;
+  margin-inline: auto;
+  gap: 4px;
+}
+.faces button {
+  padding: 0;
+  min-height: 0;
+  aspect-ratio: 10 / 9;
+  background-repeat: no-repeat;
+  background-position-y: center;
+  background-size: 800% auto;
+  image-rendering: pixelated;
+  border-color: transparent;
+}
+.faces button[aria-pressed=true] {box-shadow: inset 0 -3px #ffbd70}
+.turn, .controls, .playback {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+}
+.turn {margin-block: 1rem}
+.turn span {min-width: 13em}
+.demo strong {color: #ffdfac; font-weight: 560}
+.lineup {
+  --w: 96px;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  row-gap: 1rem;
+  background: radial-gradient(ellipse at center, #253037 0%, transparent 72%);
+  font-size: .9rem;
+  line-height: 1.4;
+  margin-bottom: 1.5rem;
+}
+.lineup strong {display: block; font-size: 1rem}
+.pose {
+  display: block;
+  width: var(--w);
+  height: calc(2 * var(--w));
+  margin: 0 auto .4rem;
+  background: var(--sheet) no-repeat;
+  background-size: calc(72 * var(--w)) auto;
+  background-position: calc((0 - var(--start) - var(--slot)) * var(--w)) calc(-2 * var(--row) * var(--w));
+  image-rendering: pixelated;
+}
+.controls {flex-wrap: wrap; gap: 1rem 2rem}
+.clips {display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px}
+.playback button:first-child {min-width: 5em}
+@media (max-width: 900px) {
+  .lineup {--w: 64px}
+  .lineup strong {font-size: .9rem}
+}
+@media (max-width: 740px) {
+  .lineup {grid-template-columns: repeat(3, 1fr); font-size: .8rem}
+  .lineup strong {font-size: .82rem}
+  .faces {gap: 2px}
+  .faces button {min-height: 40px}
+  .turn span {min-width: 11.5em; font-size: .92rem}
+  .clips {grid-template-columns: repeat(3, 1fr)}
+  .controls button, .turn button {padding-inline: 10px}
+}

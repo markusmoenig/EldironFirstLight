@@ -16,6 +16,7 @@ impl Editor {
             let title = match self.rule_text.as_ref().map(|v| v.0) {
                 Some(Dialogue(..)) => "Dialogue",
                 Some(Prompt(_)) => "Interaction prompt",
+                Some(Preset) => "Save appearance preset",
                 Some(Actor(_)) => "Actor name",
                 Some(Item(_)) => "Item name",
                 Some(Spell(_)) => "Spell name",

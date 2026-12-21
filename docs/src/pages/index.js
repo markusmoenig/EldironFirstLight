@@ -8,13 +8,15 @@ import Link from '@docusaurus/Link';
 import patrons from '../patrons.json';
 import counts from '../library-counts.json';
 import githubSponsors from '../github-sponsors.json';
+import Rigging from '../components/Rigging';
 import Screenshots from '../components/Screenshots';
 import threeViews from '../three-views.json';
+import innkeeper from '../innkeeper.json';
 import css from './index.module.css';
 
 const locations = [
   ['Overland', 'valley', 'Cross the timber bridge and follow the torchlit road to the fork.', 'A bridge above a ravine leads to the crypt gate and tavern'],
-  ['Tavern', 'tavern', 'Turn right at the fork. The innkeeper sells lanterns by the hearth in the development build.', 'A timber gallery over a glowing tavern fireplace'],
+  ['Tavern', 'tavern', 'Turn right at the fork. The Innkeeper offers lanterns and healing by the hearth.', 'A timber gallery over a glowing tavern fireplace'],
   ['Crypt', 'styles/crypt-0', 'Head north past the gravestones and enter the Crypt. Inspect the Warden, then try the locked east door. Open its graph to see where the key check leads.', 'A torch lights a stone arch and a skeleton beyond it'],
 ];
 
@@ -69,7 +71,7 @@ const features = [
   ['tiles', 'Built-in tiles', '/guide/artwork/',
     `Paint with ${counts.brushes} pixel-art brushes in ${counts.categories} categories. Choose which tiles block movement. Copy a tile or animation frame, edit it and paste it back across your game.`],
   ['actors', 'Actors', '/guide/libraries/',
-    `Start with ${counts.actors} actors or create your own. Post a guard at the gate, put a merchant behind the bar or recruit a companion.`],
+    `Start with ${counts.actors} actors or design heroes and NPCs in the Character Creator. Rig weapons and shields for eight directions. Portraits follow each character into dialogue and trade.`],
   ['items', 'Items', '/guide/libraries/#place-an-item',
     `Choose from ${counts.items} starter items. Stock a shop, hide a key in a chest or turn grain into flour and bake a loaf of bread.`],
   ['spells', 'Spells', '/guide/libraries/#make-a-spell-that-consumes-an-item',
@@ -100,6 +102,25 @@ function Features() {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+function Characters() {
+  return (
+    <section id="characters" className={css.showcase} aria-labelledby="characters-title">
+      <h2 id="characters-title">Character rigging &amp; animation</h2>
+      <p className={css.comparisonIntro}>
+        Heroes and NPCs share a humanoid rig. <Link to="/guide/libraries/#equip-a-humanoid">Equip a sword and shield</Link> and
+        they follow the hands in all eight directions. You can <Link to="/guide/artwork/#place-the-hands">adjust each grip</Link> frame by frame.
+      </p>
+      <Rigging />
+      <h2>Meet the Innkeeper</h2>
+      <p className={css.comparisonIntro}>
+        The Character Creator draws the portrait and sprite together. Change the Innkeeper’s hair or vest
+        and you’ll see it when he gives directions or sells you a lantern.
+      </p>
+      <Screenshots shots={innkeeper} comparison />
     </section>
   );
 }
@@ -159,7 +180,7 @@ function Downloads() {
   return (
     <section id="downloads" className={css.downloads} aria-labelledby="downloads-title">
       <h2 id="downloads-title">Download First Light</h2>
-      <p>Free development builds · Keep a backup of your projects while the file format evolves.</p>
+      <p>Free alpha releases · Keep a backup of your projects while the file format evolves.</p>
       {desktopRelease && desktopRelease.version !== '0.3.0' && (
         <p>Using 0.3.0 or earlier on Windows or portable Linux? Download the latest version here once to resume automatic updates.</p>
       )}
@@ -293,6 +314,7 @@ export default function Home() {
   links.collectAnchor('styles');
   links.collectAnchor('features');
   links.collectAnchor('screenshots');
+  links.collectAnchor('characters');
   links.collectAnchor('world');
   links.collectAnchor('notes-on-ai');
   return (
@@ -330,8 +352,10 @@ export default function Home() {
           </p>
           <Screenshots shots={threeViews} comparison />
         </section>
+        <Characters />
         <section className={css.showcase} aria-labelledby="screenshots-title">
           <h2 id="screenshots-title">Screenshots</h2>
+          <p className={css.comparisonIntro}>Open a screenshot for a closer look or follow its caption to the guide.</p>
           <Screenshots />
         </section>
         <div className={css.wrap}>

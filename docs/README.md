@@ -8,6 +8,12 @@ The [First Light website workflow](../.github/workflows/docs.yml) builds on push
 
 To check the Pages build locally from `docs/`, run `SITE_URL=https://eldiron.com/ npm run build` after installing dependencies.
 
+## Character Creator captures
+
+The homepage rigging demo uses the same six outfits as the equipment guide. The image refresh runs `render_rigging` to export twelve native poses in eight directions per preset. It packs each preset into a lossless WebP sheet and copies the clip timings, names and directions to [rigging.json](src/rigging.json). Check the attack from the front and back, pause playback and switch portraits after changing the rig.
+
+The image refresh includes both creator tabs and a comparison of the eight portraits with their game sprites. To preview just those files, run `cargo test --locked --lib render_creator -- --ignored` at the repository root. The homepage’s [Meet the Innkeeper](src/innkeeper.json) section shows the starter Innkeeper in the Appearance tab. The eight portraits above it select the character in the rigging demo. The matching dialogue and shop captures come from `render_libraries`. Keep the same Innkeeper appearance across the three views.
+
 ## Preview
 
 From this directory with Node.js 20.9 or newer, run
@@ -26,7 +32,8 @@ Open [the homepage](http://127.0.0.1:3000/) or [the guide](http://127.0.0.1:3000
 - Link to sibling Markdown files by filename. For a screenshot, use the shared `<Screenshot file="terrain-paint.png" alt="…" />` component as in [Terrain](how-to/terrain.md).
 - Refresh the [homepage credits](src/patrons.json) from the Active filter in Patreon’s Relationship manager. Keep only display names grouped by current tier.
 - Update [GitHub sponsor handles](src/github-sponsors.json) from the public Current sponsors section on [GitHub Sponsors](https://github.com/sponsors/markusmoenig). Enter usernames without the leading `@`.
-- Add dated design notes to [News](news/). Give each a stable slug and put `<!-- truncate -->` after the preview. The homepage links to News from Downloads.
+- Record user-facing changes in [CHANGELOG.md](../CHANGELOG.md) under **Unreleased** as you work. Include any upgrade steps and link to a relevant guide or screenshot when useful.
+- Reserve release posts in [News](news/) for milestones. For 0.4, for example, cover 0.3.1, 0.3.2, any later 0.3 patches and 0.4.0 itself. Group related changes together and link the published post from the milestone entry in the changelog. Give the post a stable slug and put `<!-- truncate -->` after the preview.
 - Run `npm run build` before sharing changes. The build checks links and anchors. Register new custom React section IDs with `collectAnchor` on the homepage. Run `npm run serve -- --host 127.0.0.1` to check the production build.
 
 ## Refresh captures
@@ -43,7 +50,7 @@ The homepage header uses the starter camera in Overland at midnight. The `render
 
 The eight feature illustrations use the editor’s own sprite frames. The `render_feature_art` test counts the brushes shown under **Tiles** and the starter definitions. Run `npm run refresh-images` after changing either library to refresh [the counts](src/library-counts.json) and artwork together.
 
-The six-image homepage gallery uses [screenshots.json](src/screenshots.json) for its order, captions and alt text. Use the PNG filename without its extension. The refresh command also builds compact WebP thumbnails.
+The six-image homepage gallery uses [screenshots.json](src/screenshots.json) for its order, captions, guide links and alt text. Each thumbnail opens the full-size viewer and its caption links to the corresponding task. Use the PNG filename without its extension. The refresh command also builds compact WebP thumbnails.
 
 The `render_brass_seal` test creates the [tutorial](how-to/brass-seal.md) screenshots and saves [the downloadable adventure](static/examples/the-brass-seal.efl). Change the editor steps in [the test](../src/editor/tests/preview.rs) and regenerate both together.
 
@@ -57,7 +64,7 @@ The site bundles the editor fonts with their OFL notices under `static/fonts/`. 
 
 ## Publish desktop downloads
 
-1. Set the new version in `Cargo.toml` and update `Cargo.lock`. The editor offers an update only when the version increases. Keep the release notes in News.
+1. Set the new version in `Cargo.toml` and update `Cargo.lock`. The editor offers an update only when the version increases. Move the **Unreleased** notes into a dated entry in [CHANGELOG.md](../CHANGELOG.md). Leave an empty **Unreleased** heading at the top. Skip News for patch previews.
 2. Push a matching tag such as `rust-v0.1.0`, or run **First Light desktop builds** on `main` with **Update the website downloads** selected. Leave the box clear for a test build that only uploads workflow artifacts.
 3. The workflow tests and packages both platforms, signs the update metadata and APT index, tests the repository with APT and replaces `website-desktop.zip` on the rolling `website-desktop-downloads` release. It then triggers **First Light website** on `main`.
 4. Check the [download buttons](https://eldiron.com/#downloads), checksums and **File → Check for Updates…**. Ordinary site deployments reuse the current bundle. Before the first release the site omits the file links.

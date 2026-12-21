@@ -1,9 +1,9 @@
 ---
 title: Actors, items and spells
-description: Create characters, equipment, consumables and magic. Choose First Light artwork, place a character and test a shop in Play.
+description: Use the Character Creator to design portraits and animated sprites. Give heroes and NPCs equipment, items and spells.
 ---
 
-In the development build, the left sidebar has four tabs. **Tiles** shows the brush palette. **Actors**, **Items** and **Spells** list the definitions in your project. Choose a row to edit it in the right inspector. The map stays visible in Plan, 3D and Plan + 3D.
+The left sidebar has four tabs. **Tiles** shows the brush palette. **Actors**, **Items** and **Spells** list the definitions in your project. Choose a row to edit it in the right inspector. The map stays visible in Plan, 3D and Plan + 3D.
 
 Choose **+ New** or **Duplicate** to create an entry. Click the name in the inspector to rename it. Use the buttons to change numbers or click a number to type a replacement. **Delete** checks for references in maps, graphs and other definitions. Changes use the editor’s usual Undo, Redo and Save commands.
 
@@ -14,6 +14,68 @@ Each of the 70 starter items and 52 spells has its own icon. Try replacing the d
 Click the picture beside the name to open the artwork picker. Use the arrows beneath the grid to browse First Light’s brushes. For actors and items, [pasting artwork](./artwork.md) updates the shared brush. For spells, paste a 16 × 16 or 32 × 32 image to replace only that spell’s icon. **Artwork → Restore tile icon** clears the replacement. Copy uses the visible icon.
 
 <Screenshot file="actor-art.png" alt="The actor list stays on the left and the artwork picker opens on the right beside the Crypt." />
+
+From **Art**, choose **Directions & frames** to [edit the shared character sheet](./artwork.md#preview-character-poses). To turn just one guard, select it on the map and use the **Faces** arrows in **Artwork**. A **Sprite** uses this drawing as it stands. A **Humanoid** shows the items worn by the actor.
+
+## Character Creator
+
+Open **Actors → Traveller → Rig → Character Creator**. For an actor that uses a finished sprite, first select **Humanoid** in **Rig**. If the button is missing, check **Style → Artwork → First Light**. Classic shows the actor’s original sprite.
+
+<Screenshot file="character-creator.png" alt="The Traveller with a short sword and oak shield, eight preset portraits on the left and appearance controls on the right." />
+
+### Make a character
+
+1. Pick a portrait or choose **Randomize**. The actor keeps their name, stats, behavior and equipment. The portrait next to the actor’s name shows your current choices.
+2. Under **Appearance**, choose a body, skin tone and face. Try the hair and beard arrows. Cowl, Coif and Veil are cosmetic head coverings. If a helmet hides your changes, choose **Equipment → Head → Empty**.
+3. Pick the tunic and leather dyes. Use **Cut** to switch between everyday clothes, a long gown, an apron and other outfits. Body armor covers the base outfit. A cosmetic coif or surcoat gives no protection.
+4. Click a figure along the bottom or use the left and right arrow keys to turn. Select **Walk**, **Attack**, **Cast**, **Hurt** or **Fall** to check a pose. Space pauses and resumes the preview. Select the clip again to replay it.
+5. Choose **Save preset**, name the look and confirm. The arrows beside **Presets** switch pages. Select **×** on a saved portrait to remove that preset. Actors that already use the look keep it.
+6. Choose **Apply** in the upper right to keep the changes, then save the project. **Cancel** or Escape discards the whole session, including changes to the preset list. **Reset** restores the actor’s original appearance and gear while keeping your preset edits.
+
+Undo and Redo work inside the creator. After Apply, one Undo restores the previous actor and preset list. Presets belong to this project. To dress a second actor the same way, open their creator and choose the saved portrait.
+
+<Screenshot file="character-lineup.png" alt="The eight starter looks in the same order as the presets, with each portrait above its unarmed game sprite." />
+
+### Try equipment
+
+Use the **Equipment** tab to cycle through compatible items in each slot. Protection updates as you change armor. Apply adds one copy of each missing item to the actor’s bag. Choosing **Empty** leaves owned items in the bag.
+
+<Screenshot file="creator-equipment.png" alt="The Scout look on the Traveller with a sword and shield, showing the four equipment slots and total protection." />
+
+The Traveller starts unarmed. To reproduce the first picture, [make a short sword](#give-an-item-a-worn-appearance), then choose it under **Main hand** and select **Oak shield** under **Off hand**. Try the same character in Play with the [2.5D or isometric camera](./perspective.md). In first person, open the bag to see the hero’s portrait. Other humanoids appear in the world. Their portraits appear in dialogue, shops and party orders.
+
+## Equip a humanoid
+
+[Try the animated rigging example](/#characters). Select **Attack** and compare the sword and shield with the axe and shield. Turn the character to see which hand passes behind the body. Both outfits use the same poses.
+
+Try the Crypt knight first. Open **Actors → Crypt knight → Rig**. The knight starts with an iron hammer and a chain shirt. The Traveller, Scout, Innkeeper and Apothecary also use the humanoid rig in new projects.
+
+1. Choose **Humanoid**. Use the arrows beside the preview to turn the character. The arrows below it switch between idle, walking, attacking, casting, taking a hit and falling. Click the name to replay a clip.
+2. Open **Off hand** and choose **Oak shield**. Set **Body** to **Plate mail** and **Head** to **Hood**. These items appear on the preview and on placed copies of the knight.
+3. Choose **Empty** in a slot to take an item off. The item stays in the starting inventory under **Gear**. Selecting an item you don’t own yet adds one copy. Reducing its quantity to zero also clears the slot.
+4. To dress the hero, choose **Traveller → Rig**. Equip a dagger and shield. Start Play in [2.5D or isometric view](./perspective.md), open the bag with **I** and remove the shield. Close the bag to see the change.
+
+<Screenshot file="humanoid-rig.png" alt="The Crypt knight holding a hammer and shield, with plate mail and a hood selected in the Rig inspector." />
+
+The rig uses the same body for heroes, NPCs and companions. Choose **Sprite** to return to the drawing under **Art**. Your equipment choices stay saved. Classic uses the sprite. In first person you can see other actors’ equipment, but the hero’s hands and weapon are outside the view.
+
+### Give an item a worn appearance
+
+In **Items**, duplicate **Dagger** and call the copy **Short sword**. Under **Details**, set the **Main hand** drawing to **Sword**. Change **Base damage** independently. Under **Artwork**, choose the icon that appears in the bag. Now select the sword under **Actors → Traveller → Rig → Main hand**.
+
+| Item type | Drawing choices | Slot |
+| --- | --- | --- |
+| Melee weapon | Sword, dagger, axe, hammer, flail, staff | Main hand |
+| Ranged weapon | Bow, dagger, stone, bomb | Main hand |
+| Armor | Shield, buckler | Off hand |
+| Armor | Tunic, robe, leather, chain mail, plate | Body |
+| Armor | Hood, helmet | Head |
+
+The drawing determines the slot. Changing an item to a different slot clears the old assignment. Equip it again in the new slot. A shield, body armor and a helmet each add their protection to physical defense.
+
+<Screenshot file="humanoid-gear.png" alt="The same body unarmed, in leather with a dagger, wearing plate with a sword, in chain mail with an axe, carrying a bow and wearing a robe with a staff." />
+
+**Grips** opens the [shared hand positions](./artwork.md#place-the-hands) with the current equipment visible. Changes affect all humanoids using that frame and angle. The current set uses one shared attack motion. You can choose a built-in model for each item. Pasting an icon changes the inventory picture only.
 
 ## Put an actor in the tavern
 
@@ -29,7 +91,7 @@ The library edits the shared definition. Every new placement starts with its eve
 
 **Make player** picks the actor you control when you start Play. Strength adds melee damage. Dexterity affects hit chance. Intelligence sets the player’s maximum MP. Set starting gold in **Stats**. Under **Gear**, click the item name in **Starting inventory** to cycle through items and set the count for each. Zero removes the item. Toggle the spells you want the actor to know. Use the arrows beside **Known spells** to see the next four.
 
-For an NPC, choose a reaction, a movement routine and the XP earned for defeating it. A hostile actor attacks at close range. A hostile guard approaches within six tiles. Wanderers move as you walk. Their weapons and armor affect combat. Their sprites show the artwork you picked.
+For an NPC, choose a reaction, a movement routine and the XP earned for defeating it. A hostile actor attacks at close range. A hostile guard approaches within six tiles. Wanderers move as you walk. Humanoids display their starting equipment. Use a placement variant to equip just one guard.
 
 ## Recruit the Scout
 
@@ -56,7 +118,7 @@ For a group, set **Actors → Rules → Details → Group size**. Enemies appear
 
 Choose **Items**, select an item and click an empty floor tile in Plan or 3D. Its default graph gives the player one item and hides the pickup. Each placement can be collected once. To put it in a chest instead, switch to **Tiles**, select a chest and change the item on its **Give item** card.
 
-Open **Bag** with **I** in Play. Equip one weapon and one piece of armor. Click **Remove** to unequip. Food and healing potions restore HP. Mana potions restore MP. A light source burns for the number of steps you set. Keys and miscellaneous items can be checked or consumed by a graph. A nearby **On Use Item** event gets the first chance to handle an item.
+Open **Bag** with **I** in Play. Equip a weapon, a shield, body armor and a head covering. Click **Remove** to unequip. Food and healing potions restore HP. Mana potions restore MP. A light source burns for the number of steps you set. Keys and miscellaneous items can be checked or consumed by a graph. A nearby **On Use Item** event gets the first chance to handle an item.
 
 ## Make a spell that consumes an item
 
@@ -78,11 +140,17 @@ Dispel clears the chosen field cell. **Break seal** removes a magical seal. **Un
 
 ## Try the innkeeper’s graph
 
-<Screenshot file="tavern-trade.png" alt="The innkeeper offers a lantern. The Traveller has 25 gold." />
+In the Tavern, face the Innkeeper near the fireplace and press **F**. His portrait comes from **Actors → Innkeeper → Rig → Character Creator**. To try a different look, stop Play, change his hair or clothing and apply the edit. His next question and every shop page will use the new portrait.
 
-In the tavern, face the innkeeper near the fireplace and press **F**. Choose **Yes** twice to buy a lantern for eight gold. Open **Bag** and use it. Choose **No** at the first question to hear the healing offer instead.
+<Screenshot file="tavern-trade.png" alt="The Innkeeper’s portrait beside his question about a lantern for the Crypt." />
 
-Choose **Actors → Innkeeper → Shared events** and click **Graph** beside **On Interact**. Select **Stock shop**, scroll to **Actions** in the Node library and add another **Stock shop** card. Pick a different item with the arrows on the right. Apply and talk to the innkeeper again. Both items now appear on the same shop page at their library prices.
+Choose **Yes** to see the lantern, its price and your gold. **Buy** spends eight gold and adds the lantern to the bag. **Leave** closes the offer without charging you. To hear the healing offer instead, choose **No** at the first question.
+
+<Screenshot file="tavern-offer.png" alt="The Innkeeper offers a lantern for eight gold. The Traveller has 25 gold and can buy or leave." />
+
+Choose **Actors → Innkeeper → Shared events** and click **Graph** beside **On Interact**. Select **Stock shop**, scroll to **Actions** in the Node library and add another **Stock shop** card. Pick a different item with the arrows on the right. Apply and talk to the innkeeper again. Both items now appear on the same shop page at their library prices. The example below adds Bread, Red potion and Blue vial to the original lantern. A shop shows up to eight items per page.
+
+<Screenshot file="tavern-shop.png" alt="The Innkeeper’s portrait above a shop selling a lantern, bread and two potions." />
 
 See the [graph reference](./behavior.md) for events, conditions and effects.
 

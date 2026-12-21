@@ -79,10 +79,7 @@ impl Editor {
             || p.companions.iter().any(|(id, c)| {
                 !r.actors.contains_key(id)
                     || !p.party.contains(id)
-                    || c.weapon
-                        .into_iter()
-                        .chain(c.armor)
-                        .any(|i| !r.items.contains_key(&i))
+                    || !c.equipped.valid(r, &r.actors[id].inventory)
                     || c.spells.iter().any(|s| !r.spells.contains_key(s))
                     || c.position.is_some_and(|(m, l, q)| {
                         !saved.project.index(m).is_some_and(|i| {
@@ -98,12 +95,17 @@ impl Editor {
                 .maps
                 .get(saved.map)
                 .is_some_and(|m| m.has_level(c.level) && m.layer(c.level).contains_key(&c.point()))
+            || saved
+                .adventure
+                .lines
+                .iter()
+                .filter_map(|page| page.speaker)
+                .any(|id| !r.actors.contains_key(&id))
             || p.actor != r.player
+            || !p.equipped.valid(r, &p.inventory)
             || p.inventory
                 .keys()
                 .copied()
-                .chain(p.weapon)
-                .chain(p.armor)
                 .chain(p.torch)
                 .any(|i| !r.items.contains_key(&i))
             || p.spells.iter().any(|i| !r.spells.contains_key(i))

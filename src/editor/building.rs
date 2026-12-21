@@ -250,6 +250,14 @@ impl Editor {
         }
         let stepped = self.camera.level != next.level
             || self.camera.point() != [x.round() as i32, z.round() as i32];
+        if (self.camera.x != x || self.camera.y != z)
+            && let Some(s) = self.playing.as_mut()
+        {
+            let id = self.state.project.rules.actors[&s.player.actor].icon;
+            if s.adventure.motion.is_none_or(|m| !m.live()) {
+                s.adventure.motion = Some(direction::Motion::new(id, direction::Act::Walk));
+            }
+        }
         self.camera.level = next.level;
         self.camera.x = x;
         self.camera.y = z;

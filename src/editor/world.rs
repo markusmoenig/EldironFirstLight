@@ -277,6 +277,13 @@ impl Facade {
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize, Debug)]
 pub struct Cell {
+    #[serde(
+        default = "super::direction::south",
+        skip_serializing_if = "super::direction::is_south"
+    )]
+    pub heading: u8,
+    #[serde(skip)]
+    pub(super) motion: Option<super::direction::Motion>,
     /// A wide opening has only one door, behavior and link, at its anchor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wing: Option<super::opening::Wing>,
@@ -313,6 +320,8 @@ pub struct Cell {
 impl Default for Cell {
     fn default() -> Self {
         Self {
+            heading: 4,
+            motion: None,
             wing: None,
             ceiling: None,
             edges: Default::default(),
@@ -469,6 +478,8 @@ pub struct Project {
     pub next_placement: u32,
     pub clock: WorldClock,
     pub maps: Vec<Map>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub sheets: BTreeMap<BrushId, super::direction::Sheet>,
     pub art: Vec<Replacement>,
     pub classic: bool,
     #[serde(skip_serializing_if = "super::styles::StyleBook::is_default")]
@@ -491,6 +502,8 @@ struct ProjectFile {
     #[serde(default)]
     clock: WorldClock,
     maps: Vec<Map>,
+    #[serde(default)]
+    sheets: BTreeMap<BrushId, super::direction::Sheet>,
     art: Vec<Replacement>,
     #[serde(default)]
     classic: bool,
@@ -521,6 +534,7 @@ impl From<ProjectFile> for Project {
             blocking: file.blocking,
             next_placement: file.next_placement,
             clock: file.clock,
+            sheets: file.sheets,
             art: file.art,
             classic: file.classic,
             styles,
@@ -812,6 +826,7 @@ impl Project {
             next_placement: 6,
             clock: WorldClock::default(),
             maps: vec![overland, crypt, cellar, vault, tavern],
+            sheets: Default::default(),
             art: vec![],
             classic: false,
             styles,

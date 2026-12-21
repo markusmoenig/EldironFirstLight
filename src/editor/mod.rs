@@ -7,6 +7,8 @@ mod building;
 mod ceiling;
 #[cfg(feature = "desktop")]
 mod checkpoint;
+mod creator;
+mod direction;
 mod landscape;
 mod opening;
 #[cfg(feature = "desktop")]
@@ -130,6 +132,7 @@ enum Tool {
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Action {
+    Create(creator::Edit),
     Setup(setup::Edit, i32),
     #[cfg(feature = "desktop")]
     Menu(Option<usize>),
@@ -160,6 +163,7 @@ enum Action {
     Group(usize),
     More(usize),
     Search,
+    Direction(direction::Edit),
     Frame(usize),
     Cycle,
     Clip(usize),
@@ -201,7 +205,7 @@ struct Group {
 
 const ART_WIDTH: u32 = 2176;
 const ART_HEIGHT: u32 = art::CUSTOM_Y + 256;
-const ATLAS_HEIGHT: u32 = ART_HEIGHT + 1088;
+const ATLAS_HEIGHT: u32 = direction::END + 1296;
 struct Library {
     catalog: Catalog,
     indices: BTreeMap<BrushId, usize>,
@@ -209,6 +213,7 @@ struct Library {
     groups: Vec<Group>,
     spell_icons: BTreeMap<u32, Rect>,
     classic: bool,
+    sheets: BTreeMap<BrushId, direction::Sheet>,
     pixels: RgbaImage,
 }
 impl Library {
@@ -263,6 +268,7 @@ impl Library {
             rules: crate::placement_defaults().unwrap(),
             groups,
             spell_icons: Default::default(),
+            sheets: Default::default(),
             pixels: art::atlas(false).clone(),
             classic: false,
         }
@@ -333,6 +339,8 @@ impl Library {
     fn apply_set(&mut self, project: &Project, c: &mut Canvas, classic: bool) {
         self.classic = classic;
         c.mapping = None;
+        c.poses = Default::default();
+        self.sheets.clone_from(&project.sheets);
         self.pixels.clone_from(art::atlas(classic));
         for a in &project.art {
             let uv = self.uv(a.brush, a.frame);
@@ -436,6 +444,7 @@ pub struct Editor {
         crate::rpg_rules::encounter::Trigger,
         crate::rpg_rules::encounter::EventGraph,
     )>,
+    creator: Option<creator::Creator>,
     graph: Option<graph::Graph>,
     events: events::Events,
     desktop_bar: bool,
@@ -481,6 +490,7 @@ pub struct Editor {
     selected: Option<Point>,
     frame: usize,
     clip: usize,
+    turn: direction::Inspector,
     clip_start: f32,
     animate: bool,
     light: Light,
@@ -505,7 +515,7 @@ pub struct Editor {
     hover: Instant,
     start: Instant,
     last: Instant,
-    notice: Option<(Instant, String)>,
+    notice: Option<(Instant, adventure::Dialogue)>,
 }
 impl Default for Editor {
     fn default() -> Self {
@@ -570,6 +580,7 @@ impl Editor {
             library_tabs: [None; 3],
             book: None,
             graph_clip: None,
+            creator: None,
             graph: None,
             events: events::Events::default(),
             tool: Tool::Paint,
@@ -577,6 +588,7 @@ impl Editor {
             selected: None,
             frame: 0,
             clip: 0,
+            turn: Default::default(),
             clip_start: 0.,
             animate: true,
             light: Light::default(),
@@ -618,7 +630,13 @@ impl Editor {
         self.message("Project saved")
     }
     pub fn message(&mut self, s: impl Into<String>) {
-        self.notice = Some((Instant::now(), s.into()))
+        self.notice = Some((
+            Instant::now(),
+            adventure::Dialogue {
+                speaker: None,
+                text: s.into(),
+            },
+        ))
     }
     pub fn encode(&self) -> Vec<u8> {
         serde_json::to_vec(
@@ -718,6 +736,7 @@ impl Editor {
                                 || (c.fixture.art != 0 && !valid(c.fixture.art))
                                 || !c.surface.valid()
                                 || c.ceiling.is_some_and(|finish| !finish.valid(valid))
+                                || c.heading > 7
                                 || !c.facade.valid()
                                 || !c.facade.tiles.valid(valid)
                                 || c.edges.iter().any(|edge| !edge.valid(valid))
@@ -766,6 +785,28 @@ impl Editor {
         {
             return Err("Invalid map or brush".into());
         }
+        for (&id, s) in &project.sheets {
+            if !valid(id)
+                || !direction::actor(self.lib.brush(id))
+                || !matches!(s.views, 1 | 4 | 8)
+                || s.grips.iter().any(|(&k, pair)| {
+                    k / 8 >= self.lib.brush(id).frames.len()
+                        || pair.iter().any(|g| {
+                            !(0..32).contains(&g.pixel.0)
+                                || !(0..64).contains(&g.pixel.1)
+                                || !(-180..=180).contains(&g.degrees)
+                        })
+                })
+                || s.rows.iter().any(|(&d, row)| {
+                    !(1..=7).contains(&d)
+                        || row.iter().any(|(&n, p)| {
+                            n >= self.lib.brush(id).frames.len() || !matches!(p.len(), 1024 | 8192)
+                        })
+                })
+            {
+                return Err("Invalid directional artwork".into());
+            }
+        }
         for a in &mut project.art {
             if !valid(a.brush) || a.frame >= self.lib.brush(a.brush).frames.len() {
                 return Err("Unknown artwork".into());
@@ -788,6 +829,7 @@ impl Editor {
         self.library_tabs = [None; 3];
         self.materials = Default::default();
         self.book = None;
+        self.creator = None;
         self.graph = None;
         self.map_panel = false;
         self.close_floors();
@@ -870,6 +912,9 @@ impl Editor {
         // Freeze the frame last drawn in Artwork so Paste targets the same pose.
         self.animate = false;
         let (brush, frame) = self.artwork_target();
+        if let Some(img) = self.copy_pose(brush, frame) {
+            return img;
+        }
         let r = self
             .book
             .filter(|b| b.tab == library::Tab::Spells)
@@ -885,6 +930,9 @@ impl Editor {
         .to_image()
     }
     pub fn paste(&mut self, img: RgbaImage) {
+        if self.creator.is_some() {
+            return;
+        }
         if self.playing.is_some() {
             return;
         }
@@ -912,6 +960,9 @@ impl Editor {
             self.lib.apply(&self.state.project, &mut self.canvas);
             self.commit();
             self.message("Spell icon updated");
+            return;
+        }
+        if self.paste_pose(brush, frame, &img) {
             return;
         }
         let uv = self.lib.uv(brush, frame);
@@ -962,6 +1013,11 @@ impl Editor {
         }
     }
     pub fn history(&mut self, redo: bool) {
+        if let Some(c) = &mut self.creator {
+            self.rule_text = None;
+            c.history(redo);
+            return;
+        }
         if let Some(g) = &mut self.graph {
             self.rule_text = None;
             g.undo(redo);
@@ -998,6 +1054,7 @@ impl Editor {
             }
             self.landing_mark = None;
             if state.project.classic != self.lib.classic
+                || state.project.sheets != self.state.project.sheets
                 || state.project.art != self.state.project.art
                 || state.project.rules.catalogs.icons != self.state.project.rules.catalogs.icons
             {
@@ -1021,12 +1078,13 @@ impl Editor {
                 self.camera.level = self.state.level;
                 self.selected = None;
             } else if let Some(p) = self.selected {
-                let pose = (self.brush, self.frame, self.clip, self.animate);
+                let pose = (self.brush, self.frame, self.clip, self.animate, self.turn);
                 let art_panel = self.art_panel;
                 let events = std::mem::take(&mut self.events);
                 self.select(p);
                 if self.brush == pose.0 {
                     self.art_panel = art_panel;
+                    self.turn = pose.4;
                     self.events = events;
                     self.events.picker = false;
                     self.events.append = None;
@@ -1093,6 +1151,7 @@ impl Editor {
     fn choose(&mut self, id: BrushId) {
         self.art_panel = true;
         self.brush = id;
+        self.turn = Default::default();
         self.selected = None;
         self.frame = 0;
         self.clip = 0;
@@ -1173,9 +1232,10 @@ impl Editor {
             src.binding.take(),
             src.light.take(),
             std::mem::take(&mut src.fixture),
+            std::mem::replace(&mut src.heading, 4),
         );
         let dst = self.cells_mut().get_mut(&to).unwrap();
-        (dst.object, dst.binding, dst.light, dst.fixture) = object;
+        (dst.object, dst.binding, dst.light, dst.fixture, dst.heading) = object;
         self.inspect_tile(to);
     }
     // Wall lights are drawn from a walkable cell. Choose the exposed face
@@ -1257,6 +1317,7 @@ impl Editor {
         let changing_door = old.is_some_and(|id| self.lib.is_door(id))
             && c.object.is_some_and(|id| self.lib.is_door(id));
         if c.object != old && !changing_door {
+            c.heading = 4;
             if !frame {
                 c.facade = Facade::default();
             }
@@ -1332,6 +1393,9 @@ impl Editor {
     /// Physical wheels and modified scroll zoom. A two-finger scroll
     /// pans the plan or zooms the overhead view under the pointer.
     pub fn scroll(&mut self, delta: [f32; 2], zoom: bool) {
+        if self.creator.is_some() {
+            return;
+        }
         if self.renaming() || self.launch.is_some() {
             return;
         }
@@ -1373,6 +1437,9 @@ impl Editor {
         self.plan.center = self.center;
     }
     pub fn magnify(&mut self, factor: f32) {
+        if self.creator.is_some() {
+            return;
+        }
         if self.renaming() || self.launch.is_some() {
             return;
         }
@@ -1807,11 +1874,14 @@ impl Editor {
                 }
                 self.scroll = 0.;
             }
+            Action::Direction(cmd) => self.direction_edit(cmd),
             Action::Frame(i) => {
+                self.turn.preview = true;
                 self.frame = i;
                 self.animate = false;
             }
             Action::Frames(n) => {
+                self.turn.preview = true;
                 self.frame = self
                     .frame
                     .saturating_add_signed(n as isize)
@@ -1819,10 +1889,11 @@ impl Editor {
                 self.animate = false;
             }
             Action::Clip(i) => {
+                self.turn.preview = true;
                 self.clip = i;
                 self.frame = self.lib.clips(self.brush)[i].frames[0];
                 self.clip_start = self.start.elapsed().as_secs_f32();
-                self.animate = true;
+                self.animate = self.turn.hand.is_none();
             }
             Action::Cycle => {
                 if !self.animate {
@@ -1874,6 +1945,7 @@ impl Editor {
                     self.drag = Some(Drag::Definition);
                 }
             }
+            Action::Create(cmd) => self.create(cmd),
             Action::Graph(c) => {
                 self.graph_command(c);
                 if matches!(c, graph::Command::Add(_))
@@ -2013,6 +2085,18 @@ impl Editor {
                 "Escape" => self.finish_name(false),
                 "Enter" | "Tab" => self.finish_name(true),
                 _ => self.edit_text(key, false),
+            }
+            return;
+        }
+        if self.creator.is_some() {
+            use creator::Edit::*;
+            match key {
+                "Escape" => self.create(Cancel),
+                "Enter" => self.create(Apply),
+                "ArrowLeft" | "Left" => self.create(Turn(-1)),
+                "ArrowRight" | "Right" => self.create(Turn(1)),
+                " " | "Space" => self.create(Pause),
+                _ => (),
             }
             return;
         }

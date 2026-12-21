@@ -1,0 +1,20 @@
+[
+  {
+    "file": "innkeeper-creator",
+    "title": "Character Creator",
+    "alt": "The grey-haired Innkeeper in his brown vest, with eight directions and his portrait preset selected.",
+    "guide": "/guide/libraries/#character-creator"
+  },
+  {
+    "file": "tavern-dialogue",
+    "title": "Dialogue",
+    "alt": "The Innkeeper by the fireplace, with his portrait beside a warning about the steps to the Crypt.",
+    "guide": "/guide/behavior/#dialogue-portraits"
+  },
+  {
+    "file": "tavern-shop",
+    "title": "Trading",
+    "alt": "The same Innkeeper and his stock of lanterns, bread and potions. The Traveller has 25 gold.",
+    "guide": "/guide/libraries/#try-the-innkeepers-graph"
+  }
+]

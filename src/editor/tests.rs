@@ -2560,7 +2560,7 @@ fn shared_rule_fields_are_undoable_and_drive_play() {
     }
     .camera();
     e.key("f");
-    assert!(e.notice.as_ref().unwrap().1.contains("Find my key"));
+    assert!(e.notice.as_ref().unwrap().1.text.contains("Find my key"));
     assert_eq!(e.playing.as_ref().unwrap().player.hp, 15);
     e.key("h");
     assert_eq!(e.playing.as_ref().unwrap().player.mp, 7);
@@ -2684,7 +2684,7 @@ fn graph_editing_forks_only_the_selected_placement_and_cancels_cleanly() {
     }
     .camera();
     e.key("f");
-    assert_eq!(e.notice.as_ref().unwrap().1, "In the chest");
+    assert_eq!(e.notice.as_ref().unwrap().1.text, "In the chest");
     assert_eq!(e.playing.as_ref().unwrap().player.inventory[&1], 1);
 }
 
@@ -2884,7 +2884,7 @@ fn library_edits_place_equips_and_pays_reagents_by_id() {
     assert_eq!(e.cells()[&point].object, None);
     click_action(&mut e, Action::Game(A::Bag));
     click_action(&mut e, Action::Game(A::Use(2)));
-    assert_eq!(e.playing.as_ref().unwrap().player.weapon, Some(2));
+    assert_eq!(e.playing.as_ref().unwrap().player.equipped.weapon, Some(2));
     e.playing.as_mut().unwrap().player.mp = 0;
     e.key("b");
     click_action(&mut e, Action::Game(A::Spell(7)));
@@ -3023,6 +3023,35 @@ fn render_libraries() {
     e.book_cmd(library::Cmd::Close);
     face_keeper(&mut e);
     capture(&mut e, "tavern-trade");
+    e.key("y");
+    capture(&mut e, "tavern-offer");
+    let mut merchant = Editor::new();
+    gameplay::keeper_shop(&mut merchant, &[4, 5, 7]);
+    gameplay::keeper_talk(
+        &mut merchant,
+        "The old road still leads to the crypt.\nTake a lantern. The steps are steep.",
+    );
+    face_keeper(&mut merchant);
+    merchant.key("y");
+    assert_eq!(merchant.playing.as_ref().unwrap().adventure.stock.len(), 4);
+    capture(&mut merchant, "tavern-shop");
+    merchant.key("Escape");
+    merchant.play_cmd(adventure::Cmd::Event(
+        crate::rpg_rules::encounter::Trigger::Talk,
+    ));
+    assert_eq!(
+        merchant
+            .playing
+            .as_ref()
+            .unwrap()
+            .adventure
+            .lines
+            .front()
+            .unwrap()
+            .speaker,
+        Some(3)
+    );
+    capture(&mut merchant, "tavern-dialogue");
     let mut test = Editor::crypt_fixture();
     test.play();
     test.camera.y = -3.;
@@ -3302,11 +3331,11 @@ fn sidebar_event_is_independent_through_undo_save_and_play() {
     }
     .camera();
     e.key("t");
-    assert!(e.notice.as_ref().unwrap().1.contains("Speak softly"));
+    assert!(e.notice.as_ref().unwrap().1.text.contains("Speak softly"));
     e.key("o");
-    assert!(e.notice.as_ref().unwrap().1.contains("sword cuts"));
+    assert!(e.notice.as_ref().unwrap().1.text.contains("sword cuts"));
     e.key("f");
-    assert!(e.notice.as_ref().unwrap().1.contains("brass key"));
+    assert!(e.notice.as_ref().unwrap().1.text.contains("brass key"));
     assert_eq!(e.playing.as_ref().unwrap().player.hp, 14);
 }
 

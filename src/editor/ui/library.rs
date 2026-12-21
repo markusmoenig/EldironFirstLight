@@ -3,7 +3,7 @@ use super::super::{
     library::{ART, Book, Cmd as B, Prop, SPELLS, Section as S, Tab},
 };
 use super::*;
-use crate::rpg_rules::encounter::{ItemKind, Magic, Rules};
+use crate::rpg_rules::encounter::{ItemKind, Magic, Rules, Slot};
 impl Panel<'_> {
     pub(super) fn glyph(&mut self, lib: &Library, id: BrushId, r: Rect) {
         let uv = lib.symbol(id, lib.uv(id, 0));
@@ -14,6 +14,23 @@ impl Panel<'_> {
             self.c.sprite(r.fit(uv.w, uv.h), uv, WHITE);
         } else {
             self.glyph(lib, brush, r)
+        }
+    }
+    fn library_glyph(
+        &mut self,
+        lib: &Library,
+        r: &Rules,
+        tab: Tab,
+        id: u32,
+        icon: u32,
+        area: Rect,
+    ) {
+        if tab == Tab::Actors
+            && let Some(kit) = lib.costume(r, id, None)
+        {
+            self.bust(lib, kit, area);
+        } else {
+            self.spell_glyph(lib, if tab == Tab::Spells { id } else { 0 }, icon, area);
         }
     }
     fn bc(&mut self, r: Rect, cmd: B, text: &str, on: bool) {
@@ -239,9 +256,11 @@ impl Editor {
             let on = book.id == i;
             ui.c.fill(b, if on { rgb(0x443426) } else { INK });
             ui.c.edge(b, 1., if on || b.has(self.mouse) { GOLD } else { EDGE });
-            ui.spell_glyph(
+            ui.library_glyph(
                 &self.lib,
-                if tab == Tab::Spells { i } else { 0 },
+                rules,
+                tab,
+                i,
                 icon,
                 rect(b.x + 5., b.y + 4., 42., 42.),
             );
@@ -327,12 +346,7 @@ impl Editor {
         let picture = rect(x, p.y + 14., 54., 54.);
         ui.c.fill(picture, INK);
         ui.c.frame(picture);
-        ui.spell_glyph(
-            lib,
-            if tab == Tab::Spells { id } else { 0 },
-            icon,
-            picture.inset(3.),
-        );
+        ui.library_glyph(lib, rules, tab, id, icon, picture.inset(3.));
         ui.hit(picture, Action::Book(B::Section(S::Art)), "Choose artwork");
         ui.graph_field(
             rect(x + 63., p.y + 21., w - 63., 40.),
@@ -341,7 +355,12 @@ impl Editor {
             &self.rule_text,
         );
         let sections: &[(S, &str)] = match tab {
-            Tab::Actors => &[(S::Details, "Stats"), (S::Gear, "Gear"), (S::Art, "Art")],
+            Tab::Actors => &[
+                (S::Details, "Stats"),
+                (S::Gear, "Gear"),
+                (S::Rig, "Rig"),
+                (S::Art, "Art"),
+            ],
             _ => &[(S::Details, "Details"), (S::Art, "Artwork")],
         };
         let width = (w + 4.) / sections.len() as f32;
@@ -374,6 +393,16 @@ impl Editor {
                 false,
             );
         }
+        if book.section == S::Rig && tab == Tab::Actors {
+            ui.rig_panel(
+                rect(x, y, w, p.bottom() - y - 64.),
+                book,
+                rules,
+                lib,
+                self.start.elapsed().as_secs_f32(),
+            );
+            return;
+        }
         if book.section == S::Art {
             let icons = tab.art(lib);
             if tab == Tab::Spells && lib.spell_icons.contains_key(&id) {
@@ -381,7 +410,16 @@ impl Editor {
             } else {
                 ui.title(row(0.), &lib.brush(icon).name);
             }
-            let size = (w / 4.).min((p.h - 300.) / 5.);
+            let turns = tab == Tab::Actors && direction::actor(lib.brush(icon));
+            let size = (w / 4.).min((p.h - if turns { 338. } else { 300. }) / 5.);
+            if turns {
+                ui.button(
+                    row(86. + size * 5.),
+                    Action::Direction(direction::Edit::Open(icon)),
+                    "Directions & frames",
+                    false,
+                );
+            }
             let left = p.cx() - size * 2.;
             for (j, &a) in icons.iter().skip(book.art * ART).take(ART).enumerate() {
                 let b = rect(
@@ -492,7 +530,13 @@ impl Editor {
                 if !label.is_empty() {
                     ui.prop(edit, row(116.), Power, label, item.power);
                 }
-                ui.title(row(171.), "Used by");
+                let offset = if let Some(model) = item.gear() {
+                    ui.prop(edit, row(163.), Model, model.slot().label(), model.label());
+                    68.
+                } else {
+                    0.
+                };
+                ui.title(row(171. + offset), "Used by");
                 let uses = rules
                     .actors
                     .values()
@@ -513,10 +557,13 @@ impl Editor {
                             .map(|e| e.prompt.as_str()),
                     );
                 let mut count = 0;
-                for (i, name) in uses.take(((p.h - 413.) / 30.) as usize).enumerate() {
+                for (i, name) in uses
+                    .take(((p.h - 413. - offset) / 30.) as usize)
+                    .enumerate()
+                {
                     ui.c.text(
                         name,
-                        row(207. + i as f32 * 30.),
+                        row(207. + offset + i as f32 * 30.),
                         16.,
                         Face::Body,
                         TEXT,
@@ -525,7 +572,7 @@ impl Editor {
                     count += 1;
                 }
                 if count == 0 {
-                    ui.c.label("No references yet", row(214.), 16., MUTED)
+                    ui.c.label("No references yet", row(214. + offset), 16., MUTED)
                 }
             }
             Tab::Spells => {
@@ -571,6 +618,201 @@ impl Editor {
                     )
                 }
             }
+        }
+    }
+}
+
+impl Panel<'_> {
+    fn rig_panel(&mut self, p: Rect, b: Book, rules: &Rules, lib: &Library, time: f32) {
+        use super::super::library::{KIT_PAGE, compatible_items};
+        let a = &rules.actors[&b.id];
+        let w = (p.w - 5.) / 2.;
+        let active = a.profile.humanoid;
+        for (j, label) in ["Sprite", "Humanoid"].iter().enumerate() {
+            self.bc(
+                rect(p.x + j as f32 * (w + 5.), p.y, w, 34.),
+                B::Humanoid(j == 1),
+                label,
+                active == (j == 1),
+            );
+        }
+        let Some(kit) = lib.costume(rules, b.id, None) else {
+            let image = rect(p.x, p.y + 48., p.w, (p.h - 145.).min(210.));
+            self.c.fill(image, INK);
+            let uv = lib.uv(a.icon, 0);
+            self.c.sprite(image.inset(6.).fit(uv.w, uv.h), uv, WHITE);
+            for (j, line) in (if active {
+                [
+                    "Classic uses the sprite.",
+                    "Switch to First Light",
+                    "in Style → Artwork.",
+                ]
+            } else {
+                [
+                    "Uses the Art sprite.",
+                    "Choose Humanoid to",
+                    "show equipped items.",
+                ]
+            })
+            .iter()
+            .enumerate()
+            {
+                self.c.label(
+                    line,
+                    rect(p.x, image.bottom() + 8. + j as f32 * 23., p.w, 23.),
+                    15.,
+                    TEXT,
+                );
+            }
+            return;
+        };
+        let equipment = a.profile.loadout.unwrap();
+        if let Some(slot) = b.slot {
+            let list = compatible_items(rules, slot);
+            let pages = list.len().div_ceil(KIT_PAGE);
+            let page = b.kit_page.min(pages.saturating_sub(1));
+            self.title(rect(p.x, p.y + 40., p.w - 86., 32.), slot.label());
+            self.bc(
+                rect(p.right() - 74., p.y + 40., 74., 32.),
+                B::SlotPicker(None),
+                "Back",
+                false,
+            );
+            let step = ((p.h - 118.) / (KIT_PAGE + 1) as f32).min(45.);
+            self.bc(
+                rect(p.x, p.y + 78., p.w, step - 3.),
+                B::Wear(slot, None),
+                "Empty",
+                equipment.get(slot).is_none(),
+            );
+            for (i, &id) in list.iter().skip(page * KIT_PAGE).take(KIT_PAGE).enumerate() {
+                let item = &rules.items[&id];
+                let row = rect(p.x, p.y + 78. + step * (i + 1) as f32, p.w, step - 3.);
+                let on = equipment.get(slot) == Some(id);
+                self.c.button(row, on, row.has(self.mouse));
+                self.glyph(
+                    lib,
+                    item.icon,
+                    rect(row.x + 4., row.y + 2., row.h - 4., row.h - 4.),
+                );
+                self.c.text(
+                    &item.name,
+                    rect(row.x + row.h + 5., row.y, row.w - row.h - 10., row.h),
+                    16.,
+                    Face::Body,
+                    if on { INK } else { TEXT },
+                    false,
+                );
+                self.hit(
+                    row,
+                    Action::Book(B::Wear(slot, Some(id))),
+                    if a.inventory.contains_key(&id) {
+                        "Equip from inventory"
+                    } else {
+                        "Add to starting inventory and equip"
+                    },
+                );
+            }
+            if list.is_empty() {
+                self.c.label(
+                    "Create an item first",
+                    rect(p.x, p.y + 130., p.w, 32.),
+                    16.,
+                    MUTED,
+                )
+            }
+            self.pager(
+                rect(p.x, p.bottom() - 34., p.w, 32.),
+                page,
+                pages,
+                B::KitPage,
+            );
+            return;
+        }
+        let clip = lib.clips(direction::HUMAN)[b.pose];
+        let f = clip.at(time - b.pose_start);
+        let uv = self.c.poses.actor_uv(
+            lib,
+            self.c.mapping.as_ref(),
+            a.icon,
+            f,
+            b.direction,
+            Some(kit),
+        );
+        let h = (p.h - 290.).clamp(54., 242.);
+        let stage = rect(p.x, p.y + 41., p.w, h);
+        self.c.fill(stage, INK);
+        self.c.edge(stage, 1., EDGE);
+        self.c.sprite(stage.inset(5.).fit(32., 64.), uv, WHITE);
+        for (i, cmd) in [B::Turn(-1), B::Turn(1)].into_iter().enumerate() {
+            self.bc(
+                rect(
+                    if i == 0 { p.x + 6. } else { p.right() - 39. },
+                    stage.cy() - 17.,
+                    33.,
+                    34.,
+                ),
+                cmd,
+                if i == 0 { "‹" } else { "›" },
+                false,
+            );
+        }
+        if h >= 110. {
+            let grip = rect(stage.x + 5., stage.bottom() - 33., 59., 28.);
+            self.button(
+                grip,
+                Action::Direction(direction::Edit::FitHands),
+                "Grips",
+                false,
+            );
+        }
+        self.button(
+            rect(p.x, stage.bottom() + 4., p.w, 35.),
+            Action::Create(creator::Edit::Open),
+            "Character Creator",
+            true,
+        );
+        let track = rect(p.x, stage.bottom() + 43., p.w, 31.);
+        self.bc(rect(track.x, track.y, 32., 31.), B::Pose(-1), "‹", false);
+        self.bc(
+            rect(track.right() - 32., track.y, 32., 31.),
+            B::Pose(1),
+            "›",
+            false,
+        );
+        let name = format!("{} · {}", clip.name, direction::ROWS[b.direction as usize]);
+        let mid = rect(track.x + 33., track.y, p.w - 66., 31.);
+        self.c.label(&name, mid, 14., TEXT);
+        self.hit(mid, Action::Book(B::Pose(0)), "Restart animation");
+        let step = ((p.bottom() - track.bottom() - 5.) / 4.).min(45.);
+        for (j, &slot) in Slot::ALL.iter().enumerate() {
+            let row = rect(p.x, track.bottom() + 5. + j as f32 * step, p.w, step - 4.);
+            let item = equipment.get(slot).and_then(|id| rules.items.get(&id));
+            self.c.button(row, false, row.has(self.mouse));
+            self.c.text(
+                slot.label(),
+                rect(row.x + 8., row.y, 74., row.h),
+                14.,
+                Face::Body,
+                GOLD,
+                false,
+            );
+            if let Some(i) = item {
+                self.glyph(lib, i.icon, rect(row.x + 80., row.cy() - 13., 26., 26.))
+            }
+            self.c.text(
+                item.map_or("Empty", |i| i.name.as_str()),
+                rect(row.x + 110., row.y, row.w - 116., row.h),
+                15.,
+                Face::Body,
+                TEXT,
+                false,
+            );
+            self.hit(
+                row,
+                Action::Book(B::SlotPicker(Some(slot))),
+                "Choose starting equipment",
+            );
         }
     }
 }

@@ -3,7 +3,7 @@ title: Downloads and updates
 description: Install First Light on macOS, Windows or Linux, check for updates, restart safely or update through APT on Debian and Ubuntu.
 ---
 
-Choose a [desktop download](/#downloads) for your platform. The Mac build supports Apple silicon and Intel. Windows and Linux require a 64-bit Intel or AMD processor. These are early development builds. Keep backup copies of your `.efl` projects as the file format evolves.
+Choose a [desktop download](/#downloads) for your platform. The Mac build supports Apple silicon and Intel. Windows and Linux require a 64-bit Intel or AMD processor. First Light is in early alpha. Keep backup copies of your `.efl` projects as the file format evolves.
 
 **On Linux, we recommend the portable .tar.gz for automatic update checks and in-app installation.** This works on Arch Linux, Debian and Ubuntu too. Choose the .deb if you prefer to manage updates with [APT](#debian-and-ubuntu).
 

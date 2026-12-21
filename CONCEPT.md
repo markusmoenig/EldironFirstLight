@@ -33,7 +33,7 @@ In **Map → View**, choose **First person**, **2.5D top down** or **Isometric**
 
 In **3D** and **Plan + 3D**, three icons at the top left of the viewport preview the scene from the same position. The eye shows first person, the grid previews a 2.5D top-down view inspired by Ultima VI and VII, and the cube shows an isometric cutaway. The 2.5D view keeps the ground grid square and draws height diagonally, so you see the faces of walls, doors and steps. Characters stand upright. **Plan** stays flat. The editing tools stay at the bottom left in all three layouts. Previewing an angle never changes the saved game camera. Stop Play to restore the preview and its zoom.
 
-Both overhead cameras follow the player at a fixed angle. A gold marker shows which way the character faces, independently of the sprite. Keep the player's position, facing, interaction range and spell rules the same across views. Zoom is local to the viewer. A multiplayer host can resolve movement and interactions without trusting the camera or what a client can see.
+Both overhead cameras follow the player at a fixed angle. A gold marker shows the player's facing, including for single-view artwork. Each viewer resolves the visible sprite angle locally from the world heading and camera. Keep the player's position, facing, interaction range and spell rules the same across views. Zoom is local to the viewer. A multiplayer host can resolve movement and interactions without trusting the camera or what a client can see.
 
 Cut ceilings, beams and foreground walls in the renderer. Keep enough stone to read the boundary. In 2.5D show the active floor and descending stairs. In isometric view reveal the hall and gallery together where the space is open and cut back overhead slabs that cross the player. Preserve outdoor facades and pitched roofs. Climbing upstairs changes the active floor. Collision, light occlusion, headroom and the saved building stay intact. In the editor, a visible object on another storey must never redirect an edit to the floor below.
 
@@ -195,24 +195,62 @@ The artist has already supplied a promising, coherent set. The three original PN
 
 Preserve the originals. The catalog uses a 16 × 16 source grid and supports multi-cell rectangles. Review the provisional frame boundaries, poses and foot anchors in context before assigning character animation states.
 
-**Try 3D architecture with 2D billboard characters first.** This keeps custom character creation within reach of a pixel artist. Support the simplest possible character, a single transparent image anchored at the feet. Explore animated idle, walk, attack, hurt and death frames, then optional four- or eight-direction views. Fully modeled characters would add a rigging and animation workflow that needs a strong reason to exist.
+**3D architecture with 2D billboard characters.** The simplest character is a single transparent image anchored at the feet. Four or eight views give the same brush a distinct front, back and sides. The ground line stays fixed while the drawing changes.
 
-Try the current small sprites at their native detail. If more detail is needed, try a 32 × 32 redraw first, then 64 × 64 if necessary. Keep world height independent of image resolution. A larger conversation portrait could add personality at close range.
+Keep world height independent of image resolution. Humanoid dialogue uses a separate 32 × 32 portrait so the eyes, hair and collar remain legible.
 
 Use simple textured 3D shapes where depth matters, especially doors, chests and substantial furniture. Try billboards for pickups, crossed planes for vegetation, animated sprites for fire and magic, and screen-space art for the player’s weapon.
 
 ## Character art and equipment
 
-**Decision.** Support complete sprites and modular characters. A creator can paste one finished creature and give it inventory, equipment and behavior. A bat, ghost or custom monster needs no extra layers. A humanoid NPC or remote player can display its actual equipment. Preserve this choice per character. A first-person hand or weapon view, an inventory portrait and the appearance seen by another player are separate representations of the same equipped items.
+**Decision.** Support complete sprites and modular characters. A creator can paste one finished creature and give it inventory, equipment and behavior. A bat, ghost or custom monster needs no extra layers. The hero is an actor chosen as the player character. The same humanoid body, poses and equipment rules serve the hero, a recruited companion and a placed NPC. Preserve this choice per character. A first-person hand or weapon view, an inventory portrait and the appearance seen by another player are separate representations of the same equipped items.
 
 The older sprite crawlers are useful references for readable silhouettes and attack poses. A character sheet showing gear does not imply dynamic gear on actors in the scene. [Ultima Online’s equipment UI](https://uo.com/wiki/ultima-online-wiki/technical/classic-client-user-guide/the-classic-client-paperdoll/) and [Morrowind’s approach to attaching equipped parts, as implemented by OpenMW](https://github.com/OpenMW/openmw/blob/master/apps/openmw/mwrender/npcanimation.cpp), suggest a richer goal for multiplayer.
 
-1. Establish front, front diagonal, side, rear diagonal and rear views. Mirror only when pose and handedness permit. The skeleton’s twelve existing poses imply up to sixty drawings for five distinct views before equipment. Preserve shared poses across clips and allow simple one-view art.
-2. Start with weapons and shields. Each pose records hand attachment points, angle and whether an item passes behind or in front of the body. Each item supplies a grip. Test walking, swinging, falling and swapping hands. Bows, staves and two-handed weapons may need distinct poses.
-3. Add optional body, legs, torso, head, hair, helmet and cloak layers. Clothing needs matching animation frames, with rules for hiding covered parts. Use palettes and FX for dyes, materials, skin tones, enchantments and emission. Keep copying and pasting individual frames practical.
-4. Reuse one humanoid set for a guard with a spear, a merchant carrying a lantern, a robed mage and a player wearing found gear. Check that changing equipment is visible to another player without duplicating the character’s artwork.
+**Implemented.** Each placement has a compass heading. First person uses the line from the viewer to the actor. Top down and isometric use the camera direction. In the development room, send world facing and action state so two people can see opposite sides of the same guard. Keep artwork preview local and restore the authored heading after Play.
 
-**Shared mechanics.** Candidate RPGCore responsibilities include item IDs, slots, equipping rules, inventory, armor and damage calculations, character appearance data and persistent equipment changes. The authoritative world should send equipped item references and appearance choices. Clients choose the artwork. First Light owns directional sprites, attachment rendering, first-person animation and its spatial rules. URPG can retain complete sprites while using the same equipment logic. Neither product’s licensing depends on this architectural choice.
+The original fronts and frame numbers stay intact. All 87 First Light character, monster and animal brushes have seven additional views drawn on demand. The [Artwork inspector](docs/how-to/artwork.md#preview-character-poses) accepts single frames or whole sheets. Columns are source poses and rows are viewing angles. Humanoids share poses between idle, walk, attack, cast, hurt and fall. A grip records position, angle and depth for each hand, frame and angle. Grip edits are independent of the pixels. A complete sprite keeps any gear painted into the image.
+
+### The first humanoid rig
+
+**Actors → Rig** offers two rendering modes. **Sprite** uses the selected artwork, from a single frame to a directional sheet. **Humanoid** draws an unarmed 32 × 64 body plus equipment. The first rig uses the Traveller’s twelve pose indices and the grips on brush #783. The original sprite remains available as a fallback for Classic. The selector changes the art while the actor keeps its stats, inventory and events.
+
+Weapons and shields follow the grip position, angle and depth on each pose. The shield can pass behind the body on a turn. Torso, arms, head and legs follow the same pose. A hood or helmet covers the hair. The first set contains hand weapons, a bow, thrown items, two shields, five body styles and two head coverings. The [equipment guide](docs/how-to/libraries.md#equip-a-humanoid) shows the results.
+
+| Slot | Source | Effect |
+| --- | --- | --- |
+| Main hand | Melee or ranged weapon | Attack power and reach |
+| Off hand | Shield or buckler | Protection |
+| Body | Tunic, robe, leather, mail or plate | Protection |
+| Head | Hood or helmet | Protection |
+
+Each slot references an item definition. Choosing starting equipment also supplies a copy if needed. An empty slot leaves the item in the bag. Each slot replaces only its own item. Armor, shield and head protection add together for physical attacks. Magical wards remain a separate effect. The hero’s Bag changes the live equipment. NPCs use their authored loadout and recruits take that loadout into the party. A placement variant can wear different gear from its source actor.
+
+**Shared mechanics.** RPGCore owns item IDs, inventory, slot compatibility, equipment selection and physical protection. First Light draws the body and attachments. The development room sends equipped IDs and world-facing state so each viewer can render the right angle. Other players’ bags stay private. Persistent choices belong to the authoritative player or placement record. Keep Ultimate RPG Creator free to use complete sprites with the same underlying equipment rules.
+
+### Character Creator
+
+**Actors → Rig → Humanoid → Character Creator** edits the hero, a companion or an NPC. The [native editor](docs/static/img/character-creator.png) puts a two-column portrait library beside the animated character. Show all eight directions together and keep the current angle when changing appearance, equipment or clip. Use the game renderer’s actual poses and grip points. The portrait next to the actor name updates while editing.
+
+The actor owns a copy of the appearance. The project holds named presets alongside eight built-in looks. Preset selection and randomization affect appearance only. A village guard can share the innkeeper’s face while keeping the guard’s name, events and inventory. Deleting the preset leaves both actors intact. The author can undo within the creator. Apply commits the actor, inventory additions and preset list together.
+
+Two pixel drawings share one appearance. A 32 × 32 bust emphasizes facial features. The 32 × 64 sprite carries the silhouette and hand positions through the twelve poses. Both use the First Light palette. Body, face, skin, hair, facial hair, hair color, garment cut and two dyes are cosmetic. Equipped head and body items cover the corresponding layers. Removing an item reveals the saved look. The [guide](docs/how-to/libraries.md#character-creator) shows the eight looks and how to make another.
+
+In the development room, clients receive the visible appearance and equipped item IDs. Rendering the portrait, camera-relative sprite and lighting is local. Custom preset names and other players’ inventories stay out of nearby actor updates. The editor defines the starting look. A player-facing creation screen and persistent per-player appearance remain future work.
+
+### Portraits in conversation and trade
+
+The event identifies the speaker. A quick line leaves the player free to move. Longer dialogue carries the speaker through each page, even if the actor has left the scene. Questions, healing offers, single purchases and shop lists use the same portrait. The starter Innkeeper demonstrates the complete path from [character preset](docs/how-to/libraries.md#character-creator) to [shop](docs/how-to/libraries.md#try-the-innkeepers-graph).
+
+A humanoid portrait uses the actor’s appearance and current gear. Sprite actors and Classic games use the original sprite. A sign, door or other event without a speaker needs no portrait. In the development room the customer receives the merchant’s visible identity with the pending choice. The shop keeps the existing server-side purchase checks.
+
+### Further character work
+
+- **Weapon poses.** Separate one-handed swings, thrusts, two-handed grips, bows, staffs and held objects. Add compatibility rules for occupied hands. Carry a lantern or torch as a visible light source. Allow custom equipment art with its own grip and directional silhouettes.
+- **More clothing layers.** Add independent legs, boots, gloves and cloaks to the appearance preview. Add body templates for other builds, skeletons and other species. Define which layers each garment covers. Keep palette swaps, faction colors, enchanted materials and emission editable. A guard, merchant and mage should be possible from one base set.
+- **First person.** Keep the inventory icon, the item seen by other characters and optional first-person hands and weapons as separate drawings for the same item. The current rig covers the external view. Leave an unobstructed first-person view available.
+- **Behaviors.** Let a guard draw a weapon when threatened, an innkeeper remove a helmet indoors, or a villager equip a gift. Let a defeated knight drop worn items when the author enables that rule. Store these changes per placement.
+- **Character creation and populations.** Let creators expose selected appearance controls to players. Allow village templates to choose from a limited set of hair, skin and clothing options. Resolve the choices once at spawn and persist them across saves, reconnects and different viewers.
 
 ## Development order
 
@@ -243,7 +281,7 @@ The first working encounter is in the Crypt. The [first walk](docs/how-to/first-
 
 Both makers exercise RPGCore’s headless gameplay library. First Light has desktop checkpoints and a [two-seat development room](DEVELOPMENT.md#play-and-the-development-room). The editor runs solo Play. URPG also runs a private multiplayer host. The left sidebar switches between Tiles, Actors, Items and Spells. Use the right inspector to edit the selection while the map stays visible. Choosing an actor or item makes it available for repeated placement on empty floor tiles. The [project library](docs/how-to/libraries.md) owns named actors, items, spells and reusable placement graphs. Native brush references supply the visible artwork. Choose a default actor, equip weapons and armor and check the journal in Play. The innkeeper sells a lantern or offers healing. The [graph editor](docs/how-to/behavior.md) opens one canvas per event and supports conditional branches, player milestones, inventory and spell actions, a quest journal, simple NPC routines and world cues. A behavior shares its events across placements. Copying it for one placement copies all its events. Each event owns its node IDs, connections and layout. Copy and Paste transfer one event. Placement variants create independent actor or item definitions. The [gameplay checklist](concepts/gameplay.md) covers the first-person aiming controls, travelling companions, crafting and spatial Color FX. The starter Scout demonstrates recruitment through On Talk. A party belongs to a player and carries individual orders, health and spellbooks across the shared world.
 
-**Local Play.** Crossing a tile advances NPC movement. A hostile actor can retaliate, a guard can approach nearby players and a wanderer can move to a neighboring tile. The current walk command needs a clear route on the same storey. Network scheduling, pathfinding around obstacles, layered equipment artwork and a live First Light host remain future work.
+**Local Play.** Crossing a tile advances NPC movement. A hostile actor can retaliate, a guard can approach nearby players and a wanderer can move to a neighboring tile. The current walk command needs a clear route on the same storey. Network scheduling, pathfinding around obstacles, additional clothing layers and a live First Light host remain future work.
 
 ## Editable styles and shared RPG systems
 

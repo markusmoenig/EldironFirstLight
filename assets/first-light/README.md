@@ -37,9 +37,15 @@ The skeleton's original 12 indices remain addressable. The poses were made by ar
 | Idle | 0, 2, 4, 2 | 320 | Back and forth |
 | Walk | 0, 1, 2, 3 | 160 | Loop |
 | Attack | 5, 6, 7, 8 | 160 | Loop in the inspector |
+| Cast | 4, 5, 6, 4 | 160 | Loop in the inspector |
+| Hurt | 4 | 240 | Single pose |
 | Fall | 9, 10, 11 | 200 | Hold the last frame |
 
-Shared poses appear once in the frame picker. Editing one updates each clip that uses it. Previewing a clip affects the selected instance in the editor. Play uses Idle and leaves action selection to future simulation code.
+Shared poses appear once in the frame picker. Editing one updates each clip that uses it. Previewing a clip affects the selected instance in the editor. Play chooses clips as actors move, attack, cast and take damage. Sixteen-frame humanoids use a dedicated cast at indices 8 through 11.
+
+The original sheets supply the front view. The [pixel drawing routines](../../src/editor/direction/rig.rs) produce the other seven angles on demand, using the same 49 inks and a shared ground line. The [artwork guide](../../docs/how-to/artwork.md) describes row order and hand positions. Complete sprites include painted weapons. The optional [humanoid](../../src/editor/direction/rig/human.rs) uses the Sword Fighter grip template and draws equipment separately. See [the guide](../../docs/how-to/libraries.md#equip-a-humanoid).
+
+[Character Creator](../../docs/how-to/libraries.md#character-creator) draws each [portrait and head](../../src/editor/direction/rig/identity.rs) with separate native pixel patterns. The costume uses the same skin, hair, fabric and leather ramps. Use `cargo test --locked --lib render_creator -- --ignored` to compare the eight portraits with their game sprites in `target/character-lineup.png`.
 
 ## Original seven-strip generation
 

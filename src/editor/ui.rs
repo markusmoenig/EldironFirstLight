@@ -1,5 +1,32 @@
 use super::{view::*, *};
 mod adventure;
+mod avatar;
+pub(super) use avatar::creator_stage;
+fn brand(ui: &mut Panel<'_>, menu_height: f32) {
+    ui.c.glow(38., menu_height + 34., 58., [0.94, 0.36, 0.06, 0.24]);
+    ui.c.ornament(
+        rect(14., menu_height + 5., 48., 58.),
+        rect(0., 64., 20., 24.),
+        WHITE,
+    );
+    ui.c.text(
+        "Eldiron",
+        rect(72., menu_height + 4., 154., 35.),
+        30.,
+        Face::Title,
+        TEXT,
+        false,
+    );
+    ui.c.text(
+        "F I R S T   L I G H T",
+        rect(74., menu_height + 37., 150., 22.),
+        14.,
+        Face::Body,
+        GOLD,
+        false,
+    );
+}
+
 mod ceiling_panel;
 mod floors;
 mod graph;
@@ -346,7 +373,11 @@ impl Editor {
         }
     }
     fn draw_workspace(&mut self, size: [u32; 2], dpi: f32, movement: [f32; 3]) {
-        if self.graph.is_none() && self.launch.is_none() && !self.renaming() {
+        if self.creator.is_none()
+            && self.graph.is_none()
+            && self.launch.is_none()
+            && !self.renaming()
+        {
             self.advance(if let Some(Drag::Walk(f, s)) = self.drag {
                 [f, s, movement[2]]
             } else {
@@ -364,6 +395,10 @@ impl Editor {
         }
         self.sync_art();
         self.canvas.begin(size, scale);
+        if self.creator.is_some() {
+            self.draw_creator();
+            return;
+        }
         if self.graph.is_some() {
             self.draw_graph();
             return;
@@ -424,7 +459,11 @@ impl Editor {
             use crate::rpg_rules::encounter::Condition;
             let map = &self.state.project.maps[self.state.map];
             for (&id, c) in &s.player.companions {
-                if c.hp != 0
+                if (c.hp != 0
+                    || s.adventure
+                        .companion_motion
+                        .get(&id)
+                        .is_some_and(|m| m.action == direction::Act::Fall && m.live()))
                     && let Some((m, l, p)) = c.position
                     && m == map.id
                     && l == self.camera.level
@@ -434,9 +473,19 @@ impl Editor {
                         .get(&p)
                         .is_some_and(|cell| cell.object.is_none())
                 {
-                    self.canvas
-                        .visitors
-                        .insert(p, self.state.project.rules.actors[&id].icon);
+                    self.canvas.visitors.insert(
+                        p,
+                        draw::Visitor {
+                            icon: self.state.project.rules.actors[&id].icon,
+                            heading: s.adventure.headings.get(&id).copied().unwrap_or(4),
+                            motion: s.adventure.companion_motion.get(&id).copied(),
+                            costume: self.lib.costume(
+                                &self.state.project.rules,
+                                id,
+                                Some(c.equipped),
+                            ),
+                        },
+                    );
                 }
             }
             for (&p, cell) in map.layer(self.camera.level) {
@@ -446,7 +495,15 @@ impl Editor {
                         .get(&b.placement)
                         .is_some_and(|v| v.contains_key(&Condition::Rat))
                 {
-                    self.canvas.visitors.insert(p, 813);
+                    self.canvas.visitors.insert(
+                        p,
+                        draw::Visitor {
+                            icon: 813,
+                            heading: cell.heading,
+                            motion: None,
+                            costume: None,
+                        },
+                    );
                 }
             }
         }
@@ -456,6 +513,27 @@ impl Editor {
             .as_ref()
             .and_then(|s| s.adventure.aim)
             .map(|(id, p)| (id, p, self.spell_targets(id)));
+        if let Some(s) = &self.playing {
+            self.canvas.poses.worn = self.lib.costume(
+                &self.state.project.rules,
+                s.player.actor,
+                Some(s.player.equipped),
+            );
+            self.canvas.poses.hero = s.adventure.motion.filter(|m| {
+                if m.action == direction::Act::Fall {
+                    s.player.hp == 0
+                } else {
+                    m.live()
+                }
+            });
+        } else if self.art_panel
+            && self.book.is_none()
+            && self.draft.is_none()
+            && direction::actor(self.lib.brush(self.brush))
+            && self.turn.preview
+        {
+            self.canvas.poses.preview = self.selected.map(|p| (p, self.brush, self.view_row()));
+        }
         let angle = self.view_angle();
         let terrain_settings = self.terrain_settings();
         let mut ui = Panel {
@@ -501,7 +579,7 @@ impl Editor {
                         && self.book.is_none()
                         && self.art_panel
                         && self.draft.is_none()
-                        && matches!(self.brush, SKELETON | TORCH)
+                        && (direction::actor(self.lib.brush(self.brush)) || self.brush == TORCH)
                 })
                 .map(|p| (p, self.brush, self.frame)),
         };
@@ -601,15 +679,7 @@ impl Editor {
             if let Some((at, text)) = &self.notice
                 && at.elapsed().as_secs_f32() < 2.8
             {
-                let width = (w - 408.).clamp(300., 560.);
-                let band = rect(
-                    (w - width) / 2.,
-                    if w < 730. { 110. } else { 72. },
-                    width,
-                    36.,
-                );
-                ui.c.fill(band, INK);
-                ui.c.label(text, band, 16., TEXT);
+                ui.play_notice(session, rules, &self.lib, text);
             }
             if cfg!(target_os = "ios") {
                 ui.touch_controls(r);
@@ -889,28 +959,7 @@ impl Editor {
             matches!(self.tool, Tool::Sculpt(_)),
         );
         ui.panel(rect(0., menu_height, w, 68.));
-        ui.c.glow(38., menu_height + 34., 58., [0.94, 0.36, 0.06, 0.24]);
-        ui.c.ornament(
-            rect(14., menu_height + 5., 48., 58.),
-            rect(0., 64., 20., 24.),
-            WHITE,
-        );
-        ui.c.text(
-            "Eldiron",
-            rect(72., menu_height + 4., 154., 35.),
-            30.,
-            Face::Title,
-            TEXT,
-            false,
-        );
-        ui.c.text(
-            "F I R S T   L I G H T",
-            rect(74., menu_height + 37., 150., 22.),
-            14.,
-            Face::Body,
-            GOLD,
-            false,
-        );
+        brand(&mut ui, menu_height);
         let unit = (w * 0.035).min(52.);
         for (i, (cmd, shape, name)) in [
             (Command::New, NEW, "New project"),
@@ -1188,7 +1237,7 @@ impl Editor {
         let tip = if let Some((at, text)) = &self.notice
             && at.elapsed().as_secs_f32() < 2.8
         {
-            Some(text.clone())
+            Some(text.text.clone())
         } else if self.hover.elapsed().as_secs_f32() > 0.48 && self.drag.is_none() {
             self.hit()
                 .filter(|hit| !hit.hint.is_empty())
@@ -1393,6 +1442,7 @@ impl Editor {
     }
 
     fn inspector(&mut self, p: Rect, time: f32) {
+        let view_row = self.view_row();
         let target = self.event_target();
         let mut ui = Panel {
             c: &mut self.canvas,
@@ -1617,7 +1667,55 @@ impl Editor {
         if !self.art_panel {
             return;
         }
-        y += 57.;
+        y += 49.;
+        let directional = direction::actor(b);
+        let views = self.lib.views(self.brush);
+        if directional {
+            use direction::Edit::*;
+            let width = (w + 3.) / 3.;
+            for (i, (count, name)) in [(1, "Single"), (4, "4 views"), (8, "8 views")]
+                .into_iter()
+                .enumerate()
+            {
+                let a = rect(x + i as f32 * width, y, width - 3., 31.);
+                ui.c.button(a, count == views, a.has(ui.mouse));
+                ui.c.label(name, a, 14., if count == views { INK } else { TEXT });
+                ui.hit(
+                    a,
+                    Action::Direction(Views(count)),
+                    "Directions for this brush on all maps",
+                )
+            }
+            y += 36.;
+            if views > 1 {
+                let mut arrows = |label: &str, cmd: fn(i8) -> direction::Edit| {
+                    ui.button(rect(x, y, 32., 30.), Action::Direction(cmd(-1)), "‹", false);
+                    ui.c.label(label, rect(x + 33., y, w - 66., 30.), 16., TEXT);
+                    ui.button(
+                        rect(x + w - 32., y, 32., 30.),
+                        Action::Direction(cmd(1)),
+                        "›",
+                        false,
+                    );
+                    y += 34.;
+                };
+                if let Some(c) = self
+                    .selected
+                    .and_then(|p| {
+                        self.state.project.maps[self.state.map]
+                            .layer(self.camera.level)
+                            .get(&p)
+                    })
+                    .filter(|c| c.object == Some(self.brush))
+                {
+                    arrows(
+                        &format!("Faces {}", direction::COMPASS[c.heading as usize]),
+                        Face,
+                    );
+                }
+                arrows(direction::ROWS[view_row as usize], Turn);
+            }
+        }
         let clips = self.lib.clips(self.brush);
         let clip = clips.get(self.clip).copied();
         if clip.is_some() {
@@ -1640,7 +1738,9 @@ impl Editor {
             y += 42.;
         }
         let n = clip.map_or(b.frames.len(), |c| c.frames.len());
-        let preview_h = (p.bottom() - y - 198.).min(w).max(64.);
+        let preview_h = (p.bottom() - y - if directional { 226. } else { 198. })
+            .min(w)
+            .max(50.);
         let preview = rect(x + 6., y, w - 12., preview_h);
         ui.c.clip = preview;
         for i in 0..(preview.w / 12.).ceil() as i32 {
@@ -1655,11 +1755,45 @@ impl Editor {
                 );
             }
         }
-        let uv = self.lib.uv(self.brush, self.frame);
+        let fitting = self
+            .turn
+            .hand
+            .and(self.turn.fitting)
+            .and_then(|id| self.lib.costume(&self.state.project.rules, id, None));
+        let uv = ui.c.poses.actor_uv(
+            &self.lib,
+            ui.c.mapping.as_ref(),
+            self.brush,
+            self.frame,
+            view_row,
+            fitting,
+        );
         ui.c.sprite(preview.inset(9.).fit(uv.w, uv.h), uv, WHITE);
         ui.c.edge(preview, 1., EDGE);
         ui.c.clip = ui.c.screen;
-        if b.frame_ms.is_some() || clip.is_some() {
+        if directional && let Some(hand) = self.turn.hand {
+            let area = preview.inset(9.).fit(uv.w, uv.h);
+            let grips = self.lib.grips(self.brush, self.frame, view_row);
+            for i in [1 - hand, hand] {
+                let grip = grips[i];
+                let px = area.x + (grip.pixel.0 as f32 + 0.5) * area.w / 32.;
+                let py = area.y + (grip.pixel.1 as f32 + 0.5) * area.h / 64.;
+                let color = if i == hand { GOLD } else { rgb(0x7ec4c1) };
+                let (s, c) = (grip.degrees as f32).to_radians().sin_cos();
+                for j in 4..15 {
+                    ui.c.fill(
+                        rect(px + s * j as f32 - 1., py - c * j as f32 - 1., 2., 2.),
+                        color,
+                    );
+                }
+                ui.c.edge(rect(px - 4., py - 4., 8., 8.), 2., color);
+            }
+            ui.hit(
+                area,
+                Action::Direction(direction::Edit::Position),
+                "Click to set the selected hand’s grip",
+            );
+        } else if b.frame_ms.is_some() || clip.is_some() {
             ui.hit(preview, Action::Cycle, "Toggle animation preview");
         }
         y += preview_h + 15.;
@@ -1694,15 +1828,82 @@ impl Editor {
                 let [col, row, _, _] = b.frames[i];
                 format!("Frame {}   R{}C{}", i + 1, row + 1, col + 1)
             };
-            ui.artwork(
-                a,
-                self.lib.uv(self.brush, i),
-                i == self.frame,
-                Action::Frame(i),
-                &hint,
+            let part = ui.c.poses.actor_uv(
+                &self.lib,
+                ui.c.mapping.as_ref(),
+                self.brush,
+                i,
+                view_row,
+                fitting,
             );
+            ui.artwork(a, part, i == self.frame, Action::Frame(i), &hint);
         }
-        y += step + 17.;
+        y += step + 10.;
+        if directional {
+            use direction::Edit::*;
+            let cw = (w + 3.) / 3.;
+            for (i, (cmd, label, on)) in [
+                (Frame, "Frame", !self.turn.sheet && self.turn.hand.is_none()),
+                (Sheet, "Sheet", self.turn.sheet),
+                (Hands, "Grips", self.turn.hand.is_some()),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                ui.button(
+                    rect(x + cw * i as f32, y, cw - 3., 31.),
+                    Action::Direction(cmd),
+                    label,
+                    on,
+                );
+            }
+            y += 36.;
+            if let Some(hand) = self.turn.hand {
+                let anchors = self.lib.grips(self.brush, self.frame, view_row);
+                let grip = anchors[hand];
+                for (i, (cmd, label, on)) in [
+                    (Hand(0), "Main", hand == 0),
+                    (Hand(1), "Off", hand == 1),
+                    (Depth, if grip.behind { "Behind" } else { "Front" }, false),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    ui.button(
+                        rect(x + cw * i as f32, y, cw - 3., 31.),
+                        Action::Direction(cmd),
+                        label,
+                        on,
+                    )
+                }
+                y += 35.;
+                ui.button(
+                    rect(x, y, 30., 31.),
+                    Action::Direction(Angle(-15)),
+                    "‹",
+                    false,
+                );
+                ui.c.label(
+                    &format!("{}°", grip.degrees),
+                    rect(x + 31., y, w - cw - 64., 31.),
+                    15.,
+                    TEXT,
+                );
+                ui.button(
+                    rect(x + w - cw - 32., y, 30., 31.),
+                    Action::Direction(Angle(15)),
+                    "›",
+                    false,
+                );
+                ui.button(
+                    rect(x + w - cw + 3., y, cw - 3., 31.),
+                    Action::Direction(Reset),
+                    "Reset",
+                    false,
+                );
+                return;
+            }
+        }
         for (i, (cmd, shape, name)) in [
             (Command::Copy, COPY, "Copy"),
             (Command::Paste, PASTE, "Paste"),
@@ -1731,15 +1932,45 @@ impl Editor {
             ui.hit(
                 a,
                 Action::Host(cmd),
-                &format!("{name} frame {}", self.frame + 1),
+                &if directional && self.turn.sheet {
+                    format!("{name} all frames and directions")
+                } else {
+                    format!("{name} frame {}", self.frame + 1)
+                },
             );
         }
         ui.c.label(
-            &format!("{} × {} px", uv.w, uv.h),
-            rect(x, y + 47., w, 32.),
-            18.,
+            &if directional && self.turn.sheet {
+                format!(
+                    "{} × {} px · {} rows",
+                    uv.w * b.frames.len() as f32,
+                    uv.h * views as f32,
+                    views
+                )
+            } else {
+                format!("{} × {} px", uv.w, uv.h)
+            },
+            rect(
+                x,
+                y + 47.,
+                if directional && !self.turn.sheet {
+                    w - 92.
+                } else {
+                    w
+                },
+                32.,
+            ),
+            16.,
             TEXT,
         );
+        if directional && !self.turn.sheet {
+            ui.button(
+                rect(x + w - 91., y + 47., 91., 30.),
+                Action::Direction(direction::Edit::Reset),
+                "Reset pose",
+                false,
+            );
+        }
     }
 }
 

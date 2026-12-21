@@ -152,7 +152,14 @@ fn tutorial_both_branches_and_ending() {
         e.key("f");
         click_action(&mut e, Action::Game(A::Answer(false)));
         assert!(!e.playing.as_ref().unwrap().player.won);
-        assert!(e.notice.as_ref().unwrap().1.contains("Another century"));
+        assert!(
+            e.notice
+                .as_ref()
+                .unwrap()
+                .1
+                .text
+                .contains("Another century")
+        );
         e.key("f");
         click_action(&mut e, Action::Game(A::Answer(true)));
         let s = e.playing.as_ref().unwrap();
@@ -163,6 +170,7 @@ fn tutorial_both_branches_and_ending() {
                 .lines
                 .front()
                 .unwrap()
+                .text
                 .contains("The Warden is free.")
         );
         click_action(&mut e, Action::Game(A::Continue));
@@ -292,7 +300,7 @@ fn text_ranges_mouse_keyboard_and_multiline() {
     facing(&mut e, [0, -6]);
     e.key("f");
     let text = e.playing.as_ref().unwrap().adventure.lines.front().unwrap();
-    assert!(text.ends_with("A\nSecond line"));
+    assert_eq!(text.text, "A\nSecond line");
 }
 
 #[test]

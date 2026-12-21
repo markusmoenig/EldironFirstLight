@@ -1,47 +1,38 @@
 [
   {
-    "file": "mixed",
-    "title": "Lighting the Crypt in Plan + 3D",
-    "alt": "A wall torch selected beside the floor plan, with light and animation controls on the right"
-  },
-  {
-    "file": "iso-overland",
-    "title": "Two roads at dusk",
-    "alt": "An isometric view of the torchlit paths to the Crypt and the tavern"
+    "file": "terrain-paint",
+    "title": "Paint a sandy path",
+    "alt": "A sand brush selected beside the terrain plan and the road over the bridge.",
+    "guide": "/guide/terrain/#paint-a-patch-of-sand"
   },
   {
     "file": "house-materials",
-    "title": "Choosing a new sign for the tavern",
-    "alt": "A reinforced door, red brick gable and potion sign with the individual tile choices beside the building"
+    "title": "Hang a potion sign over the door",
+    "alt": "The potion sign and timber frame on the Tavern with the material picker open.",
+    "guide": "/guide/floors/#building-materials"
+  },
+  {
+    "file": "mixed",
+    "title": "Light the Crypt with a wall torch",
+    "alt": "The floor plan beside a lit archway, with torch reach and flicker controls.",
+    "guide": "/guide/lighting/#mount-a-torch"
   },
   {
     "file": "vault-graph",
-    "title": "Picking the vault lock",
-    "alt": "A Dexterity check opens the vault door or explains what the player needs"
+    "title": "Check Dexterity before opening a lock",
+    "alt": "The lock opens on a successful Dexterity check. The other branch tells the player which skill they need.",
+    "guide": "/guide/behavior/#test-a-vault-door"
   },
   {
-    "file": "terrain-paint",
-    "title": "Painting the valley floor",
-    "alt": "Sand selected in the Terrain inspector above a view of the bridge and tavern"
-  },
-  {
-    "file": "iso-crypt",
-    "title": "Inside the Crypt",
-    "alt": "A cutaway view of the Warden and the burial chamber under blue torchlight"
+    "file": "humanoid-rig",
+    "title": "Fit the knight with plate and a shield",
+    "alt": "The Crypt knight wearing the armor and carrying the shield selected in the Rig inspector.",
+    "guide": "/guide/libraries/#equip-a-humanoid"
   },
   {
     "file": "spell-aim",
-    "title": "Aiming a fireball",
-    "alt": "A gold reticle marks the Warden and small markers show the blast radius in the Crypt."
-  },
-  {
-    "file": "iso-tavern",
-    "title": "The Tavern in isometric view",
-    "alt": "A staircase rising from the firelit hall to the gallery"
-  },
-  {
-    "file": "gallery",
-    "title": "Upstairs in the tavern",
-    "alt": "A first-person view from the gallery above the main hall"
+    "title": "Aim a fireball at the Warden",
+    "alt": "The Warden in the aiming reticle with the spell cost and confirmation controls below.",
+    "guide": "/guide/libraries/#aim-a-spell"
   }
 ]

@@ -217,7 +217,9 @@ impl Editor {
                     .lib
                     .pixels
                     .get_pixel_checked(uv(0), uv(1))
-                    .is_none_or(|pixel| pixel[3] < 128)
+                    .map(|p| p[3])
+                    .or_else(|| c.poses.alpha(uv(0), uv(1)))
+                    .is_none_or(|a| a < 128)
                 {
                     continue;
                 }

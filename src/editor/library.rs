@@ -71,6 +71,12 @@ pub enum Cmd {
     Copy,
     Delete,
     Player,
+    Humanoid(bool),
+    SlotPicker(Option<Slot>),
+    KitPage(i32),
+    Wear(Slot, Option<Id>),
+    Turn(i32),
+    Pose(i32),
     Adjust(Prop, i32),
     Toggle(Id),
     Link(i32),
@@ -85,6 +91,7 @@ pub enum Prop {
     Reaction,
     Routine,
     Kind,
+    Model,
     Price,
     Power,
     Effect,
@@ -96,6 +103,7 @@ pub enum Prop {
 pub enum Section {
     Details,
     Gear,
+    Rig,
     Events,
     Art,
 }
@@ -108,6 +116,11 @@ pub struct Book {
     pub art: usize,
     pub link: Id,
     pub spells: usize,
+    pub slot: Option<Slot>,
+    pub kit_page: usize,
+    pub direction: u8,
+    pub pose: usize,
+    pub pose_start: f32,
 }
 pub const ART: usize = 20;
 pub const SPELLS: usize = 4;
@@ -123,6 +136,7 @@ pub fn next<T: Copy + Eq>(list: &[T], value: T, delta: i32) -> T {
 impl Book {
     fn select(&mut self, id: Id, r: &Rules, lib: &Library) {
         self.id = id;
+        self.slot = None;
         self.link = match self.tab {
             Tab::Actors => r.actors[&id].inventory.keys().next(),
             Tab::Spells => r.spells[&id].reagents.keys().next(),
@@ -174,6 +188,9 @@ impl Book {
                         );
                         if n == 0 {
                             a.inventory.remove(&self.link);
+                            if let Some(kit) = &mut a.profile.loadout {
+                                kit.clear(self.link);
+                            }
                         } else {
                             a.inventory.insert(self.link, n as usize);
                         }
@@ -184,7 +201,22 @@ impl Book {
             Tab::Items => {
                 let i = r.items.get_mut(&self.id).unwrap();
                 match prop {
-                    Kind => i.kind = next(ItemKind::ALL, i.kind, d),
+                    Kind | Model => {
+                        let old = i.gear().map(|g| g.slot());
+                        if prop == Kind {
+                            i.kind = next(ItemKind::ALL, i.kind, d);
+                            i.goods.gear = None;
+                        } else if let Some(g) = i.gear() {
+                            i.goods.gear = Some(next(i.kind.models(), g, d));
+                        }
+                        if old != i.gear().map(|g| g.slot()) {
+                            for a in r.actors.values_mut() {
+                                if let Some(kit) = &mut a.profile.loadout {
+                                    kit.clear(self.id);
+                                }
+                            }
+                        }
+                    }
                     Price => i.price = adjust(i.price, 0, 99999),
                     Power => i.power = adjust(i.power, 1, 999),
                     _ => (),
@@ -282,6 +314,11 @@ impl Editor {
                 art: 0,
                 link: 0,
                 spells: 0,
+                slot: None,
+                kit_page: 0,
+                direction: 1,
+                pose: 0,
+                pose_start: 0.,
             });
             let old = book.id;
             book.sync(r);
@@ -315,11 +352,27 @@ impl Editor {
             }
             Section(section) => {
                 book.section = section;
+                book.slot = None;
                 if section == self::Section::Events {
                     self.events.reset();
                 }
             }
             ArtPage(d) => book.art = page(book.art, d, tab.art(&self.lib).len(), ART),
+            SlotPicker(slot) => {
+                book.slot = slot;
+                book.kit_page = 0;
+            }
+            KitPage(d) => {
+                if let Some(slot) = book.slot {
+                    book.kit_page =
+                        page(book.kit_page, d, compatible_items(r, slot).len(), KIT_PAGE);
+                }
+            }
+            Turn(d) => book.direction = (book.direction as i32 + d).rem_euclid(8) as u8,
+            Pose(d) => {
+                book.pose = (book.pose as i32 + d).rem_euclid(6) as usize;
+                book.pose_start = self.start.elapsed().as_secs_f32();
+            }
             SpellPage(d) => book.spells = page(book.spells, d, r.spells.len(), SPELLS),
             Link(d) => {
                 let mut entries = r.items.keys().copied().collect::<Vec<_>>();
@@ -351,6 +404,32 @@ impl Editor {
                                 book.scroll = (book.scroll + d as f32 * 54.).max(0.);
                             }
                         }
+                    }
+                    Humanoid(on) if tab == Actors => {
+                        let kit = r.actors[&id].loadout(r);
+                        let profile = &mut r.actors.get_mut(&id).unwrap().profile;
+                        if on {
+                            profile.loadout = Some(kit);
+                        }
+                        profile.humanoid = on;
+                        book.slot = None;
+                    }
+                    Wear(slot, choice) if tab == Actors => {
+                        if choice.is_none_or(|k| {
+                            r.items
+                                .get(&k)
+                                .and_then(Item::gear)
+                                .is_some_and(|g| g.slot() == slot)
+                        }) {
+                            let actor = r.actors.get_mut(&id).unwrap();
+                            if let Some(kit) = &mut actor.profile.loadout {
+                                *kit.slot_mut(slot) = choice;
+                                if let Some(i) = choice {
+                                    actor.inventory.entry(i).or_insert(1);
+                                }
+                            }
+                        }
+                        book.slot = None;
                     }
                     Adjust(prop, d) => book.change(r, prop, d),
                     Toggle(spell) => {
@@ -784,4 +863,13 @@ impl Editor {
         }
         self.tool = Tool::Select;
     }
+}
+
+pub const KIT_PAGE: usize = 6;
+pub fn compatible_items(r: &Rules, slot: Slot) -> Vec<Id> {
+    r.items
+        .iter()
+        .filter(|(_, i)| i.gear().is_some_and(|g| g.slot() == slot))
+        .map(|(&id, _)| id)
+        .collect()
 }

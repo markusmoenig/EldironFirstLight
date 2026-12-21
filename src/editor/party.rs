@@ -53,7 +53,7 @@ impl Editor {
             occupied.insert(q);
             let rules = &self.state.project.rules;
             let a = &rules.actors[&id];
-            let weapon = c.weapon.and_then(|i| rules.items.get(&i));
+            let weapon = c.equipped.weapon.and_then(|i| rules.items.get(&i));
             let reach = weapon.map_or(1, |i| i.goods.reach.max(1));
             let dmg = weapon
                 .map_or(2, |i| i.power)
@@ -68,6 +68,15 @@ impl Editor {
                 .iter()
                 .copied()
                 .find(|i| rules.spells[i].effect == Magic::Heal);
+            let state = &mut self.playing.as_mut().unwrap().adventure;
+            if let Some(old) = prior.filter(|&old| old != q) {
+                state.headings.insert(id, direction::towards(old, q));
+                state
+                    .companion_motion
+                    .insert(id, direction::Motion::new(a.icon, direction::Act::Walk));
+            } else if prior.is_none() {
+                state.headings.insert(id, direction::towards(q, here));
+            }
             self.playing
                 .as_mut()
                 .unwrap()
@@ -130,8 +139,29 @@ impl Editor {
         {
             return false;
         }
+        let dead = s.fixtures.hp.get(&b.placement) == Some(&0);
+        if let Some((&id, _)) = s.player.companions.iter().find(|(_, c)| {
+            c.position
+                == Some((
+                    self.state.project.maps[self.state.map].id,
+                    self.camera.level,
+                    from,
+                ))
+        }) {
+            s.adventure.headings.insert(id, direction::towards(from, q));
+            s.adventure.companion_motion.insert(
+                id,
+                direction::Motion::new(r.actors[&id].icon, direction::Act::Attack),
+            );
+        } else if let Some(c) = self.cells_mut().get_mut(&from)
+            && let Some(id) = c.object
+        {
+            c.heading = direction::towards(from, q);
+            c.motion = Some(direction::Motion::new(id, direction::Act::Attack));
+        }
+        self.react_at(q, dead);
         self.enqueue(q, b, Trigger::Attack, None);
-        if self.playing.as_ref().unwrap().fixtures.hp.get(&b.placement) == Some(&0) {
+        if dead {
             self.enqueue(q, b, Trigger::Defeated, None);
             self.apply_report(q, Some(b), Report::default());
         }
@@ -147,7 +177,7 @@ impl Editor {
         door: bool,
     ) -> Result<Report, Error> {
         let s = self.playing.as_mut().unwrap();
-        self.state.project.rules.cast_as(
+        let report = self.state.project.rules.cast_as(
             id,
             caster,
             recipient,
@@ -155,6 +185,12 @@ impl Editor {
             &mut s.fixtures,
             target,
             door,
-        )
+        )?;
+        if let Some(a) = self.state.project.rules.actors.get(&caster) {
+            s.adventure
+                .companion_motion
+                .insert(caster, direction::Motion::new(a.icon, direction::Act::Cast));
+        }
+        Ok(report)
     }
 }

@@ -148,6 +148,12 @@ impl Item {
 impl Editor {
     pub fn shortcut(&mut self, key: char, shift: bool) -> Option<Command> {
         let item = Item::binding(key, shift)?;
+        if self.creator.is_some() {
+            if let Action::Host(cmd @ (Command::Undo | Command::Redo)) = item.action {
+                self.history(cmd == Command::Redo);
+            }
+            return None;
+        }
         if self.graph.is_some() {
             self.release();
             self.finish_name(true);

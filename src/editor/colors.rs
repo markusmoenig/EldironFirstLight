@@ -219,6 +219,7 @@ impl Library {
                 .as_ref()
                 .is_none_or(|(p, r)| *p != look.palette || *r != look.fx.recolors)
         {
+            canvas.poses.invalidate();
             canvas.mapped_pixels = Some(self.mapped(look));
             canvas.mapping = Some((look.palette.clone(), look.fx.recolors.clone()));
         }

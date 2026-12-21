@@ -1,7 +1,293 @@
-use super::super::adventure::{Cmd as A, LINES};
+use super::super::adventure::{Cmd as A, Dialogue, LINES};
 use super::*;
 use crate::rpg_rules::encounter::{Binding, ItemKind, Magic, Rules, Trigger};
 impl Panel<'_> {
+    fn actor_portrait(
+        &mut self,
+        lib: &Library,
+        rules: &Rules,
+        p: &crate::rpg_rules::encounter::Player,
+        id: u32,
+        r: Rect,
+    ) {
+        let live = super::super::adventure::live_gear(p, id);
+        if let Some(kit) = lib.costume(rules, id, live) {
+            self.bust(lib, kit, r)
+        } else {
+            self.glyph(lib, rules.actors[&id].icon, r)
+        }
+    }
+
+    fn portrait_frame(&mut self, s: &Session, rules: &Rules, lib: &Library, id: u32, r: Rect) {
+        self.c.fill(r, INK);
+        self.c.edge(r, 1., EDGE);
+        self.c.edge(r.inset(3.), 1., rgb(0x855e36));
+        self.actor_portrait(lib, rules, &s.player, id, r.inset(6.));
+    }
+
+    pub(super) fn play_notice(
+        &mut self,
+        s: &Session,
+        rules: &Rules,
+        lib: &Library,
+        notice: &Dialogue,
+    ) {
+        let screen = self.c.screen;
+        let Some(id) = notice.speaker else {
+            let width = (screen.w - 408.).clamp(300., 560.);
+            let band = rect(screen.cx() - width * 0.5, 72., width, 36.);
+            self.c.fill(band, INK);
+            self.c.label(&notice.text, band, 16., TEXT);
+            return;
+        };
+        let lines = dialogue_lines(&notice.text, 46, usize::MAX);
+        let band = rect(screen.cx() - 302., 73., 604., 94.);
+        self.panel(band);
+        self.c.frame(band);
+        self.portrait_frame(s, rules, lib, id, rect(band.x + 12., band.y + 9., 76., 76.));
+        self.c.text(
+            &rules.actors[&id].name,
+            rect(band.x + 104., band.y + 8., 480., 30.),
+            19.,
+            Face::Title,
+            GOLD,
+            false,
+        );
+        for (j, text) in lines.iter().enumerate() {
+            self.c.text(
+                text,
+                rect(band.x + 104., band.y + 39. + j as f32 * 22., 480., 23.),
+                17.,
+                Face::Body,
+                TEXT,
+                false,
+            );
+        }
+    }
+
+    // A single layout for paged speech, branching choices and single-item
+    // offers. Leave the full text width available for unowned world events.
+    fn conversation(
+        &mut self,
+        s: &Session,
+        rules: &Rules,
+        lib: &Library,
+        text: &str,
+        question: bool,
+    ) {
+        let a = &s.adventure;
+        let speaker = a.speaker(rules);
+        let sale = question && !a.stock.is_empty();
+        let lines = if question {
+            dialogue_lines(text, if speaker.is_some() { 48 } else { 58 }, usize::MAX)
+        } else {
+            text.split('\n').map(str::to_owned).collect()
+        };
+        let screen = self.c.screen;
+        let name_h = if speaker.is_some() || sale { 40. } else { 0. };
+        let content = (lines.len() as f32 * 26. + name_h).max(if speaker.is_some() {
+            140.
+        } else if sale {
+            110.
+        } else {
+            72.
+        });
+        let height = content + 104.;
+        let panel = rect(
+            screen.cx() - 375.,
+            screen.bottom() - height - 28.,
+            750.,
+            height,
+        );
+        self.panel(panel);
+        self.c.frame(panel);
+        let top = panel.y + 20.;
+        let mut left = panel.x + 26.;
+        if let Some(id) = speaker {
+            self.portrait_frame(s, rules, lib, id, rect(left, top, 140., 140.));
+            left += 162.;
+            self.c.text(
+                &rules.actors[&id].name,
+                rect(left, top, if sale { 330. } else { 520. }, 32.),
+                23.,
+                Face::Title,
+                GOLD,
+                false,
+            );
+        }
+        let right = panel.right() - 26.;
+        if sale {
+            self.c.label(
+                &format!("{} gold", s.player.gold),
+                rect(right - 125., top, 125., 32.),
+                18.,
+                GOLD,
+            );
+        }
+        if name_h > 0. {
+            self.c.fill(rect(left, top + 36., right - left, 1.), EDGE);
+        }
+        if sale && let Some(item) = rules.items.get(&a.stock[0]) {
+            self.glyph(
+                lib,
+                item.icon,
+                rect(
+                    left,
+                    top + name_h + (content - name_h - 60.) * 0.5,
+                    60.,
+                    60.,
+                ),
+            );
+            left += 74.;
+        }
+        let y = top + name_h + (content - name_h - lines.len() as f32 * 26.) * 0.5;
+        for (i, part) in lines.iter().enumerate() {
+            self.c.text(
+                part,
+                rect(left, y + i as f32 * 26., right - left, 26.),
+                20.,
+                Face::Body,
+                TEXT,
+                false,
+            );
+        }
+        let buttons = panel.bottom() - 65.;
+        if sale {
+            self.button(
+                rect(right - 354., buttons, 172., 45.),
+                Action::Game(A::Answer(true)),
+                "Buy",
+                true,
+            );
+            self.button(
+                rect(right - 172., buttons, 172., 45.),
+                Action::Game(A::Close),
+                "Leave",
+                false,
+            );
+        } else if question {
+            let reply = |i: usize, default: &'static str| {
+                a.replies
+                    .as_ref()
+                    .map(|v| v[i].as_str())
+                    .filter(|v| !v.is_empty())
+                    .unwrap_or(default)
+            };
+            for (j, (cmd, label)) in [
+                (A::Answer(true), reply(0, "Yes")),
+                (A::Answer(false), reply(1, "No")),
+                (A::Close, "Cancel"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                self.button(
+                    rect(
+                        (if speaker.is_some() {
+                            panel.x + 188.
+                        } else {
+                            panel.cx() - 268.
+                        }) + j as f32 * 182.,
+                        buttons,
+                        172.,
+                        45.,
+                    ),
+                    Action::Game(cmd),
+                    label,
+                    j == 0,
+                );
+            }
+        } else {
+            self.button(
+                rect(right - 172., buttons, 172., 45.),
+                Action::Game(A::Continue),
+                if a.lines.len() > 1 { "Next" } else { "Done" },
+                true,
+            );
+        }
+    }
+
+    fn shop(&mut self, s: &Session, rules: &Rules, lib: &Library) {
+        let a = &s.adventure;
+        let screen = self.c.screen;
+        let pages = a.stock.len().div_ceil(LINES);
+        let page = a.page.min(pages - 1);
+        let height = 218. + 62. * a.stock.len().min(LINES) as f32;
+        let panel = rect(screen.cx() - 359., screen.cy() - height / 2., 718., height);
+        self.panel(panel);
+        self.c.frame(panel);
+        let x = panel.x + 26.;
+        let top = panel.y + 19.;
+        let mut left = x;
+        let mut title = "Shop";
+        if let Some(id) = a.speaker(rules) {
+            self.portrait_frame(s, rules, lib, id, rect(x, top, 108., 108.));
+            left += 128.;
+            title = &rules.actors[&id].name;
+        }
+        self.c.text(
+            title,
+            rect(left, top + 9., 340., 40.),
+            25.,
+            Face::Title,
+            GOLD,
+            false,
+        );
+        self.c.text(
+            "Choose an item",
+            rect(left, top + 50., 325., 37.),
+            18.,
+            Face::Body,
+            TEXT,
+            false,
+        );
+        self.c.label(
+            &format!("{} gold", s.player.gold),
+            rect(panel.right() - 185., top + 15., 160., 38.),
+            20.,
+            GOLD,
+        );
+        self.c.fill(rect(x, top + 119., 666., 1.), EDGE);
+        for (j, &id) in a.stock.iter().skip(page * LINES).take(LINES).enumerate() {
+            let item = &rules.items[&id];
+            let b = rect(x, top + 130. + j as f32 * 62., 666., 56.);
+            self.c.fill(b, INK);
+            self.glyph(lib, item.icon, rect(b.x + 6., b.y + 4., 48., 48.));
+            self.c.text(
+                &item.name,
+                rect(b.x + 72., b.y, 378., 56.),
+                19.,
+                Face::Body,
+                TEXT,
+                false,
+            );
+            self.button(
+                rect(b.right() - 194., b.y + 5., 188., 46.),
+                Action::Game(A::Buy(id)),
+                &format!("Buy · {} gold", item.price),
+                false,
+            );
+        }
+        let y = panel.bottom() - 61.;
+        self.button(
+            rect(panel.cx() - 94., y, 188., 44.),
+            Action::Game(A::Close),
+            "Leave",
+            false,
+        );
+        if page > 0 {
+            self.button(rect(x, y, 80., 44.), Action::Game(A::Page(-1)), "‹", false);
+        }
+        if page + 1 < pages {
+            self.button(
+                rect(panel.right() - 106., y, 80., 44.),
+                Action::Game(A::Page(1)),
+                "›",
+                false,
+            );
+        }
+    }
+
     pub(super) fn play_hud(
         &mut self,
         s: &Session,
@@ -126,130 +412,13 @@ impl Panel<'_> {
         let a = &s.adventure;
         let p = &s.player;
         if let Some(line) = a.lines.front() {
-            let top = r.bottom() - 282.;
-            self.panel(rect(x, top, 718., 258.));
-            for (i, part) in line.split('\n').enumerate() {
-                self.c.text(
-                    part,
-                    rect(x + 24., top + 15. + i as f32 * 26., 666., 28.),
-                    19.,
-                    Face::Body,
-                    TEXT,
-                    false,
-                );
-            }
-            self.button(
-                rect(x + 532., top + 204., 164., 40.),
-                Action::Game(A::Continue),
-                if a.lines.len() > 1 { "Next" } else { "Done" },
-                false,
-            );
-            return;
+            return self.conversation(s, rules, lib, &line.text, false);
         }
-        if a.question.is_some() && a.stock.len() > 1 {
-            self.panel(rect(x, y, 718., 660.));
-            self.c.label(
-                &format!("Shop     ·     {} gold", p.gold),
-                rect(x, y + 16., 718., 48.),
-                22.,
-                GOLD,
-            );
-            let pages = a.stock.len().div_ceil(LINES);
-            let page = a.page.min(pages - 1);
-            for (j, &id) in a.stock.iter().skip(page * LINES).take(LINES).enumerate() {
-                let item = &rules.items[&id];
-                let b = rect(x + 30., y + 85. + j as f32 * 62., 658., 56.);
-                self.c.fill(b, INK);
-                self.glyph(lib, item.icon, rect(b.x + 6., b.y + 4., 48., 48.));
-                self.c.text(
-                    &item.name,
-                    rect(b.x + 72., b.y, 300., 56.),
-                    19.,
-                    Face::Body,
-                    TEXT,
-                    false,
-                );
-                self.button(
-                    rect(b.right() - 194., b.y + 5., 188., 46.),
-                    Action::Game(A::Buy(id)),
-                    &format!("Buy · {} gold", item.price),
-                    false,
-                );
+        if let Some((q, _)) = &a.question {
+            if a.stock.len() > 1 {
+                return self.shop(s, rules, lib);
             }
-            self.button(
-                rect(r.cx() - 94., y + 597., 188., 44.),
-                Action::Game(A::Close),
-                "Leave",
-                false,
-            );
-            if page > 0 {
-                self.button(
-                    rect(x + 24., y + 597., 80., 44.),
-                    Action::Game(A::Page(-1)),
-                    "‹",
-                    false,
-                )
-            }
-            if page + 1 < pages {
-                self.button(
-                    rect(x + 614., y + 597., 80., 44.),
-                    Action::Game(A::Page(1)),
-                    "›",
-                    false,
-                )
-            }
-            return;
-        }
-        if let Some((q, req)) = &a.question {
-            let reply = |i: usize, default: &'static str| {
-                a.replies
-                    .as_ref()
-                    .map(|v| v[i].as_str())
-                    .filter(|v| !v.is_empty())
-                    .unwrap_or(default)
-            };
-            let center = r.bottom() - 155.;
-            let speaker = rules.behaviors[&req.binding.behavior].speaker;
-            self.panel(rect(x, center - 103., 718., 206.));
-            if let Some(id) = speaker {
-                let npc = &rules.actors[&id];
-                self.glyph(lib, npc.icon, rect(x + 16., center - 93., 48., 48.));
-                self.c.text(
-                    &npc.name,
-                    rect(x + 70., center - 90., 420., 37.),
-                    18.,
-                    Face::Title,
-                    GOLD,
-                    false,
-                );
-            }
-            if !a.stock.is_empty() {
-                self.c.label(
-                    &format!("{} gold", p.gold),
-                    rect(x + 545., center - 91., 153., 43.),
-                    17.,
-                    MUTED,
-                );
-            }
-
-            self.c
-                .label(q, rect(x + 20., center - 48., 678., 62.), 21., TEXT);
-            for (j, (cmd, label)) in [
-                (A::Answer(true), reply(0, "Yes")),
-                (A::Answer(false), reply(1, "No")),
-                (A::Close, "Cancel"),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                self.button(
-                    rect(x + 95. + j as f32 * 180., center + 20., 169., 48.),
-                    Action::Game(cmd),
-                    label,
-                    j == 0,
-                );
-            }
-            return;
+            return self.conversation(s, rules, lib, q, true);
         }
         if p.hp == 0 || p.won {
             self.panel(rect(x, r.cy() - 103., 718., 206.));
@@ -339,7 +508,7 @@ impl Panel<'_> {
             );
         }
         let actor = &rules.actors[&p.actor];
-        self.glyph(lib, actor.icon, rect(x + 30., y + 75., 50., 50.));
+        self.actor_portrait(lib, rules, p, p.actor, rect(x + 30., y + 75., 50., 50.));
         self.c.label(&format!("{}    ·    Level {}    ·    {} XP    ·    {} gold    ·    {} shield    ·    {} light",actor.name,crate::rpg_rules::actor::level(p.xp),p.xp,p.gold,p.shield,p.light),rect(x+82.,y+76.,608.,50.),17.,GOLD);
         if a.panel == Some(A::Spells) && !p.companions.is_empty() {
             self.c.fill(rect(x + 76., y + 75., 616., 52.), INK);
@@ -413,7 +582,7 @@ impl Panel<'_> {
                         "Put out"
                     } else if i.kind == ItemKind::Torch {
                         "Light"
-                    } else if p.armor == Some(id) || p.weapon == Some(id) {
+                    } else if p.equipped.contains(id) {
                         "Remove"
                     } else if matches!(
                         i.kind,
@@ -430,7 +599,11 @@ impl Panel<'_> {
                             i.icon
                         },
                         format!("{} × {n}", i.name),
-                        format!("{}   ·   {}", i.kind.label(), i.power),
+                        format!(
+                            "{}   ·   {}",
+                            i.gear().map_or(i.kind.label(), |g| g.slot().label()),
+                            i.power
+                        ),
                         Some((A::Use(id), action)),
                     ));
                 }
@@ -528,15 +701,19 @@ impl Panel<'_> {
         {
             let row = rect(x + 24., y + 137. + j as f32 * 57., 670., 53.);
             self.c.fill(row, INK);
-            self.spell_glyph(
-                lib,
-                match cmd {
-                    Some((A::Aim(id) | A::Spell(id), _)) => *id,
-                    _ => 0,
-                },
-                *icon,
-                rect(row.x + 8., row.y + 4., 45., 45.),
-            );
+            if let Some((A::OrderAlly(id), _)) = cmd {
+                self.actor_portrait(lib, rules, p, *id, rect(row.x + 8., row.y + 4., 45., 45.));
+            } else {
+                self.spell_glyph(
+                    lib,
+                    match cmd {
+                        Some((A::Aim(id) | A::Spell(id), _)) => *id,
+                        _ => 0,
+                    },
+                    *icon,
+                    rect(row.x + 8., row.y + 4., 45., 45.),
+                );
+            }
             self.c.text(
                 name,
                 rect(row.x + 64., row.y, 216., row.h),

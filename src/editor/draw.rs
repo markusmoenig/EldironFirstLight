@@ -102,8 +102,16 @@ impl Font {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Visitor {
+    pub icon: u32,
+    pub heading: u8,
+    pub motion: Option<super::direction::Motion>,
+    pub costume: Option<super::direction::Costume>,
+}
+
 pub struct Canvas {
-    pub(super) visitors: std::collections::BTreeMap<[i32; 2], u32>,
+    pub(super) visitors: std::collections::BTreeMap<[i32; 2], Visitor>,
     pub capture: Option<Box<Canvas>>,
     pub minute: f32,
     pub(super) mapping: Option<super::colors::Mapping>,
@@ -114,6 +122,7 @@ pub struct Canvas {
     pub lighting: Option<super::lighting::Lighting>,
     pub vertices: Vec<Vertex>,
     pub(super) ortho_hits: Vec<(usize, super::Level, super::Point)>,
+    pub(super) poses: super::direction::Cache,
     pub uploads: Vec<(u32, u32, RgbaImage)>,
     pub screen: Rect,
     pub clip: Rect,
@@ -138,6 +147,7 @@ impl Canvas {
             mapped_pixels: None,
             colors: Default::default(),
             output_palette: None,
+            poses: Default::default(),
             uploads: Vec::new(),
             screen: Rect::default(),
             clip: Rect::default(),
@@ -149,12 +159,13 @@ impl Canvas {
             shaper: ShapeContext::new(),
             scaler: ScaleContext::new(),
             glyphs: HashMap::new(),
-            pen: [0, super::ART_HEIGHT + 16, 0],
+            pen: [0, super::direction::END + 224, 0],
         }
     }
     pub fn begin(&mut self, size: [u32; 2], scale: f32) {
         self.vertices.clear();
         self.ortho_hits.clear();
+        self.poses.begin();
         self.lighting = None;
         self.spaces.clear();
         self.scale = scale;
@@ -162,7 +173,7 @@ impl Canvas {
         self.clip = self.screen;
         if self.pen[1] > super::ATLAS_HEIGHT - 300 {
             self.glyphs.clear();
-            self.pen = [0, super::ART_HEIGHT + 16, 0];
+            self.pen = [0, super::direction::END + 224, 0];
         }
     }
     pub fn pos(&self, x: f32, y: f32) -> [f32; 4] {

@@ -26,6 +26,140 @@ fn op(kind: Kind, key: &str, value: i32) -> Step {
         extra: 0,
     })
 }
+pub(super) fn keeper_shop(e: &mut Editor, items: &[u32]) {
+    let trade = e.state.project.rules.behaviors.get_mut(&4).unwrap();
+    let graph = trade.events.get_mut(&Trigger::Interact).unwrap();
+    let mut previous = 2;
+    for (j, item) in items.iter().enumerate() {
+        let node = 4 + j as u32;
+        graph.nodes.insert(node, op(Kind::Shop, "", *item as i32));
+        graph.wires.push(Wire {
+            from: OutputPort {
+                node: previous,
+                output: Output::Next,
+            },
+            to: node,
+        });
+        previous = node;
+    }
+}
+
+pub(super) fn keeper_talk(e: &mut Editor, text: &str) {
+    e.state
+        .project
+        .rules
+        .behaviors
+        .get_mut(&4)
+        .unwrap()
+        .events
+        .insert(
+            Trigger::Talk,
+            event(Settings::default(), Step::Say(text.into())),
+        );
+}
+
+#[test]
+fn keeper_short_line_is_nonblocking_and_a_purchase_is_not_speech() {
+    use adventure::Cmd as A;
+    let mut e = Editor::new();
+    keeper_talk(&mut e, "Innkeeper — that used to be my father.");
+    face_keeper(&mut e);
+    e.play_cmd(A::Close);
+    e.play_cmd(A::Event(Trigger::Talk));
+    let n = &e.notice.as_ref().unwrap().1;
+    assert_eq!(n.speaker, Some(3));
+    assert_eq!(n.text, "Innkeeper — that used to be my father.");
+    assert!(!e.playing.as_ref().unwrap().modal());
+    e.compose([1152, 740], 1., [0.; 3]);
+    e.key("f");
+    assert!(e.notice.is_none());
+    click_action(&mut e, Action::Game(A::Answer(true)));
+    assert_eq!(
+        e.playing
+            .as_ref()
+            .unwrap()
+            .adventure
+            .speaker(&e.state.project.rules),
+        Some(3)
+    );
+    click_action(&mut e, Action::Game(A::Answer(true)));
+    assert_eq!(e.playing.as_ref().unwrap().player.inventory[&6], 1);
+    assert!(e.notice.as_ref().unwrap().1.speaker.is_none());
+}
+
+#[test]
+fn keeper_portrait_stays_with_dialogue_until_the_last_page() {
+    use adventure::Cmd as A;
+    let mut e = Editor::new();
+    let long = "There is a passage under the stairs. ".repeat(14);
+    keeper_talk(&mut e, &long);
+    face_keeper(&mut e);
+    e.play_cmd(A::Close);
+    e.play_cmd(A::Event(Trigger::Talk));
+    let a = &e.playing.as_ref().unwrap().adventure;
+    assert!(a.lines.len() > 1);
+    assert!(
+        a.lines
+            .iter()
+            .all(|l| l.speaker == Some(3) && !l.text.starts_with("Innkeeper"))
+    );
+    assert_eq!(a.lines.front().unwrap().text.lines().count(), 7);
+    #[cfg(feature = "desktop")]
+    {
+        let checkpoint = e.checkpoint_bytes().unwrap();
+        e.restore_checkpoint(&checkpoint).unwrap();
+    }
+    e.camera.yaw += std::f32::consts::PI;
+    while !e.playing.as_ref().unwrap().adventure.lines.is_empty() {
+        assert_eq!(
+            e.playing
+                .as_ref()
+                .unwrap()
+                .adventure
+                .speaker(&e.state.project.rules),
+            Some(3)
+        );
+        click_action(&mut e, Action::Game(A::Continue));
+    }
+    assert_eq!(
+        e.playing
+            .as_ref()
+            .unwrap()
+            .adventure
+            .speaker(&e.state.project.rules),
+        None
+    );
+}
+
+#[test]
+fn keeper_shop_shows_same_seller_on_each_page_and_buys_once() {
+    use adventure::Cmd as A;
+    let mut e = Editor::new();
+    keeper_shop(&mut e, &[1, 2, 3, 4, 5, 7, 8, 9]);
+    face_keeper(&mut e);
+    let seller = |e: &Editor| {
+        e.playing
+            .as_ref()
+            .unwrap()
+            .adventure
+            .speaker(&e.state.project.rules)
+    };
+    assert_eq!(seller(&e), Some(3));
+    assert_eq!(
+        e.lib.costume(&e.state.project.rules, 3, None).unwrap().look,
+        creator::BUILTINS[7].1
+    );
+    click_action(&mut e, Action::Game(A::Answer(true)));
+    assert_eq!(seller(&e), Some(3));
+    click_action(&mut e, Action::Game(A::Page(1)));
+    assert_eq!(seller(&e), Some(3));
+    click_action(&mut e, Action::Game(A::Buy(9)));
+    assert_eq!(seller(&e), None);
+    let p = &e.playing.as_ref().unwrap().player;
+    assert_eq!((p.gold, p.inventory[&9]), (10, 1));
+    assert!(e.notice.as_ref().unwrap().1.speaker.is_none());
+}
+
 pub(super) fn watchers(e: &mut Editor) {
     let b = e.state.project.rules.behaviors.get_mut(&3).unwrap();
     b.events.insert(
@@ -67,7 +201,8 @@ fn change_edges_chain_once_and_rename_survives_loading() {
     e.playing.as_mut().unwrap().player.hp = 14;
     e.process_events();
     assert!(e.playing.as_ref().unwrap().player.flags.contains("Injured"));
-    assert_eq!(e.notice.as_ref().unwrap().1, "Warden — Warning 0 to 1");
+    assert_eq!(e.notice.as_ref().unwrap().1.speaker, Some(2));
+    assert_eq!(e.notice.as_ref().unwrap().1.text, "Warning 0 to 1");
     e.notice = None;
     e.playing.as_mut().unwrap().player.hp = 12;
     e.process_events();
@@ -358,6 +493,7 @@ fn play_graph_can_edit_a_line_without_adding_authoring_history() {
             .as_ref()
             .unwrap()
             .1
+            .text
             .contains("Still guarding the gate.")
     );
     e.play();
@@ -607,7 +743,7 @@ fn variable_rename_and_queued_lines_preserve_order() {
     let a = &e.playing.as_ref().unwrap();
     assert_eq!(a.player.properties["score"], 1);
     assert_eq!(a.adventure.lines.len(), 2);
-    assert!(a.adventure.lines.front().unwrap().ends_with("One"));
+    assert!(a.adventure.lines.front().unwrap().text == "One");
     e.play_cmd(adventure::Cmd::Continue);
     assert!(
         e.playing
@@ -617,7 +753,8 @@ fn variable_rename_and_queued_lines_preserve_order() {
             .lines
             .front()
             .unwrap()
-            .ends_with("Two")
+            .text
+            == "Two"
     );
 }
 #[test]

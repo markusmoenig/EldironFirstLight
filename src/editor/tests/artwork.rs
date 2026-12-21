@@ -287,3 +287,661 @@ fn render_feature_art() {
     strip("lighting", &[TORCH, 504, 327], 3);
     strip("behavior", &[ITEMS + 1, 712, ITEMS + 65], 3);
 }
+
+#[test]
+#[ignore = "Native directional artwork and grip inspectors"]
+fn render_actor_directions() {
+    let mut e = Editor::crypt_fixture();
+    let mut gpu = gpu::Gpu::new(
+        gpu::Gpu::adapter(&wgpu::Instance::default(), None).unwrap(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    )
+    .unwrap();
+    let mut shot = |e: &mut Editor, name: &str| {
+        let (w, h) = (1344, 840);
+        e.compose([w, h], 1.1, [0.; 3]);
+        RgbaImage::from_raw(w, h, read_frame(&mut gpu, &mut e.canvas, w, h))
+            .unwrap()
+            .save(format!("target/{name}.png"))
+            .unwrap()
+    };
+    e.mode = Mode::Three;
+    e.set_tool(Tool::Select);
+    e.select([0, -7]);
+    e.art_panel = true;
+    e.camera.y = -5.;
+    e.direction_edit(direction::Edit::Turn(1));
+    e.animate = false;
+    shot(&mut e, "actor-directions");
+    e.direction_edit(direction::Edit::Hands);
+    shot(&mut e, "actor-grips");
+}
+
+#[test]
+fn directional_poses_have_native_ink_and_valid_grips() {
+    let lib = Library::new();
+    let palette: BTreeSet<_> = trial_art("palette").pixels().map(|p| p.0).collect();
+    let mut count = 0;
+
+    for b in lib.catalog.entries.iter().filter(|b| direction::actor(b)) {
+        count += 1;
+        let id = b.brush_index;
+        assert_eq!(lib.views(id), 8);
+        for frame in 0..b.frames.len() {
+            for d in 0..8 {
+                let pose = lib.pose(id, frame, d);
+                assert_eq!(pose.dimensions(), (32, 64));
+                assert!(
+                    pose.pixels().any(|p| p[3] != 0),
+                    "empty {} frame {frame} view {d}",
+                    b.name
+                );
+                assert!(
+                    pose.pixels().all(|p| p[3] == 0 || palette.contains(&p.0)),
+                    "bad ink {} frame {frame} view {d}",
+                    b.name
+                );
+                for g in lib.grips(id, frame, d) {
+                    assert!((0..32).contains(&g.pixel.0) && (0..64).contains(&g.pixel.1));
+                }
+            }
+        }
+    }
+    assert_eq!(count, 87);
+}
+
+#[test]
+fn directional_camera_and_actor_headings_are_independent() {
+    use direction::{heading, row};
+    use std::f32::consts::FRAC_PI_4;
+    for h in 0..8 {
+        let a = h as f32 * FRAC_PI_4;
+        assert_eq!(heading(a.sin(), -a.cos()), h);
+        assert_eq!(row(a, [a.sin(), -a.cos()], 8), 4);
+        assert_eq!(row(a, [-a.sin(), a.cos()], 4), 0);
+        assert_eq!(row(a, [0., -1.], 8), (12 - h) % 8);
+        assert_eq!(row(a, [0., -1.], 1), 0);
+    }
+    assert_eq!(row(0., [1., -1.], 8), 5);
+}
+
+#[test]
+fn directional_inspector_round_trips_grips_poses_and_sheets() {
+    use direction::Edit::*;
+    let mut e = Editor::crypt_fixture();
+    e.mode = Mode::Three;
+    e.set_tool(Tool::Select);
+    e.select([0, -7]);
+    let press = |e: &mut Editor, a| click_action(e, Action::Direction(a));
+    click_action(&mut e, Action::ArtPanel);
+    press(&mut e, Face(1));
+    press(&mut e, Turn(1));
+    assert_eq!(e.cells()[&[0, -7]].heading, 5);
+    assert_eq!(e.view_row(), 1);
+    click_action(&mut e, Action::Clip(2));
+    click_action(&mut e, Action::Frame(6));
+    let original = e.copy();
+    let custom = RgbaImage::from_pixel(32, 64, image::Rgba([27, 43, 122, 255]));
+    e.paste(custom.clone());
+    assert_eq!(e.copy(), custom);
+    e.history(false);
+    assert_eq!(e.copy(), original);
+    e.history(true);
+    assert_eq!(e.copy(), custom);
+    press(&mut e, Hands);
+    press(&mut e, Hand(1));
+    let old = e.lib.grips(737, 6, 1);
+    press(&mut e, Position);
+    press(&mut e, Angle(15));
+    press(&mut e, Depth);
+    let grips = e.lib.grips(737, 6, 1);
+    assert_eq!(old[0], grips[0]);
+    assert_ne!(old[1].pixel, grips[1].pixel);
+    assert_ne!(old[1].behind, grips[1].behind);
+    assert_ne!(old[1].degrees, grips[1].degrees);
+    let mut other = Editor::new();
+    other.load(&e.encode()).unwrap();
+    assert_eq!(other.lib.grips(737, 6, 1), grips);
+    assert_eq!(other.lib.pose(737, 6, 1), custom);
+    other.switch_map(1);
+    assert_eq!(other.cells()[&[0, -7]].heading, 5);
+    press(&mut e, Reset);
+    assert_eq!(e.lib.grips(737, 6, 1), old);
+    press(&mut e, Sheet);
+    assert_eq!(e.copy().dimensions(), (384, 512));
+    press(&mut e, Views(4));
+    let mut atlas = e.copy();
+    assert_eq!(atlas.dimensions(), (384, 256));
+    let before = e.encode();
+    e.paste(custom.clone());
+    assert_eq!(before, e.encode());
+    for i in 0..4 {
+        atlas.put_pixel(0, 64 * i, image::Rgba([i as u8, 30, 22, 255]));
+    }
+    e.paste(atlas.clone());
+    assert_eq!(e.copy(), atlas);
+    assert_eq!(e.lib.pose(737, 6, 1), custom);
+    other.load(&e.encode()).unwrap();
+    assert_eq!(other.lib.views(737), 4);
+    assert_eq!(other.lib.pose(737, 0, 6).get_pixel(0, 0)[0], 3);
+    press(&mut e, Views(1));
+    e.paste(custom.clone());
+    assert_eq!(e.lib.pose(737, 11, 0), custom);
+    e.state.project.sheets.get_mut(&737).unwrap().views = 3;
+    assert!(other.load(&e.encode()).is_err());
+}
+#[test]
+fn directional_combat_is_transient() {
+    use direction::Act;
+    let mut e = Editor::crypt_fixture();
+    let original = e.encode();
+    let at = [0, -7];
+    e.play();
+    e.camera = Arrival {
+        level: 0,
+        point: [0, -5],
+        facing: 0,
+    }
+    .camera();
+    e.cells_mut().get_mut(&at).unwrap().heading = 0;
+    e.play_cmd(adventure::Cmd::Attack);
+    let session = e.playing.as_ref().unwrap();
+    assert_eq!(
+        session.adventure.motion.unwrap().current().action,
+        Act::Attack
+    );
+    let enemy = e.cells()[&at];
+    assert_eq!(enemy.heading, 4);
+    assert_eq!(enemy.motion.unwrap().action, Act::Attack);
+    let b = enemy.binding.unwrap();
+    let s = e.playing.as_mut().unwrap();
+    s.fixtures.hp.insert(b.placement, 0);
+    s.fixtures.hidden.insert(b.placement);
+    e.after_attack(at, b);
+    assert_eq!(e.cells()[&at].motion.unwrap().action, Act::Fall);
+    assert_eq!(e.cells()[&at].object, None);
+    assert_eq!(e.encode(), original);
+}
+
+#[test]
+fn directional_actor_library_opens_the_shared_brush() {
+    let mut e = Editor::crypt_fixture();
+    e.book_cmd(library::Cmd::Tab(library::Tab::Actors));
+    e.book_cmd(library::Cmd::Select(2));
+    e.book_cmd(library::Cmd::Section(library::Section::Art));
+    let before = e.encode();
+    click_action(&mut e, Action::Direction(direction::Edit::Open(737)));
+    assert!(e.book.is_none() && e.art_panel);
+    assert_eq!(e.brush, 737);
+    click_action(&mut e, Action::Direction(direction::Edit::Turn(-1)));
+    assert_eq!(e.view_row(), 7);
+    click_action(&mut e, Action::Clip(3));
+    assert_eq!(e.lib.clips(e.brush)[e.clip].name, "Cast");
+    assert_eq!(e.encode(), before);
+}
+
+#[test]
+fn humanoid_slots_follow_hero_npc_companion_and_checkpoint() {
+    use crate::rpg_rules::encounter::{Companion, Slot::*};
+    use library::{Cmd::*, Tab::*};
+    let mut e = Editor::new();
+    let click = |e: &mut Editor, b| click_action(e, Action::Book(b));
+    click(&mut e, Tab(Actors));
+    click(&mut e, Section(library::Section::Rig));
+    let before = e.encode();
+    click(&mut e, Turn(1));
+    click(&mut e, Pose(1));
+    assert_eq!(before, e.encode());
+    for (slot, id) in [(Main, 2), (Off, 3), (Body, 21), (Head, 23)] {
+        click(&mut e, SlotPicker(Some(slot)));
+        click(&mut e, Wear(slot, Some(id)));
+    }
+    let authored = e.encode();
+    let kit = e.state.project.rules.actors[&1].profile.loadout.unwrap();
+    assert_eq!(kit.protection(&e.state.project.rules), 10);
+    assert_eq!(e.state.project.rules.actors[&1].inventory.len(), 4);
+    e.history(false);
+    assert_eq!(
+        e.state.project.rules.actors[&1]
+            .profile
+            .loadout
+            .unwrap()
+            .head,
+        None
+    );
+    e.history(true);
+    assert_eq!(authored, e.encode());
+    click(&mut e, Humanoid(false));
+    assert!(e.lib.costume(&e.state.project.rules, 1, None).is_none());
+    click(&mut e, Humanoid(true));
+    assert_eq!(authored, e.encode());
+    click_action(&mut e, Action::Direction(direction::Edit::FitHands));
+    let costume = direction::Costume::resolve(&e.state.project.rules, kit);
+    let original = e.lib.dressed(e.frame, e.view_row(), costume);
+    click_action(&mut e, Action::Direction(direction::Edit::Position));
+    assert_ne!(original, e.lib.dressed(e.frame, e.view_row(), costume));
+    e.load(&authored).unwrap();
+    e.play();
+    assert_eq!(e.playing.as_ref().unwrap().player.equipped, kit);
+    let save = e.checkpoint_bytes().unwrap();
+    e.play_cmd(adventure::Cmd::Use(3));
+    let p = &e.playing.as_ref().unwrap().player;
+    assert_eq!(p.equipped.off_hand, None);
+    assert_eq!(p.equipped.protection(&e.state.project.rules), 8);
+    e.compose([1152, 740], 1., [0.; 3]);
+    assert_eq!(e.canvas.poses.worn.unwrap().off, None);
+    e.restore_checkpoint(&save).unwrap();
+    assert_eq!(e.playing.as_ref().unwrap().player.equipped, kit);
+    e.play();
+    e.book_cmd(Tab(Actors));
+    e.book_cmd(Select(4));
+    e.book_cmd(Section(library::Section::Rig));
+    click(&mut e, SlotPicker(Some(Off)));
+    click(&mut e, Wear(Off, Some(22)));
+    let r = &e.state.project.rules;
+    let a = &r.actors[&4];
+    let companion = Companion::recruit(a, r);
+    assert_eq!(companion.equipped.off_hand, Some(22));
+    assert_eq!(companion.equipped.armor, Some(19));
+    assert_eq!(companion.equipped, a.loadout(r));
+    e.book_cmd(Tab(Items));
+    e.book_cmd(Select(22));
+    e.book_cmd(Adjust(library::Prop::Model, 1));
+    assert_eq!(
+        e.state.project.rules.actors[&4]
+            .profile
+            .loadout
+            .unwrap()
+            .off_hand,
+        None
+    );
+    assert!(e.state.project.rules.valid());
+}
+
+#[test]
+fn humanoid_models_cover_every_angle_and_the_cache_distinguishes_gear() {
+    use crate::rpg_rules::encounter::{Gear, Slot};
+    let mut e = Editor::new();
+    let palette: BTreeSet<_> = trial_art("palette").pixels().map(|p| p.0).collect();
+    for &gear in Gear::ALL {
+        let mut kit = direction::Costume::default();
+        *match gear.slot() {
+            Slot::Main => &mut kit.weapon,
+            Slot::Off => &mut kit.off,
+            Slot::Body => &mut kit.body,
+            Slot::Head => &mut kit.head,
+        } = Some(gear);
+        for row in 0..8 {
+            for f in 0..12 {
+                let px = e.lib.dressed(f, row, kit);
+                assert_eq!(px.dimensions(), (32, 64));
+                assert!(px.pixels().all(|p| p[3] == 0 || palette.contains(&p.0)));
+                assert!(px.pixels().any(|p| p[3] > 0));
+            }
+        }
+        let empty = direction::Costume::default();
+        assert_ne!(
+            e.lib.dressed(0, 0, empty),
+            e.lib.dressed(0, 0, kit),
+            "{gear:?}"
+        );
+        let mut uv = |outfit| {
+            e.canvas
+                .poses
+                .actor_uv(&e.lib, None, 783, 0, 0, Some(outfit))
+        };
+        let first = uv(kit);
+        let second = uv(empty);
+        assert_ne!((first.x, first.y), (second.x, second.y));
+        let again = uv(kit);
+        assert_eq!((first.x, first.y), (again.x, again.y));
+    }
+}
+
+use crate::rpg_rules::encounter::Gear;
+fn wardrobe() -> [(Option<Gear>, Option<Gear>, Option<Gear>, Option<Gear>); 6] {
+    use crate::rpg_rules::encounter::Gear::*;
+    [
+        (None, None, None, None),
+        (Some(Knife), Some(Buckler), Some(Leather), None),
+        (Some(Sword), Some(Shield), Some(Plate), Some(Helm)),
+        (Some(Axe), Some(Shield), Some(Mail), None),
+        (Some(Bow), None, Some(Tunic), Some(Hood)),
+        (Some(Staff), None, Some(Robe), Some(Hood)),
+    ]
+}
+
+#[test]
+#[ignore = "Export the website rigging demo from the actual humanoid poses"]
+fn render_rigging() {
+    let lib = Library::new();
+    let clips: Vec<_> = lib
+        .clips(direction::HUMAN)
+        .iter()
+        .map(|clip| {
+            // Include the return stroke of Idle and let the last Fall pose settle.
+            let ticks = match clip.name {
+                "Idle" => 4,
+                "Fall" => 7,
+                _ => clip.frames.len(),
+            };
+            let frames: Vec<_> = (0..ticks)
+                .map(|i| clip.at((i * clip.ms) as f32 / 1000.))
+                .collect();
+            serde_json::json!({"name": clip.name, "ms": clip.ms, "frames": frames})
+        })
+        .collect();
+    let demo = serde_json::json!({
+        "characters": creator::BUILTINS.map(|(name, _)| name),
+        "views": direction::ROWS,
+        "clips": clips,
+    });
+    std::fs::write(
+        "target/rigging.json",
+        serde_json::to_string_pretty(&demo).unwrap() + "\n",
+    )
+    .unwrap();
+    for (index, (_, look)) in creator::BUILTINS.into_iter().enumerate() {
+        // Each horizontal strip contains all six outfits for each of twelve poses.
+        let mut sheet = RgbaImage::new(32 * 6 * 12, 64 * 8);
+        for (i, (weapon, off, body, head)) in wardrobe().into_iter().enumerate() {
+            let kit = direction::Costume {
+                look,
+                weapon,
+                off,
+                body,
+                head,
+            };
+            for frame in 0..12 {
+                for view in 0..8 {
+                    let pose = lib.dressed(frame, view, kit);
+                    assert_eq!(pose.dimensions(), (32, 64));
+                    image::imageops::overlay(
+                        &mut sheet,
+                        &pose,
+                        ((frame * 6 + i) * 32) as i64,
+                        i64::from(view) * 64,
+                    );
+                }
+            }
+        }
+        sheet.save(format!("target/rigging-{index}.png")).unwrap();
+    }
+}
+
+#[test]
+#[ignore = "Native humanoid equipment inspector and wardrobe examples"]
+fn render_humanoid() {
+    use crate::rpg_rules::encounter::Slot::*;
+    use library::{Cmd::*, Tab::*};
+    let mut e = Editor::crypt_fixture();
+    let mut gpu = gpu::Gpu::new(
+        gpu::Gpu::adapter(&wgpu::Instance::default(), None).unwrap(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    )
+    .unwrap();
+    e.mode = Mode::Three;
+    e.camera.y = -4.8;
+    e.set_tool(Tool::Erase);
+    e.paint([0, -7]);
+    e.book_cmd(Tab(Actors));
+    e.book_cmd(Select(6));
+    e.book_cmd(Section(library::Section::Rig));
+    e.book_cmd(Wear(Off, Some(3)));
+    e.book_cmd(Wear(Body, Some(21)));
+    e.book_cmd(Wear(Head, Some(23)));
+    e.place_definition([0, -7], e.book.unwrap());
+    assert_eq!(e.cells()[&[0, -7]].object, Some(747));
+    e.cells_mut().get_mut(&[0, -7]).unwrap().heading = 3;
+    e.set_tool(Tool::Select);
+    let (w, h) = (1344, 840);
+    e.compose([w, h], 1.1, [0.; 3]);
+    RgbaImage::from_raw(w, h, read_frame(&mut gpu, &mut e.canvas, w, h))
+        .unwrap()
+        .save("target/humanoid-rig.png")
+        .unwrap();
+    let mut grid = RgbaImage::from_pixel(40 * 6, 68 * 3, image::Rgba([38, 40, 48, 255]));
+    for (i, (weapon, off, body, head)) in wardrobe().into_iter().enumerate() {
+        let costume = direction::Costume {
+            weapon,
+            off,
+            body,
+            head,
+            ..Default::default()
+        };
+        for (j, d) in [0, 7, 4].into_iter().enumerate() {
+            image::imageops::overlay(
+                &mut grid,
+                &e.lib.dressed(0, d, costume),
+                i as i64 * 40 + 4,
+                j as i64 * 68 + 2,
+            );
+        }
+    }
+    image::imageops::resize(
+        &grid,
+        grid.width() * 4,
+        grid.height() * 4,
+        image::imageops::FilterType::Nearest,
+    )
+    .save("target/humanoid-gear.png")
+    .unwrap();
+}
+
+#[test]
+#[ignore = "native WGPU Character Creator guide captures"]
+fn render_creator() {
+    use crate::rpg_rules::encounter::{Gear, Slot::*};
+    use creator::Edit as E;
+    use library::{Cmd::*, Tab::*};
+    let mut e = Editor::new();
+    let mut gpu = gpu::Gpu::new(
+        gpu::Gpu::adapter(&wgpu::Instance::default(), None).unwrap(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    )
+    .unwrap();
+    e.book_cmd(Tab(Items));
+    e.book_cmd(Select(2));
+    e.book_cmd(Copy);
+    let sword = e.book.unwrap().id;
+    e.book_cmd(Adjust(library::Prop::Model, -1));
+    e.commit_rule_text(encounter::Field::Item(sword), "Short sword");
+    assert_eq!(
+        e.state.project.rules.items[&sword].gear(),
+        Some(Gear::Sword)
+    );
+    e.book_cmd(Tab(Actors));
+    e.book_cmd(Select(1));
+    e.book_cmd(Section(library::Section::Rig));
+    e.book_cmd(Wear(Main, Some(sword)));
+    e.book_cmd(Wear(Off, Some(3)));
+    e.create(E::Open);
+    e.motion([0.; 2]);
+    for (name, w, h) in [
+        ("character-creator", 1600, 992),
+        ("creator-equipment", 1216, 810),
+    ] {
+        e.compose([w, h], 1. / 0.85, [0.; 3]);
+        RgbaImage::from_raw(w, h, read_frame(&mut gpu, &mut e.canvas, w, h))
+            .unwrap()
+            .save(format!("target/{name}.png"))
+            .unwrap();
+        e.create(E::Equipment(true));
+        e.create(E::Preset(1));
+        e.create(E::View(7));
+    }
+    // Show the same starter actor used by the Tavern dialogue and shop.
+    e.create(E::Cancel);
+    e.book_cmd(Select(3));
+    e.book_cmd(Section(library::Section::Rig));
+    e.create(E::Open);
+    assert_eq!(
+        e.creator.as_ref().unwrap().draft.look,
+        creator::BUILTINS[7].1
+    );
+    let (w, h) = (1280, 820);
+    e.compose([w, h], 1. / 0.85, [0.; 3]);
+    RgbaImage::from_raw(w, h, read_frame(&mut gpu, &mut e.canvas, w, h))
+        .unwrap()
+        .save("target/innkeeper-creator.png")
+        .unwrap();
+
+    let mut portraits = RgbaImage::new(320, 32);
+    let mut sheet = RgbaImage::from_pixel(320, 108, image::Rgba([14, 21, 29, 255]));
+    for (i, (_, look)) in creator::BUILTINS.into_iter().enumerate() {
+        let kit = direction::Costume {
+            look,
+            ..Default::default()
+        };
+        let portrait = e.lib.portrait(kit);
+        image::imageops::overlay(&mut portraits, &portrait, 4 + i as i64 * 40, 0);
+        image::imageops::overlay(&mut sheet, &portrait, 4 + i as i64 * 40, 4);
+        image::imageops::overlay(&mut sheet, &e.lib.dressed(0, 1, kit), 4 + i as i64 * 40, 40);
+    }
+    portraits.save("target/character-portraits.png").unwrap();
+    image::imageops::resize(&sheet, 1280, 432, image::imageops::FilterType::Nearest)
+        .save("target/character-lineup.png")
+        .unwrap();
+}
+
+#[test]
+fn creator_stages_presets_and_loadout_as_one_project_edit() {
+    use crate::rpg_rules::encounter::Slot;
+    use creator::Edit as E;
+    use library::{Cmd::*, Tab::*};
+    let mut e = Editor::new();
+    click_action(&mut e, Action::Book(Tab(Actors)));
+    click_action(&mut e, Action::Book(Section(library::Section::Rig)));
+    let initial = e.encode();
+    let click = |e: &mut Editor, cmd| click_action(e, Action::Create(cmd));
+    click(&mut e, E::Open);
+    click(&mut e, E::Random);
+    click(&mut e, E::Preset(3));
+    click(&mut e, E::View(7));
+    click(&mut e, E::Pose(1));
+    click(&mut e, E::Pause);
+    e.key("ArrowRight");
+    let draft = e.creator.as_ref().unwrap();
+    assert!(draft.paused && draft.view == 0 && draft.pose == 1);
+    click(&mut e, E::Cancel);
+    assert_eq!(initial, e.encode());
+    click(&mut e, E::Open);
+    click(&mut e, E::Preset(1));
+    click(&mut e, E::Face(1));
+    click(&mut e, E::Cut(1));
+    click(&mut e, E::Hair(1));
+    click(&mut e, E::Beard(1));
+    click(&mut e, E::Skin(4));
+    click(&mut e, E::HairColor(5));
+    click(&mut e, E::Tunic(4));
+    click(&mut e, E::Leather(6));
+    let look = e.creator.as_ref().unwrap().draft.look;
+    assert!(look.female && look.valid());
+    assert_eq!(look.garment, crate::rpg_rules::encounter::Garment::Surcoat);
+    assert_eq!(
+        [
+            look.face,
+            look.hair,
+            look.beard,
+            look.skin,
+            look.hair_color,
+            look.tunic,
+            look.leather
+        ],
+        [2, 2, 1, 4, 5, 4, 6]
+    );
+    click(&mut e, E::Save);
+    assert!(e.renaming());
+    e.key("Enter");
+    click(&mut e, E::Remove(8));
+    assert_eq!(e.creator.as_ref().unwrap().pages(), 1);
+    e.history(false);
+    click(&mut e, E::Page(1));
+    click(&mut e, E::Reset);
+    assert_eq!(
+        e.creator.as_ref().unwrap().draft.look,
+        creator::BUILTINS[0].1
+    );
+    click(&mut e, E::Preset(8));
+    click(&mut e, E::Equipment(true));
+    for &s in Slot::ALL {
+        click(&mut e, E::Gear(s, 1));
+    }
+    let gear = e.creator.as_ref().unwrap().draft.gear;
+    click(&mut e, E::Page(-1));
+    click(&mut e, E::Preset(4));
+    assert_eq!(gear, e.creator.as_ref().unwrap().draft.gear);
+    e.history(false);
+    assert_eq!(initial, e.encode());
+    click(&mut e, E::Apply);
+    assert!(e.creator.is_none());
+    let r = &e.state.project.rules;
+    assert!(r.valid());
+    assert_eq!(r.actors[&1].inventory.len(), 4);
+    assert_eq!(r.actors[&1].profile.appearance, look);
+    assert_eq!(r.catalogs.presets, vec![(r.actors[&1].name.clone(), look)]);
+    let saved = e.encode();
+    e.history(false);
+    assert_eq!(e.encode(), initial);
+    e.history(true);
+    assert_eq!(e.encode(), saved);
+    e.load(&saved).unwrap();
+    e.book_cmd(Tab(Actors));
+    e.book_cmd(Select(4));
+    e.book_cmd(Section(library::Section::Rig));
+    let starting = e.state.project.rules.actors[&4].profile.loadout;
+    click(&mut e, E::Open);
+    click(&mut e, E::Page(1));
+    click(&mut e, E::Preset(8));
+    click(&mut e, E::Remove(8));
+    click(&mut e, E::Apply);
+    let r = &e.state.project.rules;
+    assert_eq!(r.actors[&4].profile.loadout, starting);
+    assert_eq!(r.actors[&4].profile.appearance, look);
+    assert_eq!(r.actors[&1].profile.appearance, look);
+    assert!(r.catalogs.presets.is_empty());
+    e.play();
+    e.compose([1152, 740], 1., [0.; 3]);
+    assert_eq!(e.canvas.poses.worn.unwrap().look, look);
+    assert_eq!(e.playing.as_ref().unwrap().player.equipped, gear);
+}
+
+#[test]
+fn creator_colors_faces_and_portraits_use_native_inks() {
+    let mut e = Editor::new();
+    let palette: BTreeSet<_> = trial_art("palette").pixels().map(|p| p.0).collect();
+    let mut portraits = BTreeSet::new();
+    let mut outfits = BTreeSet::new();
+    for (_, look) in creator::BUILTINS {
+        let k = direction::Costume {
+            look,
+            ..Default::default()
+        };
+        let uv = e
+            .canvas
+            .poses
+            .actor_uv(&e.lib, None, 783, 0, direction::PORTRAIT, Some(k));
+        assert_eq!((uv.w, uv.h), (32., 32.));
+        assert!(portraits.insert((uv.x as u32, uv.y as u32)));
+        for row in 0..8 {
+            for f in 0..12 {
+                let px = e.lib.dressed(f, row, k);
+                assert!(px.pixels().all(|p| p[3] == 0 || palette.contains(&p.0)));
+                if f == 0 && row == 1 {
+                    assert!(outfits.insert(px.into_raw()));
+                }
+            }
+        }
+    }
+    for (_, _, raw, _) in e.canvas.poses.uploads() {
+        assert!(raw.pixels().all(|p| p[3] == 0 || palette.contains(&p.0)));
+    }
+    let r = &mut e.state.project.rules;
+    let mut bad = creator::BUILTINS[0].1;
+    bad.hair = 10;
+    r.catalogs.presets.push(("Test".into(), bad));
+    assert!(!r.valid());
+    r.catalogs.presets.clear();
+    r.actors.get_mut(&1).unwrap().profile.appearance.skin = 7;
+    assert!(!r.valid());
+}

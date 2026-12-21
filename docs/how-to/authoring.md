@@ -87,9 +87,10 @@ For Tavern, draw the main hall from (−6, −6) to (6, 5) and apply **Double he
 
 For exact behavior assignments, place the pictures from **Tiles** first. Press **V**, click the object and use the arrows under **Behavior → Object**. Assign **Open chest** to the two Crypt chests, **Unlock door** to the local east door, **Talk to Warden** to the skeleton and **Talk to Innkeeper** to the figure by the fire. The numbers in the plans give the placement order. Leave the red knight at (8, 1) as a picture. The Scout stays in the actor library. See [behavior graphs](./behavior.md) to edit the events.
 
-The blank project leaves out two details specific to this world. Set them in the shared actor events before you test.
+The blank project already includes the Innkeeper’s appearance. Check the rig and set the two world-specific lines in the shared actor events before you test.
 
 - **Actors → Warden → Shared events → On Interact**. Change the greeting to *The brass key fits the east door.* In the graph, click the output of **On Interact**, insert **Drain HP** before the greeting and set the amount to 6. Choose **Apply**.
+- **Actors → Innkeeper → Rig**. Select **Humanoid**, open **Character Creator**, choose the **Innkeeper** preset and apply it. The same look appears by the fire and in [dialogue and trade](./libraries.md#try-the-innkeepers-graph).
 - **Actors → Innkeeper → Shared events → On Interact**. Set the question to *Need a lantern for the crypt?* Keep its existing replies and actions.
 
 ## Set arrivals and styles

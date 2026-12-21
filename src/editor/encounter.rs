@@ -259,6 +259,42 @@ pub(super) fn templates() -> Rules {
     fireball.range = 7;
     rules.spells.insert(100, fireball);
     super::provisions::stock(&mut rules);
+    // Models belong to definitions. Renaming or copying an item preserves its shape.
+    for (id, gear) in [
+        (2, Gear::Knife),
+        (3, Gear::Shield),
+        (9, Gear::Knife),
+        (10, Gear::Knife),
+        (11, Gear::Hammer),
+        (12, Gear::Hammer),
+        (13, Gear::Knife),
+        (14, Gear::Flail),
+        (15, Gear::Stone),
+        (16, Gear::Bomb),
+        (17, Gear::Tunic),
+        (18, Gear::Robe),
+        (19, Gear::Leather),
+        (20, Gear::Mail),
+        (21, Gear::Plate),
+        (22, Gear::Buckler),
+        (23, Gear::Hood),
+    ] {
+        rules.items.get_mut(&id).unwrap().goods.gear = Some(gear);
+    }
+    for id in [1, 3, 4, 5, 6] {
+        let gear = rules.actors[&id].loadout(&rules);
+        let profile = &mut rules.actors.get_mut(&id).unwrap().profile;
+        profile.loadout = Some(gear);
+        profile.humanoid = true;
+        profile.appearance = creator::BUILTINS[match id {
+            3 => 7,
+            4 => 1,
+            5 => 6,
+            6 => 2,
+            _ => 0,
+        }]
+        .1;
+    }
     let talk = EventGraph {
         nodes: BTreeMap::from([(
             1,
@@ -412,6 +448,7 @@ impl Editor {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Field {
+    Preset,
     Setup(setup::Edit),
     Setting(graph::Setting),
     Amount(library::Prop, i32),
@@ -493,7 +530,9 @@ impl Field {
         })
     }
     pub(super) fn limit(self) -> usize {
-        if matches!(self, Self::Dialogue(..)) {
+        if self == Self::Preset {
+            Appearance::MAX_NAME
+        } else if matches!(self, Self::Dialogue(..)) {
             512
         } else if matches!(self, Self::Operand(..) | Self::Setting(_) | Self::Setup(_)) {
             54
@@ -529,6 +568,12 @@ impl Editor {
     }
     pub(super) fn commit_rule_text(&mut self, field: Field, value: &str) {
         let value = value.trim();
+        if field == Field::Preset {
+            if let Some(c) = &mut self.creator {
+                c.save(value);
+            }
+            return;
+        }
         if let Field::Setup(k) = field
             && (!value.is_empty() || k == setup::Edit::Search)
         {

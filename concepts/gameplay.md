@@ -21,7 +21,7 @@ For First Light, a step means crossing a cell. Use map, storey, position and sta
 
 ## Implementation checklist
 
-| Area | In the development build | How to verify |
+| Area | In First Light | How to verify |
 | --- | --- | --- |
 | Events and properties | One list and canvas per trigger, multiple independent change events, comparisons, flags, variables, skills and named settings | Follow the [health warning](../docs/how-to/behavior.md#warn-the-player-once-on-low-health). |
 | Actors | Placement variants, group rewards, loot, stats, alignment, reactions, named patrol areas, pauses, routines and pathfinding on a storey | Assign a time range to a guard and put a wall between the guard and its destination. |

@@ -432,6 +432,16 @@ impl View<'_> {
                 let uv = self.lib.symbol(id, uv);
                 let bounds = a.fit(uv.w, uv.h);
                 c.world_sprite(bounds, uv, WHITE);
+                if self.lib.views(id) > 1 && (selected == Some(p) || k >= 28.) {
+                    let (sx, sz) = (cell.heading as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+                    let tip = |forward: f32, side: f32| {
+                        [
+                            a.cx() + (sx * forward + sz * side) * k,
+                            a.cy() + (-sz * forward + sx * side) * k,
+                        ]
+                    };
+                    c.tri([tip(0.5, 0.), tip(0.29, -0.13), tip(0.29, 0.13)], GOLD);
+                }
             }
         }
         if cells.contains_key(&self.camera.point()) && r.inset(k).has([u, v]) {
@@ -809,8 +819,28 @@ impl View<'_> {
                 let visitor = (level == camera.level)
                     .then(|| c.visitors.get(&p).copied())
                     .flatten();
+                let (heading, motion) =
+                    visitor.map_or((cell.heading, cell.motion), |v| (v.heading, v.motion));
+                let outfit = if let Some(v) = visitor {
+                    v.costume
+                } else if let Some(b) = cell.binding {
+                    self.rules
+                        .behaviors
+                        .get(&b.behavior)
+                        .and_then(|e| e.speaker)
+                        .filter(|a| cell.object == Some(self.rules.actors[a].icon))
+                        .and_then(|a| self.lib.costume(self.rules, a, None))
+                } else {
+                    motion.and_then(|m| m.fallen)
+                };
+                let visitor = visitor.map(|v| v.icon);
+                let motion = motion.filter(|m| m.live());
+                let falling = motion
+                    .filter(|m| m.action == direction::Act::Fall)
+                    .map(|m| m.brush);
                 let Some(id) = visitor
                     .or(cell.object.filter(|_| !(framed && is_door)))
+                    .or(falling)
                     .or_else(|| {
                         cell.field.map(|m| match m {
                             crate::rpg_rules::encounter::Magic::Fire => 610,
@@ -838,7 +868,7 @@ impl View<'_> {
                     );
                 }
                 let actor = self.lib.brush(id).sheet == "actors";
-                let (bottom, h) = if !self.lib.classic && id == 760 {
+                let (bottom, h) = if !self.lib.classic && id == 760 && outfit.is_none() {
                     (-1., 2.3)
                 } else if id == 813 && self.lib.classic {
                     (-1., 0.34)
@@ -863,6 +893,43 @@ impl View<'_> {
                 {
                     continue;
                 }
+                let actor_uv = if actor {
+                    let sight = if ortho {
+                        [dx, dz]
+                    } else {
+                        [x - camera.x, z - camera.y]
+                    };
+                    let facing = heading as f32 * std::f32::consts::FRAC_PI_4;
+                    let mut outfit = outfit;
+                    let body = if outfit.is_some() {
+                        direction::HUMAN
+                    } else {
+                        id
+                    };
+                    let mut row = direction::row(facing, sight, self.lib.views(body));
+                    let mut frame = motion
+                        .filter(|m| m.brush == id)
+                        .map(|m| m.for_body(outfit.is_some()).frame(self.lib))
+                        .or_else(|| self.lib.animation_frame(body, self.time))
+                        .unwrap_or(0);
+                    if level == camera.level
+                        && let Some((q, b, d)) = c.poses.preview
+                        && q == p
+                        && b == id
+                    {
+                        row = d;
+                        outfit = None;
+                        if let Some((_, _, f)) = self.preview {
+                            frame = f;
+                        }
+                    }
+                    Some(
+                        c.poses
+                            .actor_uv(self.lib, c.mapping.as_ref(), id, frame, row, outfit),
+                    )
+                } else {
+                    None
+                };
                 let (sx, sz) = if door {
                     if opening::horizontal(cells, p, cell.facade) {
                         (0.50, 0.)
@@ -901,7 +968,9 @@ impl View<'_> {
                     for v in &mut quad {
                         v[1] += base;
                     }
-                    let uv = if level == camera.level {
+                    let uv = if let Some(uv) = actor_uv {
+                        uv
+                    } else if level == camera.level {
                         self.tile_uv(p, id)
                     } else {
                         self.lib.animated(id, self.time)
@@ -965,7 +1034,26 @@ impl View<'_> {
                 .is_some()
         {
             owner.set(None);
-            let uv = self.lib.animated(hero.icon, self.time);
+            let outfit = c
+                .poses
+                .worn
+                .or_else(|| self.lib.costume(self.rules, self.rules.player, None));
+            let body = if outfit.is_some() {
+                direction::HUMAN
+            } else {
+                hero.icon
+            };
+            let row = direction::row(camera.yaw, [dx, dz], self.lib.views(body));
+            let frame = c
+                .poses
+                .hero
+                .filter(|m| m.brush == hero.icon)
+                .map(|m| m.for_body(outfit.is_some()).frame(self.lib))
+                .or_else(|| self.lib.animation_frame(body, self.time))
+                .unwrap_or(0);
+            let uv = c
+                .poses
+                .actor_uv(self.lib, c.mapping.as_ref(), hero.icon, frame, row, outfit);
             let height = ACTOR_HEIGHT;
             let half = 0.5 * height * uv.w / uv.h * sprite_scale;
             let base = self.map.elevation(camera);

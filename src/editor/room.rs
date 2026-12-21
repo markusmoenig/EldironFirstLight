@@ -134,6 +134,14 @@ impl Room {
         } else {
             session.doors.get(&map)
         };
+        let appearance = |id: &u32| {
+            e.state
+                .project
+                .rules
+                .actors
+                .get(id)
+                .and_then(|a| a.profile.humanoid.then_some(a.profile.appearance))
+        };
         let mut nearby = Vec::new();
         let cells = m.layer(cam.level);
         for (&q, c) in cells {
@@ -143,7 +151,12 @@ impl Room {
             }
             let host = opening::anchor(cells, q);
             let b = cells[&host].binding.map(|b| b.placement);
-            nearby.push(json!({"at":q,"object":c.object,"wall":c.wall,
+            let actor = c
+                .binding
+                .and_then(|b| e.state.project.rules.behaviors.get(&b.behavior)?.speaker);
+            nearby.push(json!({"at":q,"object":c.object,"wall":c.wall,"actor":actor,"appearance":actor.as_ref().and_then(appearance),
+              "equipped":actor.map(|id|e.state.project.rules.actors[&id].loadout(&e.state.project.rules)),
+              "heading":c.heading,"motion":c.motion.filter(|m|m.live()).map(|m|m.current().state()),
               "opening":cells[&host].facade.entrance.frame().then_some(host),
               "open":opened.is_some_and(|d|d.contains(&(cam.level,host))),
               "claimed":b.is_some_and(|id|session.fixtures.claimed.contains(&id)),
@@ -159,9 +172,38 @@ impl Room {
             && (position.x - cam.x).abs() <= 8.
             && (position.y - cam.y).abs() <= 8.)
             .then_some(position.point());
-        json!({"sequence":self.last[seat],"revision":self.revision,"map":m.id,"camera":cam,"player":p,
-        "line":a.lines.front(),"question":a.question.as_ref().map(|q|&q.0),"stock":a.stock,"replies":a.replies,"nearby":nearby,"companion":companion,
-        "minute":session.clock.minute_at(e.now_ms()),"message":e.notice.as_ref().filter(|_|self.current==seat).map(|v|&v.1)})
+        let peer = if seat == self.current {
+            &self.other.player
+        } else {
+            &session.player
+        };
+        let notice = e
+            .notice
+            .as_ref()
+            .filter(|_| self.current == seat)
+            .map(|(_, n)| n);
+        let rules = &e.state.project.rules;
+        let speaker = if a.question.is_some() || !a.lines.is_empty() {
+            a.speaker(rules)
+        } else {
+            notice.and_then(|n| n.speaker)
+        };
+        let portrait = speaker.and_then(|id| {
+            let actor = rules.actors.get(&id)?;
+            let gear = adventure::live_gear(p, id).unwrap_or_else(|| actor.loadout(rules));
+            Some(json!({
+                "actor":id, "name":actor.name, "icon":actor.icon,
+                "appearance":appearance(&id), "equipped":gear
+            }))
+        });
+        json!({"sequence":self.last[seat],"revision":self.revision,"map":m.id,"camera":cam,"player":p,"appearance":appearance(&p.actor),"motion":a.motion.filter(|m|m.live()).map(|m|m.current().state()),
+        "speaker":portrait,"line":a.lines.front().map(|page|&page.text),"question":a.question.as_ref().map(|q|&q.0),"stock":a.stock,"replies":a.replies,"nearby":nearby,"companion":companion,
+        "companion_heading":companion.map(|_|position.yaw),
+        "companion_appearance":companion.and_then(|_|appearance(&peer.actor)),
+        "companion_actor":companion.map(|_|peer.actor),
+        "companion_equipped":companion.map(|_|peer.equipped),
+        "companion_motion":companion.and(if seat==self.current{self.other.adventure.motion}else{session.adventure.motion}).filter(|m|m.live()).map(|m|m.current().state()),
+        "minute":session.clock.minute_at(e.now_ms()),"message":notice.map(|n|&n.text)})
     }
     fn command(&mut self, e: &mut Editor, seat: usize, input: Input) -> Result<(), String> {
         if self.last[seat].checked_add(1) != Some(input.sequence) {
@@ -392,6 +434,47 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn other_seat_sees_worn_items_without_private_inventory() {
+        let mut e = Editor::crypt_fixture();
+        let room = Room::new(&mut e);
+        let player = &mut e.playing.as_mut().unwrap().player;
+        player.inventory.insert(3, 1);
+        e.state.project.rules.use_item(3, player).unwrap();
+        let v = room.view(&e, 1);
+        assert_eq!(v["companion_equipped"]["off_hand"], 3);
+        let r = &e.state.project.rules;
+        let hero = &r.actors[&r.player].profile;
+        assert!(hero.humanoid);
+        assert_eq!(v["companion_appearance"], json!(hero.appearance));
+        assert_eq!(v["appearance"], json!(hero.appearance));
+        assert!(v["companion_appearance"].get("inventory").is_none());
+        assert!(v["companion_appearance"].get("presets").is_none());
+        assert!(v["companion_equipped"].get("inventory").is_none());
+        assert!(room.view(&e, 0)["companion_equipped"]["off_hand"].is_null());
+    }
+    #[test]
+    fn only_the_customer_receives_the_merchant_portrait() {
+        let mut e = Editor::new();
+        e.switch_map(4);
+        e.camera = Arrival {
+            level: 0,
+            point: [1, -1],
+            facing: 0,
+        }
+        .camera();
+        let room = Room::new(&mut e);
+        e.key("f");
+        for _ in 0..2 {
+            let v = room.view(&e, 0);
+            assert_eq!(v["speaker"]["actor"], 3);
+            assert_eq!(v["speaker"]["appearance"], json!(creator::BUILTINS[7].1));
+            assert!(v["speaker"].get("inventory").is_none());
+            assert!(room.view(&e, 1)["speaker"].is_null());
+            e.key("y");
+        }
+        assert!(room.view(&e, 0)["speaker"].is_null());
+    }
     #[test]
     fn both_seats_see_one_door_across_the_opening() {
         let mut e = Editor::crypt_fixture();

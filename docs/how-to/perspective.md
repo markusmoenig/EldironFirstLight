@@ -34,7 +34,7 @@ New projects start in **First person**. New maps inherit your project setting. C
 
 ## Walk and turn
 
-In 2.5D and isometric view the camera follows the player. The gold arrow beside the character shows which way you face. Turn it toward the object you want to use.
+In 2.5D and isometric view the camera follows the player. The gold arrow beside the character shows which way you face. Turn it toward the object you want to use. With [directional artwork](./artwork.md#choose-the-number-of-views), the Traveller turns with the arrow. Switching cameras changes which side of a guard you see while the guard keeps facing the same way on the map.
 
 | Control | Action |
 | --- | --- |

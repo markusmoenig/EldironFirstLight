@@ -101,6 +101,16 @@ Time ranges use whole hours on the map clock and exclude the end hour. A range f
 
 **Open door** opens the door now. **Unlock door** also lets everyone open it again. **Deal damage** can kill the player. **Travel** uses the map entrance or a named destination. An occupied destination can use the nearest free cell within its radius. **Walk to** guides the speaker toward tile X and Z on the same floor, one step at a time. The actor routes around obstacles. **Play sound** offers three cues and named project sounds. **Color FX** can apply a style grade to the scene or a local target. **Finish adventure** shows the completion screen after the player dismisses any preceding dialogue. In **Show dialogue**, press **Shift+Enter** for a new line.
 
+## Dialogue portraits
+
+To give the Innkeeper something to say before trading, add **On Talk** to his shared events. In that graph, connect the entry to **Show dialogue**. Type *The old road still leads to the crypt.* Press **Shift+Enter** and add *Take a lantern. The steps are steep.* Apply the graph and choose **Talk** while facing him in Play. His **On Interact** graph still [runs the shop](./libraries.md#try-the-innkeepers-graph).
+
+<Screenshot file="tavern-dialogue.png" alt="The Innkeeper’s portrait and name beside two lines of dialogue about the road to the Crypt." />
+
+Short remarks appear briefly while you keep moving. Longer speeches, explicit line breaks and sequences of dialogue cards open a panel. Click **Next** or **Done**, or press **Enter**. The speaker stays with each page. **Ask yes / no**, **Healer** and **Stock shop** use the same portrait.
+
+The event supplies the speaker. Enter just the words they say. First Light draws the name and [humanoid portrait](./libraries.md#character-creator) automatically. Actors set to **Sprite** and games using Classic show the actor’s sprite. Events without a speaker, such as a door description, use the full width for text.
+
 ## Warn the player once on low health
 
 <Screenshot file="watch-graph.png" alt="The Warden watches the player’s health. Falling below 15 sets a Wounded flag." />

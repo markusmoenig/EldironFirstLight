@@ -171,7 +171,7 @@ impl Gpu {
             label: Some("Recolored artwork"),
             size: Extent3d {
                 width: super::ART_WIDTH,
-                height: super::ART_HEIGHT,
+                height: super::direction::END,
                 depth_or_array_layers: 1,
             },
             format: TextureFormat::Rgba8Unorm,
@@ -274,6 +274,7 @@ impl Gpu {
             // updating the same buffers for the incoming map.
             source.uploads.append(&mut canvas.uploads);
             self.draw_frame(&mut source, &snapshot);
+            canvas.poses.refresh();
             self.previous = previous_view(&self.device, &self.pipeline, &snapshot);
         }
         self.draw_frame(canvas, target);
@@ -293,7 +294,16 @@ impl Gpu {
                     .take()
                     .map(|img| (&self.mapped, 0, 0, img)),
             );
-        for (texture, x, y, pixels) in uploads {
+        let uploads: Vec<_> = uploads.collect();
+        let poses = canvas.poses.uploads().flat_map(|(x, y, raw, mapped)| {
+            std::iter::once((&self.atlas, x, y, raw))
+                .chain(mapped.map(|img| (&self.mapped, x, y, img)))
+        });
+        for (texture, x, y, pixels) in uploads
+            .iter()
+            .map(|(t, x, y, img)| (*t, *x, *y, img))
+            .chain(poses)
+        {
             self.queue.write_texture(
                 TexelCopyTextureInfo {
                     origin: Origin3d { x, y, z: 0 },

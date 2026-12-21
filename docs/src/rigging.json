@@ -1,0 +1,83 @@
+{
+  "characters": [
+    "Traveller",
+    "Scout",
+    "Knight",
+    "Mage",
+    "Smith",
+    "Rogue",
+    "Healer",
+    "Innkeeper"
+  ],
+  "clips": [
+    {
+      "frames": [
+        0,
+        2,
+        4,
+        2
+      ],
+      "ms": 320,
+      "name": "Idle"
+    },
+    {
+      "frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "ms": 160,
+      "name": "Walk"
+    },
+    {
+      "frames": [
+        5,
+        6,
+        7
+      ],
+      "ms": 160,
+      "name": "Attack"
+    },
+    {
+      "frames": [
+        4,
+        5,
+        6,
+        4
+      ],
+      "ms": 160,
+      "name": "Cast"
+    },
+    {
+      "frames": [
+        4
+      ],
+      "ms": 240,
+      "name": "Hurt"
+    },
+    {
+      "frames": [
+        8,
+        9,
+        10,
+        11,
+        11,
+        11,
+        11
+      ],
+      "ms": 200,
+      "name": "Fall"
+    }
+  ],
+  "views": [
+    "Front",
+    "Front right",
+    "Right",
+    "Back right",
+    "Back",
+    "Back left",
+    "Left",
+    "Front left"
+  ]
+}

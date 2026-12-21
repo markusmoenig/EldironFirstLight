@@ -41,6 +41,23 @@ pub enum Cmd {
     Revive,
 }
 pub const LINES: usize = 8;
+
+/// Capture the actor at dispatch time. The player may face a different
+/// placement by the time a page is drawn or restored from a checkpoint.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(super) struct Dialogue {
+    pub speaker: Option<Id>,
+    pub text: String,
+}
+
+pub(super) fn live_gear(player: &Player, id: Id) -> Option<Loadout> {
+    if id == player.actor {
+        Some(player.equipped)
+    } else {
+        player.companions.get(&id).map(|a| a.equipped)
+    }
+}
+
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Request {
     pub at: Point,
@@ -52,6 +69,12 @@ pub struct Request {
 pub struct Adventure {
     #[serde(skip)]
     pub scripts: usize,
+    #[serde(skip)]
+    pub(super) motion: Option<direction::Motion>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) headings: BTreeMap<Id, u8>,
+    #[serde(skip)]
+    pub(super) companion_motion: BTreeMap<Id, direction::Motion>,
     #[serde(skip)]
     pub aim: Option<(Id, Point)>,
     #[serde(skip)]
@@ -71,7 +94,7 @@ pub struct Adventure {
     #[serde(skip)]
     pub page: usize,
     #[serde(default)]
-    pub lines: VecDeque<String>,
+    pub(super) lines: VecDeque<Dialogue>,
     pub stock: Vec<Id>,
     pub question: Option<(String, Request)>,
     #[serde(skip)]
@@ -105,6 +128,14 @@ pub struct Adventure {
     seed: u32,
 }
 impl Adventure {
+    pub(super) fn speaker(&self, rules: &Rules) -> Option<Id> {
+        if let Some(page) = self.lines.front() {
+            return page.speaker;
+        }
+        let (_, request) = self.question.as_ref()?;
+        rules.behaviors.get(&request.binding.behavior)?.speaker
+    }
+
     fn sound(&mut self, cue: u8) {
         let (hz, ms) = [(660, 180), (988, 310), (72, 480)][cue as usize];
         self.tone(hz, ms);
@@ -661,6 +692,7 @@ impl Editor {
             }
             let s = self.playing.as_mut().unwrap();
             if let Some(q) = report.question.take() {
+                self.notice = None;
                 s.adventure.replies = report.replies;
                 s.adventure.stock = report.stock;
                 s.adventure.page = 0;
@@ -671,6 +703,7 @@ impl Editor {
             let died = s.player.hp == 0 && old.hp != 0;
             let defeated = s.fixtures.hp.get(&b.placement) == Some(&0) && old_hp != Some(0);
             if defeated {
+                self.react_at(req.at, true);
                 self.enqueue(req.at, b, Trigger::Defeated, None)
             }
             if died {
@@ -732,6 +765,17 @@ impl Editor {
         }
     }
     pub(super) fn apply_report(&mut self, p: Point, b: Option<Binding>, report: Report) {
+        let rules = &self.state.project.rules;
+        let speaker = b.and_then(|b| rules.behaviors.get(&b.behavior)?.speaker);
+        // RPGCore prefixes Say output for text clients. The portrait header
+        // draws this name separately. Never infer an actor from user text.
+        let prefix = speaker
+            .and_then(|id| rules.actors.get(&id))
+            .map(|a| format!("{} — ", a.name));
+        let body = |text: String| match prefix.as_ref().and_then(|s| text.strip_prefix(s)) {
+            Some(line) => line.to_owned(),
+            None => text,
+        };
         // A one-line toast would be hidden underneath the end screen.
         if report.lines.len() > 1
             || report
@@ -744,28 +788,60 @@ impl Editor {
                     .as_ref()
                     .is_some_and(|s| s.player.won || s.player.hp == 0))
         {
+            self.notice = None;
             let lines = &mut self.playing.as_mut().unwrap().adventure.lines;
             for text in report.lines {
-                let wrapped = ui::dialogue_lines(&text, 54, usize::MAX);
-                lines.extend(wrapped.chunks(7).map(|page| page.join("\n")));
+                let wrapped = ui::dialogue_lines(
+                    &body(text),
+                    if speaker.is_some() { 50 } else { 54 },
+                    usize::MAX,
+                );
+                lines.extend(wrapped.chunks(7).map(|page| Dialogue {
+                    speaker,
+                    text: page.join("\n"),
+                }));
             }
         } else if !report.message.is_empty() {
-            self.message(report.message)
+            // Later operations can replace a Say with a receipt or other
+            // system message. Keep those messages separate from speech.
+            if report.lines.last() == Some(&report.message) {
+                self.notice = Some((
+                    Instant::now(),
+                    Dialogue {
+                        speaker,
+                        text: body(report.message),
+                    },
+                ));
+            } else {
+                self.message(report.message)
+            }
         }
+        let fixtures = &self.playing.as_ref().unwrap().fixtures;
         if let Some(b) = b
-            && self
-                .playing
-                .as_ref()
-                .unwrap()
-                .fixtures
-                .hidden
-                .contains(&b.placement)
-            && let Some(cell) = self.cells_mut().get_mut(&p)
-            && cell.binding == Some(b)
+            && fixtures.hidden.contains(&b.placement)
         {
-            cell.object = None;
-            cell.binding = None;
-            cell.light = None;
+            // A spell may remove a defeated target before resolving its hit.
+            let dead = fixtures.hp.get(&b.placement) == Some(&0);
+            let fallen = self
+                .state
+                .project
+                .rules
+                .behaviors
+                .get(&b.behavior)
+                .and_then(|e| e.speaker)
+                .and_then(|a| self.lib.costume(&self.state.project.rules, a, None));
+            if let Some(cell) = self.cells_mut().get_mut(&p)
+                && cell.binding == Some(b)
+            {
+                if dead && let Some(id) = cell.object.filter(|&id| direction::rigged(id)) {
+                    let mut motion = direction::Motion::new(id, direction::Act::Fall);
+                    motion.fallen = fallen;
+                    cell.motion = Some(motion);
+                }
+                cell.object = None;
+                cell.binding = None;
+                cell.light = None;
+            }
         }
         let source = self.state.map;
         for effect in report.effects {
@@ -976,6 +1052,20 @@ impl Editor {
             door,
         ) {
             Ok(report) => {
+                if caster == 0 {
+                    s.adventure.motion = Some(direction::Motion::new(
+                        rules.actors[&s.player.actor].icon,
+                        direction::Act::Cast,
+                    ));
+                }
+                if caster != 0
+                    && let Some(actor) = rules.actors.get(&caster)
+                {
+                    s.adventure.companion_motion.insert(
+                        caster,
+                        direction::Motion::new(actor.icon, direction::Act::Cast),
+                    );
+                }
                 let strike = matches!(rules.spells[&id].effect, Magic::Strike | Magic::Drain);
                 if strike {
                     s.adventure.bolt = Some((p, id, Instant::now()));
@@ -997,7 +1087,7 @@ impl Editor {
         let range = self
             .playing
             .as_ref()
-            .and_then(|s| s.player.weapon)
+            .and_then(|s| s.player.equipped.weapon)
             .and_then(|i| self.state.project.rules.items.get(&i))
             .map_or(2, |i| {
                 if i.goods.reach != 0 {
@@ -1023,16 +1113,28 @@ impl Editor {
         }
         let s = self.playing.as_mut().unwrap();
         let roll = s.adventure.roll() % 100;
+        let prior_hp = s.fixtures.hp.get(&b.placement).copied();
         match rules.strike(b, &mut s.fixtures, &mut s.player, None, roll) {
             Ok(text) => {
+                s.adventure.motion = Some(direction::Motion::new(
+                    rules.actors[&s.player.actor].icon,
+                    direction::Act::Attack,
+                ));
+                let hit = s.fixtures.hp.get(&b.placement).copied() != prior_hp;
                 self.message(text);
-                self.after_attack(p, b);
+                self.resolve_attack(p, b, hit);
             }
             Err(err) => self.message(error_message(err, rules)),
         }
     }
     pub(super) fn after_attack(&mut self, p: Point, b: Binding) {
+        self.resolve_attack(p, b, true)
+    }
+    fn resolve_attack(&mut self, p: Point, b: Binding, hit: bool) {
         let dead = self.playing.as_ref().unwrap().fixtures.hp.get(&b.placement) == Some(&0);
+        if hit {
+            self.react_at(p, dead);
+        }
         self.enqueue(p, b, Trigger::Attack, None);
         if dead {
             let s = self.playing.as_mut().unwrap();
@@ -1041,11 +1143,11 @@ impl Editor {
             self.enqueue(p, b, Trigger::Defeated, None);
             self.apply_report(p, Some(b), Report::default())
         } else {
-            self.retaliate(b)
+            self.retaliate(p, b)
         }
         self.process_events();
     }
-    fn retaliate(&mut self, b: Binding) {
+    fn retaliate(&mut self, at: Point, b: Binding) {
         if self
             .playing
             .as_ref()
@@ -1061,25 +1163,35 @@ impl Editor {
         {
             return;
         }
-        let rules = &self.state.project.rules;
-        let Some(id) = rules.behaviors[&b.behavior].speaker else {
+        let here = self.camera.point();
+        let Some(actor_id) = self.state.project.rules.behaviors[&b.behavior].speaker else {
             return;
         };
-        let a = &rules.actors[&id];
+        if self.cells().get(&at).is_some_and(|c| c.binding == Some(b)) {
+            let c = self.cells_mut().get_mut(&at).unwrap();
+            if let Some(id) = c.object {
+                c.heading = direction::towards(at, here);
+                let mut m = direction::Motion::new(id, direction::Act::Attack);
+                if c.motion
+                    .is_some_and(|old| old.action == direction::Act::Hurt && old.live())
+                {
+                    m = m.after(c.motion.unwrap(), 195);
+                }
+                c.motion = Some(m);
+            }
+        }
+        let rules = &self.state.project.rules;
+        let a = &rules.actors[&actor_id];
         let s = self.playing.as_mut().unwrap();
         let p = &mut s.player;
-        let weapon = a
-            .inventory
-            .keys()
-            .filter_map(|i| rules.items.get(i))
-            .find(|i| matches!(i.kind, ItemKind::Weapon | ItemKind::Ranged));
+        let weapon = a.loadout(rules).weapon.and_then(|i| rules.items.get(&i));
         if let Some(n) = actor::physical_damage(
             a.attributes[0],
             a.attributes[1],
             p.stats(&rules.actors[&p.actor])[1],
             weapon.is_none_or(|i| i.kind != ItemKind::Ranged),
             weapon.map_or(2, |i| i.power),
-            p.armor.map_or(0, |i| rules.items[&i].power),
+            p.equipped.protection(rules),
             s.adventure.roll() % 100,
         ) {
             let n = if s
@@ -1101,11 +1213,16 @@ impl Editor {
                             && distance(q, self.camera.point()) <= 2
                     })
             }) {
-                let armor = guard
-                    .armor
-                    .and_then(|i| rules.items.get(&i))
-                    .map_or(0, |i| i.power);
+                let armor = guard.equipped.protection(rules);
                 guard.hp = guard.hp.saturating_sub(n.saturating_sub(armor).max(1));
+                let act = if guard.hp == 0 {
+                    direction::Act::Fall
+                } else {
+                    direction::Act::Hurt
+                };
+                s.adventure
+                    .companion_motion
+                    .insert(id, direction::Motion::new(rules.actors[&id].icon, act));
                 if guard.hp == 0 {
                     s.adventure.caster = 0;
                     self.message(format!("{} fell", rules.actors[&id].name));
@@ -1113,6 +1230,18 @@ impl Editor {
                 return;
             }
             p.damage(n);
+            let action = if p.hp == 0 {
+                direction::Act::Fall
+            } else {
+                direction::Act::Hurt
+            };
+            let mut motion = direction::Motion::new(rules.actors[&p.actor].icon, action);
+            if s.adventure.motion.is_some_and(|m| {
+                m.live() && matches!(m.action, direction::Act::Attack | direction::Act::Cast)
+            }) {
+                motion = motion.after(s.adventure.motion.unwrap(), 480);
+            }
+            s.adventure.motion = Some(motion);
             if p.hp == 0 {
                 self.broadcast(Trigger::Death)
             } else {
@@ -1222,7 +1351,7 @@ impl Editor {
                 .unwrap_or(actor.routine);
             let distance = p[0].abs_diff(here[0]) + p[1].abs_diff(here[1]);
             if mood == Reaction::Hostile && distance <= 1 {
-                self.retaliate(b);
+                self.retaliate(p, b);
                 if self.state.map != map || self.playing.as_ref().unwrap().modal() {
                     break;
                 }
@@ -1262,8 +1391,14 @@ impl Editor {
             if let Some(q) = next {
                 let from = self.cells_mut().get_mut(&p).unwrap();
                 let moved = (from.object.take(), from.binding.take(), from.light.take());
+                from.motion = None;
+                from.heading = 4;
                 let to = self.cells_mut().get_mut(&q).unwrap();
                 (to.object, to.binding, to.light) = moved;
+                to.heading = direction::towards(p, q);
+                to.motion = to
+                    .object
+                    .map(|id| direction::Motion::new(id, direction::Act::Walk));
                 let state = &mut self.playing.as_mut().unwrap().adventure;
                 if let Some([lo, hi]) = state.pauses.get(&id).copied() {
                     let wait = lo + state.roll() % hi.saturating_sub(lo).saturating_add(1);

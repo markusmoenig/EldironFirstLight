@@ -4,14 +4,14 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .screenshot {margin: 0}
-.screenshot a {
+.screenshot > a {
   background: #0c1117;
   border: 1px solid #826241;
   cursor: zoom-in;
   display: block;
   padding: 4px;
 }
-.screenshot a:hover {border-color: var(--ifm-color-primary)}
+.screenshot > a:is(:hover, :focus-visible) {border-color: var(--ifm-color-primary)}
 .screenshot img {display: block; width: 100%; height: auto}
 .screenshot figcaption {
   padding-top: .55rem;
@@ -20,6 +20,9 @@
   line-height: 1.35;
   font-size: .95rem;
 }
+.screenshot figcaption a {color: inherit}
+.screenshot figcaption a span {color: var(--ifm-color-primary)}
+.screenshot figcaption a:is(:hover, :focus-visible) {color: var(--ifm-color-primary)}
 .comparison figcaption {
   color: var(--ifm-heading-color);
   font-family: var(--ifm-heading-font-family);

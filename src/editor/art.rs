@@ -260,18 +260,37 @@ const CASTERS: [Clip; 5] = [
         ..CLIPS[3]
     },
 ];
+// Shared poses keep the twelve original indices. Generic casters raise
+// their weapon hand; the sixteen-frame sheets have a dedicated cast.
+const HURT: Clip = Clip {
+    name: "Hurt",
+    frames: &[4],
+    ms: 240,
+    playback: Playback::Once,
+};
+const RAISE: Clip = Clip {
+    name: "Cast",
+    frames: &[4, 5, 6, 4],
+    ms: 160,
+    playback: Playback::Loop,
+};
+const HUMAN_ACTIONS: [Clip; 6] = [PEOPLE[0], PEOPLE[1], PEOPLE[2], RAISE, HURT, PEOPLE[3]];
+const BONE_ACTIONS: [Clip; 6] = [CLIPS[0], CLIPS[1], CLIPS[2], RAISE, HURT, CLIPS[3]];
+const MAGE_ACTIONS: [Clip; 6] = [
+    CASTERS[0], CASTERS[1], CASTERS[2], CASTERS[3], HURT, CASTERS[4],
+];
 impl Library {
     pub(super) fn clips(&self, id: BrushId) -> &'static [Clip] {
         let b = self.brush(id);
         if id == SKELETON {
-            return &CLIPS;
+            return &BONE_ACTIONS;
         }
         if self.classic || !matches!(id, 726..=756 | 782..=792 | 798 | 803 | 806 | 807) {
             return &[];
         }
         match b.frames.len() {
-            12 => &PEOPLE,
-            16 => &CASTERS,
+            12 => &HUMAN_ACTIONS,
+            16 => &MAGE_ACTIONS,
             _ => &[],
         }
     }

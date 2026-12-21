@@ -13,7 +13,7 @@ Hold **W** to go forward. Steer with **A** and **D**, or drag to look around. Us
 
 Follow the path downhill. On the far side of the bridge, turn right toward the timber building. Walk into the lit doorway. A short fade takes you into the tavern.
 
-In the development build, talk to the innkeeper by the fireplace. Buy a lantern and use it from **Bag** to light the trip downstairs. You can [change what the innkeeper sells](./libraries.md#try-the-innkeepers-graph).
+Talk to the innkeeper by the fireplace. Buy a lantern and use it from **Bag** to light the trip downstairs. You can [change what the innkeeper sells](./libraries.md#try-the-innkeepers-graph).
 
 ## Look down from the gallery
 
@@ -29,7 +29,7 @@ Leave through the door behind your original starting position. At the fork, head
 
 ## Find the brass key
 
-In the development build, turn right as you enter the Crypt. Approach the chest in the northeast corner of the first room. Press **F** or tap **Open chest**. Your brass key appears below the Stop button. Try the chest again. It stays empty.
+Turn right as you enter the Crypt. Approach the chest in the northeast corner of the first room. Press **F** or tap **Open chest**. Your brass key appears below the Stop button. Try the chest again. It stays empty.
 
 The key opens the door in the east passage toward the Vault. The west passage leads to the Cellar. Head north through the door in the first room to find the Warden.
 
