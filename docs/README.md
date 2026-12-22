@@ -6,6 +6,8 @@ The [First Light website](https://eldiron.com/) uses Docusaurus. The checked-in 
 
 The [First Light website workflow](../.github/workflows/docs.yml) builds on pushes to `main` and can also run manually from GitHub Actions. Only `main` deploys. GitHub Pages serves the contents of `docs/build/` at the root of `https://eldiron.com/`. The workflow sets `SITE_URL` to the public URL, including its trailing slash. Local previews default to the root path.
 
+Production builds use the original Eldiron Google Analytics property (`G-35R29223CG`) through the classic preset’s `gtag` plugin. Use `npm start` for local browsing without sending visits to Analytics.
+
 To check the Pages build locally from `docs/`, run `SITE_URL=https://eldiron.com/ npm run build` after installing dependencies.
 
 ## Character Creator captures
