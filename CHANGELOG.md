@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The website’s Ultimate RPG Creator link now uses its blue Moongate icon.
+
 - [Edit the On Cast graph](docs/how-to/libraries.md#edit-a-spell-graph) for all 52 spells, start with an empty graph or use a shared RPGCore preset. Select a target and combine actions with editable parameters.
 - [Script items in the bag](docs/how-to/libraries.md#script-an-item) with On Use. Keep or replace the built-in action. Cancel rolls back the path, and a successful use or cast pays once.
 
