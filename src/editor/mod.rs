@@ -17,6 +17,7 @@ mod setup;
 mod simulation;
 use building::{Build, FloorAction};
 use landscape::{Adjust, Sculpt, Shape};
+mod activation;
 mod colors;
 mod draw;
 mod encounter;
@@ -31,6 +32,7 @@ mod magic;
 pub mod menu;
 mod party;
 mod provisions;
+mod scripts;
 #[cfg(feature = "desktop")]
 mod updates;
 #[cfg(feature = "desktop")]
@@ -440,6 +442,7 @@ pub struct Editor {
     setup: setup::Setup,
     library_tabs: [Option<library::Book>; 3],
     book: Option<library::Book>,
+    script_clip: Option<scripts::Script>,
     graph_clip: Option<(
         crate::rpg_rules::encounter::Trigger,
         crate::rpg_rules::encounter::EventGraph,
@@ -579,6 +582,7 @@ impl Editor {
             setup: Default::default(),
             library_tabs: [None; 3],
             book: None,
+            script_clip: None,
             graph_clip: None,
             creator: None,
             graph: None,
@@ -685,6 +689,7 @@ impl Editor {
                 !rules.spells.contains_key(id) || !matches!(data.len(), 1024 | 4096)
             })
             || !rules.valid()
+            || !project.scripts.valid(rules)
             || project.next_placement == 0
             || invalid_art
             || invalid_location
@@ -821,6 +826,7 @@ impl Editor {
         let mut project: Project = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         self.validate_project(&mut project, false)?;
         self.graph_clip = None;
+        self.script_clip = None;
         self.landing_mark = None;
         self.clear_keys();
         self.playing = None;
@@ -1956,9 +1962,9 @@ impl Editor {
             }
             Action::Rule(field, 0) => {
                 let value = match field {
-                    encounter::Field::Amount(_, n) | encounter::Field::GraphAmount(_, n) => {
-                        n.to_string()
-                    }
+                    encounter::Field::Parameter(_, n)
+                    | encounter::Field::Amount(_, n)
+                    | encounter::Field::GraphAmount(_, n) => n.to_string(),
                     _ => hit.hint,
                 };
                 self.rule_text = Some((field, value));

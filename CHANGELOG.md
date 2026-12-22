@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- [Edit the On Cast graph](docs/how-to/libraries.md#edit-a-spell-graph) for all 52 spells, start with an empty graph or use a shared RPGCore preset. Select a target and combine actions with editable parameters.
+- [Script items in the bag](docs/how-to/libraries.md#script-an-item) with On Use. Keep or replace the built-in action. Cancel rolls back the path, and a successful use or cast pays once.
+
 ## 0.3.3 · 2026-12-21
 
 - The [animated rigging demo](https://eldiron.com/#characters) shows six equipment sets on eight characters. The homepage follows the Innkeeper from character creation into dialogue and trade. Screenshot captions link to the corresponding guides.

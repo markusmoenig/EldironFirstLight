@@ -1,6 +1,6 @@
 use super::super::adventure::{Cmd as A, Dialogue, LINES};
 use super::*;
-use crate::rpg_rules::encounter::{Binding, ItemKind, Magic, Rules, Trigger};
+use crate::rpg_rules::encounter::{Binding, ItemKind, Rules, Trigger};
 impl Panel<'_> {
     fn actor_portrait(
         &mut self,
@@ -445,11 +445,22 @@ impl Panel<'_> {
                     "Revive",
                     true,
                 );
-                if let Some(&id) = p
-                    .spells
-                    .iter()
-                    .find(|id| rules.spells[id].effect == Magic::Revive)
-                {
+                if let Some(&id) = p.spells.iter().find(|id| {
+                    s.original
+                        .script(scripts::Owner::Cast(**id))
+                        .actions
+                        .values()
+                        .any(|a| {
+                            matches!(
+                                a,
+                                scripts::Action::Magic(
+                                    crate::rpg_rules::magic::SpellEffect::Member(
+                                        crate::rpg_rules::magic::MemberSpell::Revive
+                                    )
+                                )
+                            )
+                        })
+                }) {
                     self.button(
                         rect(r.cx() - 346., r.cy() + 12., 162., 48.),
                         Action::Game(A::Spell(id)),
@@ -474,11 +485,20 @@ impl Panel<'_> {
                 "Wait · Enter",
                 false,
             );
-            if let Some(&id) = p
-                .spells
-                .iter()
-                .find(|id| rules.spells[id].effect == Magic::Awaken)
-            {
+            if let Some(&id) = p.spells.iter().find(|id| {
+                s.original
+                    .script(scripts::Owner::Cast(**id))
+                    .actions
+                    .values()
+                    .any(|a| {
+                        matches!(
+                            a,
+                            scripts::Action::Magic(crate::rpg_rules::magic::SpellEffect::Member(
+                                crate::rpg_rules::magic::MemberSpell::Wake
+                            ))
+                        )
+                    })
+            }) {
                 self.button(
                     rect(r.cx() + 11., r.cy() + 8., 154., 44.),
                     Action::Game(A::Spell(id)),
@@ -578,7 +598,9 @@ impl Panel<'_> {
             Some(A::Bag) => {
                 for (&id, &n) in &p.inventory {
                     let i = &rules.items[&id];
-                    let action = if p.torch == Some(id) {
+                    let action = if s.original.scripts.items.contains_key(&id) {
+                        "Use"
+                    } else if p.torch == Some(id) {
                         "Put out"
                     } else if i.kind == ItemKind::Torch {
                         "Light"
@@ -611,30 +633,23 @@ impl Panel<'_> {
             Some(A::Spells) => {
                 for &id in p.companions.get(&a.caster).map_or(&p.spells, |c| &c.spells) {
                     let spell = &rules.spells[&id];
-                    let mut info = format!(
+                    let info = format!(
                         "{}   ·   {} MP   ·   Lv {}",
-                        spell.effect.label(),
+                        s.original.aim(id).label(),
                         spell.mana,
                         spell.level
                     );
-                    if !matches!(spell.effect, Magic::Unlock | Magic::Recall) {
-                        info.push_str(&format!("   ·   {}", spell.power));
-                    }
                     entries.push((
                         spell.icon,
                         spell.name.clone(),
                         info,
                         Some((
-                            if super::super::magic::aimed(spell.effect) {
+                            if s.original.aimed(id) {
                                 A::Aim(id)
                             } else {
                                 A::Spell(id)
                             },
-                            if super::super::magic::aimed(spell.effect) {
-                                "Aim"
-                            } else {
-                                "Cast"
-                            },
+                            if s.original.aimed(id) { "Aim" } else { "Cast" },
                         )),
                     ));
                 }
@@ -839,7 +854,15 @@ fn project(view: &View<'_>, r: Rect, p: Point, height: f32) -> Option<[f32; 2]> 
     )
 }
 impl Panel<'_> {
-    pub(super) fn aim(&mut self, view: &View<'_>, r: Rect, id: u32, at: Point, targets: &[Point]) {
+    pub(super) fn aim(
+        &mut self,
+        view: &View<'_>,
+        r: Rect,
+        id: u32,
+        at: Point,
+        targets: &[Point],
+        (radius, wall): (u32, bool),
+    ) {
         self.hits.clear();
         let spell = &view.rules.spells[&id];
         let here = view.camera.point();
@@ -872,19 +895,11 @@ impl Panel<'_> {
             }
             self.hit(marker, Action::Game(A::Choose(p)), "Select target");
         }
-        let radius = spell.radius.min(8) as i32;
+        let radius = radius.min(32) as i32;
         if radius > 0 {
             let [dx, dz] = view.camera.forward();
             for x in -radius..=radius {
                 for z in -radius..=radius {
-                    let wall = matches!(
-                        spell.effect,
-                        Magic::Fire
-                            | Magic::Energy
-                            | Magic::Venom
-                            | Magic::Slumber
-                            | Magic::Barrier
-                    );
                     if (wall && (if dx.abs() > dz.abs() { x != 0 } else { z != 0 }))
                         || x.abs() + z.abs() > radius
                     {
@@ -925,7 +940,7 @@ impl Panel<'_> {
             &format!(
                 "{name}  ·  {} steps  ·  radius {}",
                 super::super::party::distance(at, here),
-                spell.radius
+                radius
             ),
             rect(x + 66., y + 32., w - 80., 22.),
             15.,

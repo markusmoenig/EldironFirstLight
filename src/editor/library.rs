@@ -94,7 +94,7 @@ pub enum Prop {
     Model,
     Price,
     Power,
-    Effect,
+    Range,
     Mana,
     Level,
     Count,
@@ -225,7 +225,7 @@ impl Book {
             Tab::Spells => {
                 let s = r.spells.get_mut(&self.id).unwrap();
                 match prop {
-                    Effect => s.effect = next(Magic::ALL, s.effect, d),
+                    Range => s.range = adjust(if s.range == 0 { 2 } else { s.range }, 1, 32),
                     Power => s.power = adjust(s.power, 1, 999),
                     Mana => s.mana = adjust(s.mana, 0, 999),
                     Level => s.level = adjust(s.level, 1, 5),
@@ -431,7 +431,24 @@ impl Editor {
                         }
                         book.slot = None;
                     }
-                    Adjust(prop, d) => book.change(r, prop, d),
+                    Adjust(prop, d) => {
+                        if tab == Items
+                            && prop == Prop::Kind
+                            && self.state.project.scripts.items.get(&id).is_some_and(|s| {
+                                s.actions.values().any(|a| *a == scripts::Action::BuiltIn)
+                            })
+                            && matches!(
+                                next(ItemKind::ALL, r.items[&id].kind, d),
+                                ItemKind::Key | ItemKind::Misc
+                            )
+                        {
+                            self.message(
+                                "Remove Built-in effect from On Use before changing the item type",
+                            );
+                        } else {
+                            book.change(r, prop, d)
+                        }
+                    }
                     Toggle(spell) => {
                         let a = r.actors.get_mut(&id).unwrap();
                         if !a.spells.remove(&spell) {
@@ -513,7 +530,12 @@ impl Editor {
                                 draft.spells.remove(&id);
                             }
                         }
-                        if draft.valid() {
+                        let mut scripts = self.state.project.scripts.clone();
+                        if let Some(owner) = scripts::Owner::from_book(book) {
+                            scripts.map(owner).remove(&id);
+                        }
+                        if draft.valid() && scripts.valid(&draft) {
+                            self.state.project.scripts = scripts;
                             *r = draft;
                             book.id = 0;
                             book.scroll = 0.;
@@ -653,6 +675,17 @@ impl Editor {
                                 }
                             }
                             r.behaviors.insert(key, event);
+                        }
+                        if let Some(owner) = scripts::Owner::from_book(book) {
+                            if copy {
+                                self.state.project.scripts.duplicate(owner, new);
+                            } else if tab == Spells {
+                                self.state
+                                    .project
+                                    .scripts
+                                    .spells
+                                    .insert(new, Default::default());
+                            }
                         }
                         book.select(new, r, &self.lib);
                         book.ensure_event(r);
@@ -835,6 +868,10 @@ impl Editor {
             a.name = format!("{} variant", a.name);
             r.items.insert(id, a);
             behavior.owner = Some(Owner::Item(id));
+            self.state
+                .project
+                .scripts
+                .duplicate(scripts::Owner::Use(source), id);
             for step in behavior
                 .events
                 .values_mut()

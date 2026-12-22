@@ -278,8 +278,9 @@ impl Room {
                 at,
             } => {
                 let r = &e.state.project.rules;
-                let magic = r.spells.get(&spell).ok_or("Unknown spell")?;
-                if super::magic::aimed(magic.effect) && !e.spell_targets(spell).contains(&at) {
+                r.spells.get(&spell).ok_or("Unknown spell")?;
+                let aimed = e.state.project.aimed(spell);
+                if aimed && !e.spell_targets(spell).contains(&at) {
                     return Err("Invalid target".into());
                 }
                 let s = e.playing.as_mut().unwrap();
@@ -291,7 +292,7 @@ impl Room {
                 }
                 s.adventure.caster = caster;
                 s.adventure.recipient = recipient;
-                if super::magic::aimed(magic.effect) {
+                if aimed {
                     e.cast_at(spell, at)
                 } else {
                     e.play_cmd(Cmd::Spell(spell))
@@ -304,7 +305,7 @@ impl Room {
                     .rules
                     .spells
                     .get(&id)
-                    .is_some_and(|s| super::magic::aimed(s.effect))
+                    .is_some_and(|_| e.state.project.aimed(id))
                     || !e.spell_targets(id).contains(&p)
                 {
                     return Err("Invalid target".into());

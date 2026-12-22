@@ -120,6 +120,32 @@ Choose **Items**, select an item and click an empty floor tile in Plan or 3D. It
 
 Open **Bag** with **I** in Play. Equip a weapon, a shield, body armor and a head covering. Click **Remove** to unequip. Food and healing potions restore HP. Mana potions restore MP. A light source burns for the number of steps you set. Keys and miscellaneous items can be checked or consumed by a graph. A nearby **On Use Item** event gets the first chance to handle an item.
 
+## Script an item
+
+Choose **Items → Red potion → Details → On Use · Graph**. Select **Built-in effect**, then add **Show dialogue** from the node library. Type “The pain fades.” and choose **Apply**. Give a potion to the Traveller, take some damage and use the potion from **Bag**. The potion heals once and the message appears.
+
+<Screenshot file="on-use.png" alt="The Red potion runs its built-in effect, then shows a line of dialogue." />
+
+**On Use** belongs to the item in the bag. A nearby object’s **On Use Item** gets first choice, for example when using a key at a locked door. **Shared events** still controls picking up or interacting with an item in the world.
+
+Food and potions spend one unit on a successful custom path. Keep **Built-in effect** to use the normal action and its cost. Remove it to replace the action. Keys and miscellaneous items start with an empty graph. Use **Take item** if the key should disappear.
+
+## Edit a spell graph
+
+1. Open **Spells → Fireball → Details → On Cast · Graph**. Select **Damage area**. Click **Damage** or **Radius** to type a value.
+2. With that card selected, choose **Frighten enemies**. Set **Turns** to 3 and **Radius** to 2. Both actions use the same point of impact.
+3. Choose **Apply**. [Teach Fireball to the Traveller and aim it in the Crypt](#aim-a-spell). The two actions cost one cast.
+
+<Screenshot file="on-cast.png" alt="Fireball deals seven damage in a radius of two, then frightens enemies for three turns." />
+
+**Duplicate** makes an independent copy. **+ New** starts a spell with an empty **On Cast** graph. Select the entry card and click **Target** to cycle through **Immediate**, **Party member**, **Enemy** and **Map tile**. The library shows the actions available for that target. A spell needs a connected action to work.
+
+<Screenshot file="cast-presets.png" alt="The On Cast entry card shows the Enemy target and arrows for browsing spell presets." />
+
+To start from a preset, use the arrows and choose **Replace with preset**. This changes the draft’s target, actions, mana cost, minimum level and range. It keeps the spell’s name, art and ingredients. **Undo** restores the previous draft. The top **Cancel** button leaves the project unchanged.
+
+For a conditional spell, connect **Has item** to the entry card. Choose a rune stone, connect **Yes** to **Heal target** and **No** to **Cancel**. Set the target to **Party member** before adding the heal. Click **Cancel** on the canvas to enter a reason. The item check alone leaves the rune in the bag. Add it under **Reagents** to consume it on success.
+
 ## Make a spell that consumes an item
 
 <Screenshot file="spells.png" alt="Draw mana restores six MP and consumes one rune stone." />
@@ -160,7 +186,7 @@ Select a library entry. Open **Rules** below **Map** and choose **Details**. The
 
 - **Actors** lets you filter the library by map. Set alignment, group size, gold and an item drop with a minimum and maximum count. Give a skill a name and a starting rank. Use the same name in a **Property test** with **Skill** selected. In Play, the Journal lists skills, conditions and recruits. Spend level-up points in the Bag.
 - **Items** sets reach, named appearances and frame playback. Save the current art with **New appearance**, pick different artwork and save it under another name. Cycle with **Use appearance**. On a light source, choose lit and spent artwork. Light it, drop it on an empty floor and pick it up with **F**. The remaining fuel travels with that lamp. **Put out** saves the rest for later.
-- **Spells** sets range, area, duration and a named destination. **Fireball** damages nearby actors within sight of the impact. Try a barrier, dispel it, or summon a guardian. Blink needs open space. Ascend and Descend need a walkable landing on the adjacent storey. Pin a spell in the spellbook to use keys **1–8**. Empty slots leave the style shortcuts available.
+- **Spells** sets range and casting costs. Select each action in **On Cast** to set its damage, radius or duration. **Rules → Details** supplies map settings such as wall width, guardian and travel destination. Wind Gust pushes a dropped item one tile if the next tile is clear. **Fireball** damages nearby actors within sight of the impact. Try a barrier, dispel it, or summon a guardian. Blink needs open space. Ascend and Descend need a walkable landing on the adjacent storey. Pin a spell in the spellbook to use keys **1–8**. Empty slots leave the style shortcuts available.
 
 ## Grow and craft
 

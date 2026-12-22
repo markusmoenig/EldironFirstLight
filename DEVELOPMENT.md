@@ -79,6 +79,10 @@ Run `cargo test --locked --lib perspective -- --include-ignored` on a GPU to che
 
 ### Graphs and rendering
 
+[Spell and item scripts](src/editor/scripts.rs) extend the native event wire format with typed activation nodes. The project stores edits by definition ID. Untouched spells resolve to a starting graph from the First Light catalog. Keep brush IDs independent of RPGCore preset order. The implicit root is node zero. Only the authoring draft uses a temporary behavior to reuse text and property editing.
+
+[Activation](src/editor/activation.rs) uses RPGCore’s shared draft, magic and payment modules. Encounter Cast cards use Rules::execute_with_cast so a cancelled outer event cannot leak an inner cast. The embedded source matches [RPGCore `4e7c2a7`](https://github.com/markusmoenig/RPGCore/commit/4e7c2a7f5b52c46304c22b7ba4e8d34d5f17efdd). Run the tests in [tests/spells.rs](src/editor/tests/spells.rs) and refresh the library captures when changing the inspector or node vocabulary.
+
 Each behavior maps a trigger to one graph. Node zero is the entry point in each graph. Address a step by behavior ID, trigger and local node ID. The [Events sidebar](src/editor/events.rs) and [graph editor](src/editor/graph.rs) operate on the same steps. Test the round trip with `cargo test --lib sidebar_event`. First Light development projects that used multiple entry cards on one canvas need to be recreated.
 
 The [encounter adapter](src/editor/encounter.rs) binds stable placement IDs to reusable events. Only Play owns player and fixture state. Test the encounter with `cargo test --lib crypt` and capture its inspector and Play view with `cargo test --lib render_crypt_encounter -- --ignored`.

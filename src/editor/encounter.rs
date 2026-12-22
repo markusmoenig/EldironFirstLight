@@ -453,6 +453,8 @@ pub(super) enum Field {
     Setting(graph::Setting),
     Amount(library::Prop, i32),
     GraphAmount(bool, i32),
+    Parameter(usize, i32),
+    CancelMessage(u32),
     Operand(u32, Trigger, u32),
     Actor(u32),
     Item(u32),
@@ -534,7 +536,10 @@ impl Field {
             Appearance::MAX_NAME
         } else if matches!(self, Self::Dialogue(..)) {
             512
-        } else if matches!(self, Self::Operand(..) | Self::Setting(_) | Self::Setup(_)) {
+        } else if matches!(
+            self,
+            Self::CancelMessage(..) | Self::Operand(..) | Self::Setting(_) | Self::Setup(_)
+        ) {
             54
         } else {
             20
@@ -574,6 +579,12 @@ impl Editor {
             }
             return;
         }
+        if let Field::CancelMessage(id) = field {
+            if let Some(g) = self.graph.as_mut() {
+                g.cancel_message(id, value);
+            }
+            return;
+        }
         if let Field::Setup(k) = field
             && (!value.is_empty() || k == setup::Edit::Search)
         {
@@ -587,6 +598,12 @@ impl Editor {
             && let Some(g) = &mut self.graph
         {
             g.configure(k, 0, Some(value));
+            return;
+        }
+        if let Field::Parameter(index, old) = field {
+            if let Ok(n) = value.parse::<i32>() {
+                self.graph_command(graph::Command::Parameter(index, n.saturating_sub(old)))
+            }
             return;
         }
         if matches!(field, Field::Amount(..) | Field::GraphAmount(..)) {

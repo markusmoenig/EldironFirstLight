@@ -1,4 +1,6 @@
+use super::scripts::{self, Action as Card, Owner, Script};
 use super::*;
+use crate::rpg_rules::magic::{Aim, Preset};
 use crate::rpg_rules::{
     behavior::{self, Output, OutputPort},
     encounter::{Behavior, EventGraph, Id, Kind as Op, Operation, Rules, Step, Trigger},
@@ -7,6 +9,11 @@ use crate::rpg_rules::{
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Command {
     Open(Trigger, Id),
+    Activation,
+    Aim,
+    Parameter(usize, i32),
+    Preset(i32),
+    LoadPreset,
     CopyEvent,
     PasteEvent,
     Apply,
@@ -35,6 +42,7 @@ pub(super) enum Command {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Kind {
+    Action(Card),
     Op(Op),
     Say,
     Check,
@@ -48,6 +56,7 @@ pub(super) enum Kind {
 impl Kind {
     pub fn label(self) -> &'static str {
         match self {
+            Self::Action(a) => a.label(),
             Self::Op(op) => op.label(),
             Self::Say => "Say",
             Self::Check => "Has item",
@@ -84,10 +93,14 @@ impl Kind {
 
 #[derive(Clone)]
 struct Draft {
+    actions: BTreeMap<Id, Card>,
+    aim: Aim,
     rules: Rules,
     id: Id,
 }
 pub(super) struct Graph {
+    pub owner: Option<Owner>,
+    pub preset: usize,
     pub live: Option<Point>,
     pub placement: Id,
     pub options: bool,
@@ -114,6 +127,78 @@ pub(super) struct Graph {
 }
 
 impl Graph {
+    pub fn supports(&self, k: Kind) -> bool {
+        if let Some(Owner::Use(id)) = self.owner
+            && k == Kind::Action(Card::BuiltIn)
+        {
+            use crate::rpg_rules::encounter::ItemKind;
+            return !matches!(self.rules().items[&id].kind, ItemKind::Key | ItemKind::Misc);
+        }
+        k.available(self.rules(), self.door)
+    }
+    pub fn aim(&self) -> Aim {
+        self.draft.aim
+    }
+    pub fn cancel_message(&mut self, node: Id, message: &str) {
+        self.editable();
+        self.event_mut().settings.entry(node).or_default().name = message.to_owned();
+    }
+    pub fn action(&self, id: Id) -> Option<Card> {
+        self.draft.actions.get(&id).copied()
+    }
+    pub fn ids(&self) -> impl Iterator<Item = Id> + '_ {
+        self.event()
+            .nodes
+            .keys()
+            .chain(self.draft.actions.keys())
+            .copied()
+    }
+    pub fn outputs(&self, id: Id) -> &'static [Output] {
+        if self.action(id) == Some(Card::Cancel) {
+            &[]
+        } else {
+            self.event().outputs(id)
+        }
+    }
+    pub fn label(&self) -> &'static str {
+        self.owner.map_or(self.trigger.label(), Owner::label)
+    }
+    pub fn kind(&self, id: Id) -> Option<Kind> {
+        self.action(id)
+            .map(Kind::Action)
+            .or_else(|| self.event().nodes.get(&id).map(Kind::of))
+    }
+    fn script(&self) -> Script {
+        Script {
+            aim: self.aim(),
+            event: self.event().clone(),
+            actions: self.draft.actions.clone(),
+        }
+    }
+    fn replace_script(&mut self, s: Script) {
+        self.draft.actions = s.actions;
+        self.draft.aim = s.aim;
+        *self.event_mut() = s.event;
+        let last = self.ids().max().unwrap_or(0);
+        self.next = last.saturating_add(1);
+        self.focus = 0;
+        self.pending = None;
+        self.scroll = 0.;
+        if !self.event().positions.contains_key(&0)
+            || self
+                .ids()
+                .any(|id| !self.event().positions.contains_key(&id))
+        {
+            self.arrange();
+        }
+        self.fit()
+    }
+    pub fn presets() -> impl Iterator<Item = Preset> {
+        Preset::ALL.iter().copied()
+    }
+    pub fn selected_preset(&self) -> Preset {
+        Self::presets().nth(self.preset).unwrap()
+    }
     pub fn rules(&self) -> &Rules {
         &self.draft.rules
     }
@@ -157,6 +242,8 @@ impl Graph {
         };
         if let Some(d) = from.pop() {
             to.push(std::mem::replace(&mut self.draft, d));
+            let last = self.ids().max().unwrap_or(0);
+            self.next = self.next.max(last.saturating_add(1));
         }
         self.focus = 0;
         self.pending = None;
@@ -176,7 +263,14 @@ impl Graph {
             placement: 1,
             options: false,
             trace: vec![],
-            draft: Draft { rules, id },
+            draft: Draft {
+                rules,
+                id,
+                actions: Default::default(),
+                aim: Aim::Immediate,
+            },
+            owner: None,
+            preset: 0,
             library: None,
             original: id,
             shared: true,
@@ -244,7 +338,7 @@ impl Graph {
     }
 
     fn arrange(&mut self) {
-        let event = self.event_mut();
+        let event = self.event();
         let mut positions = BTreeMap::<Id, [i32; 2]>::new();
         let mut queue = std::collections::VecDeque::from([(0, 0)]);
         let mut columns = BTreeMap::<i32, Vec<Id>>::new();
@@ -260,7 +354,7 @@ impl Graph {
                 }
             }
         }
-        for &id in event.nodes.keys().filter(|id| !seen.contains(id)) {
+        for id in self.ids().filter(|id| !seen.contains(id)) {
             columns.entry(0).or_default().push(id);
         }
         for (x, ids) in columns {
@@ -279,7 +373,7 @@ impl Graph {
                 positions.insert(id, [x * 266, y]);
             }
         }
-        event.positions = positions;
+        self.event_mut().positions = positions;
     }
     pub fn card(&self, id: Id) -> Rect {
         let [x, y] = self.event().positions[&id];
@@ -334,36 +428,45 @@ impl Graph {
 
     fn add(&mut self, kind: Kind) {
         let item = self.rules().items.keys().next().copied();
+        if let Some(owner) = self.owner {
+            if !scripts::choices(owner, self.aim()).contains(&kind) || !self.supports(kind) {
+                return;
+            }
+        } else if matches!(kind, Kind::Action(_)) {
+            return;
+        }
         let step = match kind {
+            Kind::Action(_) => None,
+
             Kind::Op(op) => {
                 let Some(s) = self.operation(op) else {
                     self.issue = Some("Add an item or spell to the library first");
                     return;
                 };
-                s
+                Some(s)
             }
-            Kind::Say => Step::Say("Hello.".into()),
+            Kind::Say => Some(Step::Say("Hello.".into())),
             Kind::Cast => {
                 let Some(&spell) = self.rules().spells.keys().next() else {
                     return;
                 };
-                Step::Cast { spell }
+                Some(Step::Cast { spell })
             }
             Kind::Give | Kind::Take | Kind::Check => {
                 let Some(item) = item else {
                     self.issue = Some("This project has no items");
                     return;
                 };
-                if kind == Kind::Give {
+                Some(if kind == Kind::Give {
                     Step::GiveItem { item, count: 1 }
                 } else if kind == Kind::Take {
                     Step::TakeItem { item }
                 } else {
                     Step::HasItem { item }
-                }
+                })
             }
-            Kind::Drain => Step::DrainHealth { amount: 1 },
-            Kind::Unlock => Step::Unlock,
+            Kind::Drain => Some(Step::DrainHealth { amount: 1 }),
+            Kind::Unlock => Some(Step::Unlock),
         };
         let id = self.next;
         let Some(next) = id.checked_add(1) else {
@@ -377,13 +480,16 @@ impl Graph {
                 node: self.focus,
                 output: Output::Next,
             };
-            (self.event().outputs(self.focus) == [Output::Next]
+            (self.outputs(self.focus) == [Output::Next]
                 && behavior::wire(&self.event().wires, port).is_none())
             .then_some(port)
         });
         let origin = from.map_or(self.focus, |p| p.node);
         let [x, y] = self.event().positions[&origin];
         let mut pos = [x.saturating_add(266), y];
+        if let Kind::Action(a) = kind {
+            self.draft.actions.insert(id, a);
+        }
         let event = self.event_mut();
         while pos[1] < 100000
             && event
@@ -393,12 +499,15 @@ impl Graph {
         {
             pos[1] = pos[1].saturating_add(150);
         }
-        event.nodes.insert(id, step);
+        if let Some(step) = step {
+            event.nodes.insert(id, step);
+        }
         event.positions.insert(id, pos);
         if let Some(port) = from {
             let previous = behavior::wire(&event.wires, port);
             behavior::connect(&mut event.wires, port, id);
             if let Some(old) = previous
+                && kind != Kind::Action(Card::Cancel)
                 && event.outputs(id) == [Output::Next]
             {
                 behavior::connect(
@@ -439,12 +548,13 @@ impl Graph {
         e.nodes.remove(&id);
         e.positions.remove(&id);
         e.settings.remove(&id);
+        self.draft.actions.remove(&id);
         self.focus = 0;
         self.pending = None;
     }
 
     fn fork(&mut self) {
-        if self.forked() {
+        if self.owner.is_some() || self.forked() {
             return;
         }
         let Some(id) = self
@@ -490,6 +600,40 @@ impl Graph {
 impl Editor {
     pub(super) fn graph_command(&mut self, cmd: Command) {
         use self::Command::*;
+        if cmd == Activation {
+            let Some(book) = self.book else { return };
+            let Some(owner) = Owner::from_book(book) else {
+                return;
+            };
+            let project = &self.state.project;
+            let mut rules = project.rules.clone();
+            let script = project.script(owner);
+            // The graph editor routes native text and property controls through a
+            // temporary event. Only the typed script is written to the project.
+            rules.behaviors.insert(
+                0,
+                Behavior {
+                    owner: None,
+                    prompt: book.tab.entry(&project.rules, book.id).0.to_owned(),
+                    speaker: None,
+                    events: BTreeMap::from([(Trigger::Interact, EventGraph::default())]),
+                },
+            );
+            let mut graph = Graph::new(
+                rules,
+                0,
+                Trigger::Interact,
+                false,
+                graph_area(self.canvas.screen),
+                vec![],
+            );
+            graph.owner = Some(owner);
+            graph.library = self.book.take();
+            graph.replace_script(script);
+            self.clear_keys();
+            self.graph = Some(graph);
+            return;
+        }
         if let Open(trigger, focus) = cmd {
             let Some((id, door)) = self.event_target() else {
                 return;
@@ -556,7 +700,61 @@ impl Editor {
             g.trace.clear();
         }
         match cmd {
-            Open(..) => (),
+            Open(..) | Activation => (),
+            Aim if matches!(g.owner, Some(Owner::Cast(_))) => {
+                g.editable();
+                g.draft.aim = g.aim().next();
+                g.scroll = 0.;
+            }
+            Aim => (),
+            Preset(d) => {
+                g.preset =
+                    (g.preset as i32 + d).rem_euclid(Graph::presets().count() as i32) as usize
+            }
+            LoadPreset => {
+                let Some(Owner::Cast(id)) = g.owner else {
+                    return;
+                };
+                let p = g.selected_preset();
+                let mut s = Script::preset(p.effect(), g.rules());
+                if p == crate::rpg_rules::magic::Preset::Ascend {
+                    s = Script::one(crate::rpg_rules::magic::Aim::Immediate, Card::Ascend);
+                }
+                if p == crate::rpg_rules::magic::Preset::Descend {
+                    s = Script::one(crate::rpg_rules::magic::Aim::Immediate, Card::Descend);
+                }
+                let spell = g.editable().spells.get_mut(&id).unwrap();
+                spell.mana = p.mana();
+                spell.level = p.level();
+                spell.range = p.effect().range().unwrap_or(6);
+                g.replace_script(s);
+            }
+            Parameter(i, d) => {
+                let Some(mut a) = g.action(g.focus) else {
+                    return;
+                };
+                if let Some((_, n, lo, hi)) = a.settings().get_mut(i) {
+                    **n = n.saturating_add_signed(d).clamp(*lo, *hi);
+                }
+                g.editable();
+                g.draft.actions.insert(g.focus, a);
+            }
+            CopyEvent if g.owner.is_some() => {
+                self.script_clip = Some(g.script());
+                g.issue = Some("Activation copied.");
+            }
+            PasteEvent if g.owner.is_some() => {
+                let Some(s) = self.script_clip.as_ref() else {
+                    g.issue = Some("Copy an On Use or On Cast graph first.");
+                    return;
+                };
+                if let Err(reason) = s.validate(g.owner.unwrap(), g.rules()) {
+                    g.issue = Some(reason);
+                    return;
+                }
+                g.editable();
+                g.replace_script(s.clone());
+            }
             CopyEvent => {
                 self.graph_clip = Some((g.trigger, g.event().clone()));
                 g.issue = Some("Event copied. Open another graph and choose Paste.");
@@ -618,6 +816,31 @@ impl Editor {
                 self.graph = None;
                 self.drag = None;
                 self.rule_text = None;
+                self.clear_keys();
+            }
+            Apply if g.owner.is_some() => {
+                let owner = g.owner.unwrap();
+                let script = g.script();
+                if let Err(reason) = script.validate(owner, g.rules()) {
+                    g.issue = Some(reason);
+                    return;
+                }
+                let book = g.library.unwrap();
+                let spell = g.rules().spells.get(&book.id).cloned();
+                self.begin();
+                if let Owner::Cast(id) = owner {
+                    self.state.project.rules.spells.insert(id, spell.unwrap());
+                }
+                self.state
+                    .project
+                    .scripts
+                    .map(owner)
+                    .insert(book.id, script);
+                self.book = Some(book);
+                self.graph = None;
+                self.drag = None;
+                self.rule_text = None;
+                self.commit();
                 self.clear_keys();
             }
             Apply => {
@@ -1037,7 +1260,7 @@ impl Graph {
         let Some(p) = self.rules().spawn() else {
             return;
         };
-        let mut world = live.map(|s| s.fixtures.clone()).unwrap_or_default();
+        let mut world = live.map(|s| (*s.fixtures).clone()).unwrap_or_default();
         let ctx = crate::rpg_rules::encounter::Context {
             minute,
             door: self.door,
@@ -1054,6 +1277,14 @@ impl Graph {
             let branch = self.event().outputs(node).len() == 2;
             if let Some(v) = force.filter(|_| branch) {
                 out = Output::branch(v);
+                continue;
+            }
+            if let Some(a) = self.action(node) {
+                if a == Card::Cancel {
+                    self.issue = Some("Cancelled. No cost or effects.");
+                    break;
+                }
+                out = Output::Next;
                 continue;
             }
             match self.rules().preview_step(

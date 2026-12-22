@@ -108,16 +108,87 @@ impl Editor {
                 let b = c.binding?;
                 let a = self.state.project.rules.behaviors[&b.behavior].speaker?;
                 (self.state.project.rules.actors[&a].profile.undead
-                    && p[0].abs_diff(here[0]) + p[1].abs_diff(here[1]) <= range.max(2)
+                    && p[0].abs_diff(here[0]) + p[1].abs_diff(here[1]) <= range
                     && self.clear_ray(here, p))
                 .then_some((p, b))
             })
             .collect()
     }
+    pub(super) fn gust_target(&self, at: Point) -> Option<Point> {
+        self.cells().get(&at)?.loose?;
+        let here = self.camera.point();
+        let q = [
+            at[0] + (at[0] - here[0]).signum(),
+            at[1] + (at[1] - here[1]).signum(),
+        ];
+        let c = self.cells().get(&q)?;
+        (self.passable(q)
+            && c.object.is_none()
+            && c.field.is_none()
+            && c.fixture.kind == setup::Type::None
+            && c.gate.is_none()
+            && c.light.is_none())
+        .then_some(q)
+    }
+    pub(super) fn push_loose(&mut self, from: Point, to: Point) {
+        let cells = self.cells_mut();
+        let src = cells.get_mut(&from).unwrap();
+        let Some(loose) = src.loose.take() else {
+            return;
+        };
+        let icon = src.object.take();
+        let light = if loose.lit { src.light.take() } else { None };
+        let dest = cells.get_mut(&to).unwrap();
+        dest.object = icon;
+        dest.loose = Some(loose);
+        dest.light = light;
+    }
     pub(super) fn valid_spell_target(&self, id: Id, at: Point) -> bool {
         let Some(s) = self.state.project.rules.spells.get(&id) else {
             return false;
         };
+        let script = self.state.project.script(scripts::Owner::Cast(id));
+        self.target_matches(&script, s, at)
+    }
+    fn target_matches(&self, script: &scripts::Script, s: &Spell, at: Point) -> bool {
+        use crate::rpg_rules::magic::Aim;
+        if script.actions.len() == 1
+            && script.actions.values().any(|a| {
+                matches!(
+                    a,
+                    scripts::Action::Magic(crate::rpg_rules::magic::SpellEffect::Wind)
+                )
+            })
+        {
+            return self.gust_target(at).is_some();
+        }
+        if script.aim == Aim::Enemy
+            && !self
+                .cells()
+                .get(&at)
+                .and_then(|c| c.binding)
+                .is_some_and(|b| {
+                    self.state.project.rules.behaviors[&b.behavior]
+                        .speaker
+                        .is_some()
+                })
+        {
+            return false;
+        }
+        if script.aim == Aim::Tile && !self.cells().contains_key(&at) {
+            return false;
+        }
+        // Branches can have different target requirements. Recheck the
+        // actual effect on the chosen path before committing it.
+        if script.event.nodes.is_empty()
+            && script.actions.len() == 1
+            && let Some(effect) = script.actions.values().next().and_then(|a| a.world(s))
+        {
+            return self.valid_effect_target(&effect, at);
+        }
+        true
+    }
+    pub(super) fn valid_effect_target(&self, s: &Spell, at: Point) -> bool {
         match s.effect {
             Magic::Blink => {
                 at != self.camera.point()
@@ -187,6 +258,9 @@ impl Editor {
     }
     pub(super) fn magic_effect(&mut self, id: Id, p: Point) {
         let s = self.state.project.rules.spells[&id].clone();
+        self.apply_magic(id, p, &s);
+    }
+    pub(super) fn apply_magic(&mut self, id: Id, p: Point, s: &Spell) {
         let duration = if s.duration == 0 { s.power } else { s.duration };
         match s.effect {
             Magic::Unseal => {
@@ -289,9 +363,10 @@ impl Editor {
             Magic::Reveal => {
                 let n = self
                     .cells()
-                    .values()
-                    .filter(|c| {
-                        matches!(c.fixture.kind, setup::Type::Trap | setup::Type::Secret)
+                    .iter()
+                    .filter(|(q, c)| {
+                        party::distance(self.camera.point(), **q) <= s.range
+                            && matches!(c.fixture.kind, setup::Type::Trap | setup::Type::Secret)
                             && !c.fixture.active
                     })
                     .count();
@@ -444,6 +519,15 @@ impl Editor {
         let here = self.camera.point();
         let level = self.camera.level;
         let session = self.playing.as_mut().unwrap();
+        let turn = u64::from(session.adventure.steps);
+        let timed = &mut session.adventure.timed;
+        if timed.ward_until != 0 && turn > timed.ward_until {
+            session.player.shield = 0;
+            timed.ward_until = 0;
+        }
+        if let Some((_, skip)) = &mut timed.haste {
+            *skip = !*skip;
+        }
         let mut hits = Vec::new();
         let mut allies = Vec::new();
         for (&p, c) in self.state.project.maps[self.state.map].layer(level) {
@@ -523,6 +607,16 @@ impl Editor {
             *v != 0
         };
         session.player.conditions.retain(decay);
+        if !session.player.conditions.contains_key(&Condition::Haste) {
+            session.adventure.timed.haste = None;
+        }
+        session
+            .adventure
+            .companion_conditions
+            .retain(|_, conditions| {
+                conditions.retain(decay);
+                !conditions.is_empty()
+            });
         for states in session.fixtures.conditions.values_mut() {
             states.retain(decay);
         }
@@ -588,33 +682,6 @@ impl Editor {
     }
 }
 
-pub(super) fn aimed(effect: Magic) -> bool {
-    use Magic::*;
-    matches!(
-        effect,
-        Strike
-            | Drain
-            | Sleep
-            | Poison
-            | Charm
-            | Fear
-            | Confuse
-            | Rat
-            | Blink
-            | Vanish
-            | Summon
-            | Mirror
-            | Energy
-            | Fire
-            | Barrier
-            | Venom
-            | Slumber
-            | Dispel
-            | Unlock
-            | Seal
-            | Unseal
-    )
-}
 impl Editor {
     pub(super) fn in_spell_range(&self, s: &Spell, p: Point) -> bool {
         let here = self.camera.point();
@@ -633,11 +700,12 @@ impl Editor {
             return vec![];
         };
         let here = self.camera.point();
+        let script = self.state.project.script(scripts::Owner::Cast(id));
         let mut v = self
             .cells()
             .keys()
             .copied()
-            .filter(|&p| self.in_spell_range(s, p) && self.valid_spell_target(id, p))
+            .filter(|&p| self.in_spell_range(s, p) && self.target_matches(&script, s, p))
             .collect::<Vec<_>>();
         v.sort_by_key(|&p| (super::party::distance(p, here), p));
         v

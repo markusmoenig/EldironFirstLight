@@ -473,6 +473,8 @@ pub struct Replacement {
 pub struct Project {
     pub perspective: Perspective,
     pub rules: Rules,
+    #[serde(skip_serializing_if = "super::scripts::Scripts::empty")]
+    pub scripts: super::scripts::Scripts,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub blocking: BTreeMap<BrushId, bool>,
     pub next_placement: u32,
@@ -495,6 +497,8 @@ struct ProjectFile {
     perspective: Perspective,
     #[serde(default = "super::encounter::starter_rules")]
     rules: Rules,
+    #[serde(default)]
+    scripts: super::scripts::Scripts,
     #[serde(default)]
     blocking: BTreeMap<BrushId, bool>,
     #[serde(default = "initial_placement")]
@@ -531,6 +535,7 @@ impl From<ProjectFile> for Project {
             maps,
             perspective: file.perspective,
             rules: file.rules,
+            scripts: file.scripts,
             blocking: file.blocking,
             next_placement: file.next_placement,
             clock: file.clock,
@@ -822,6 +827,7 @@ impl Project {
         Self {
             perspective: Perspective::default(),
             rules: super::encounter::starter_rules(),
+            scripts: Default::default(),
             blocking: BTreeMap::new(),
             next_placement: 6,
             clock: WorldClock::default(),

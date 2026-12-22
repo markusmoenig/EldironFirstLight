@@ -22,7 +22,7 @@ pub(super) struct Session {
     pub test: playtest::Test,
     pub adventure: adventure::Adventure,
     pub player: crate::rpg_rules::encounter::Player,
-    pub fixtures: crate::rpg_rules::encounter::Fixtures,
+    pub fixtures: crate::rpg_rules::shared::Shared<crate::rpg_rules::encounter::Fixtures>,
     pub editor: Scene,
     pub clock: WorldClock,
     pub doors: BTreeMap<usize, Doors>,

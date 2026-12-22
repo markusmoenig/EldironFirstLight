@@ -3,7 +3,7 @@ use super::super::{
     library::{ART, Book, Cmd as B, Prop, SPELLS, Section as S, Tab},
 };
 use super::*;
-use crate::rpg_rules::encounter::{ItemKind, Magic, Rules, Slot};
+use crate::rpg_rules::encounter::{ItemKind, Rules, Slot};
 impl Panel<'_> {
     pub(super) fn glyph(&mut self, lib: &Library, id: BrushId, r: Rect) {
         let uv = lib.symbol(id, lib.uv(id, 0));
@@ -536,6 +536,13 @@ impl Editor {
                 } else {
                     0.
                 };
+                ui.button(
+                    row(171. + offset),
+                    Action::Graph(super::super::graph::Command::Activation),
+                    "On Use   ·   Graph",
+                    true,
+                );
+                let offset = offset + 49.;
                 ui.title(row(171. + offset), "Used by");
                 let uses = rules
                     .actors
@@ -577,21 +584,39 @@ impl Editor {
             }
             Tab::Spells => {
                 let s = &rules.spells[&id];
-                ui.prop(edit, row(0.), Effect, "Effect", s.effect.label());
+                ui.button(
+                    row(0.),
+                    Action::Graph(super::super::graph::Command::Activation),
+                    "On Cast   ·   Graph",
+                    true,
+                );
+                ui.c.label(
+                    &format!("Target  ·  {}", self.state.project.aim(id).label()),
+                    row(36.),
+                    15.,
+                    MUTED,
+                );
                 ui.prop(edit, row(74.), Mana, "Mana cost", s.mana);
                 ui.prop(edit, row(116.), Level, "Min. level", s.level);
-                if !matches!(s.effect, Magic::Unlock | Magic::Recall) {
+                let project = &self.state.project;
+                if project.aimed(id) {
                     ui.prop(
                         edit,
                         row(158.),
-                        Power,
-                        if s.effect == Magic::Light {
-                            "Steps of light"
-                        } else {
-                            "Power"
-                        },
-                        s.power,
+                        Range,
+                        "Range",
+                        if s.range == 0 { 2 } else { s.range },
                     );
+                } else {
+                    let script = project.script(scripts::Owner::Cast(id));
+                    if let Some(a) = script.actions.values().next() {
+                        ui.c.label(
+                            &format!("{}  {}", a.label(), a.summary()),
+                            row(158.),
+                            15.,
+                            TEXT,
+                        );
+                    }
                 }
                 ui.title(row(215.), "Reagents");
                 ui.linked(

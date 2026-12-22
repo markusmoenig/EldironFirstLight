@@ -20,7 +20,7 @@ const captures = {
   render_feature_art: ['tiles', 'actors', 'items', 'spells', 'terrain', 'buildings', 'lighting', 'behavior'].map(name => 'feature-' + name),
   render_art_sets: ['artwork', 'art-first-light', 'art-classic'],
   render_desktop_menu: ['desktop-menu'],
-  render_libraries: ['actors', 'actor-art', 'actor-events', 'watch-graph', 'items', 'spells', 'tavern-trade', 'tavern-offer', 'tavern-shop', 'tavern-dialogue', 'spell-aim'],
+  render_libraries: ['actors', 'actor-art', 'actor-events', 'watch-graph', 'items', 'spells', 'on-use', 'on-cast', 'cast-presets', 'tavern-trade', 'tavern-offer', 'tavern-shop', 'tavern-dialogue', 'spell-aim'],
   render_event_graph: ['event-graph', 'vault-graph'],
   render_crypt_encounter: ['crypt-encounter', 'crypt-rules'],
   terrain_previews: ['valley', 'terrain-paint', 'under-bridge'],

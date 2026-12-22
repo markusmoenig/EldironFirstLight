@@ -131,7 +131,7 @@ impl Editor {
         session.adventure = saved.adventure;
         session.test.selected = None;
         session.player = saved.player;
-        session.fixtures = saved.fixtures;
+        session.fixtures = saved.fixtures.into();
         self.state.project = saved.project;
         self.state.map = saved.map;
         self.camera = saved.camera;

@@ -652,7 +652,12 @@ impl Editor {
                 );
             }
             if let Some((id, p, targets)) = aim {
-                ui.aim(&view, area, id, p, &targets);
+                let area_info = self
+                    .state
+                    .project
+                    .script(scripts::Owner::Cast(id))
+                    .area(&rules.spells[&id]);
+                ui.aim(&view, area, id, p, &targets, area_info);
                 return;
             }
             ui.magic_hud(&view, area, session);

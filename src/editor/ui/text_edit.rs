@@ -20,7 +20,7 @@ impl Editor {
                 Some(Actor(_)) => "Actor name",
                 Some(Item(_)) => "Item name",
                 Some(Spell(_)) => "Spell name",
-                Some(Amount(..) | GraphAmount(..)) => "Edit value",
+                Some(Amount(..) | GraphAmount(..) | Parameter(..)) => "Edit value",
                 Some(_) => "Edit text",
                 None if self.map_name.is_some() => "Map name",
                 None if self.number.is_some() => "Edit value",

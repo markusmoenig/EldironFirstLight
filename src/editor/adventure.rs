@@ -125,7 +125,12 @@ pub struct Adventure {
     started: BTreeSet<(u32, Level)>,
     #[serde(skip)]
     pub(super) rolling: bool,
-    seed: u32,
+    pub(super) seed: u32,
+    #[serde(default)]
+    pub(super) timed: crate::rpg_rules::magic::PartyMagic,
+    #[serde(default)]
+    pub(super) companion_conditions:
+        crate::rpg_rules::shared::Shared<BTreeMap<Id, BTreeMap<Condition, u32>>>,
 }
 impl Adventure {
     pub(super) fn speaker(&self, rules: &Rules) -> Option<Id> {
@@ -211,7 +216,7 @@ impl Session {
             || self.player.won
     }
 }
-fn error_message(e: Error, r: &Rules) -> String {
+pub(super) fn error_message(e: Error, r: &Rules) -> String {
     match e {
         Error::MissingItem(i) => return format!("You need {}", r.items[&i]),
         Error::Full => "Already at full health or mana",
@@ -315,10 +320,10 @@ impl Editor {
         };
         match cmd {
             Aim(id) => {
-                let Some(spell) = self.state.project.rules.spells.get(&id) else {
+                let Some(_) = self.state.project.rules.spells.get(&id) else {
                     return;
                 };
-                if !super::magic::aimed(spell.effect) {
+                if !self.state.project.aimed(id) {
                     self.play_cmd(Spell(id));
                     return;
                 }
@@ -671,11 +676,22 @@ impl Editor {
             let old = s.player.clone();
             let before_world = s.fixtures.clone();
             let old_hp = s.fixtures.hp.get(&b.placement).copied();
-            let result = rules.execute(b, req.trigger, &req.ctx, &mut s.fixtures, &mut s.player);
+            let result = if rules
+                .behaviors
+                .get(&b.behavior)
+                .and_then(|v| v.events.get(&req.trigger))
+                .is_some_and(|g| g.nodes.values().any(|n| matches!(n, Step::Cast { .. })))
+            {
+                self.scripted_event(&req)
+            } else {
+                rules
+                    .execute(b, req.trigger, &req.ctx, &mut s.fixtures, &mut s.player)
+                    .map_err(|e| error_message(e, rules))
+            };
             let mut report = match result {
                 Ok(r) => r,
                 Err(err) => {
-                    self.message(error_message(err, rules));
+                    self.message(err);
                     continue;
                 }
             };
@@ -964,14 +980,21 @@ impl Editor {
             self.event_at(p, b, Trigger::UseItem, Some(id));
             return;
         }
-        let s = self.playing.as_mut().unwrap();
-        let rules = &self.state.project.rules;
-        match rules.use_item(id, &mut s.player) {
-            Ok(text) => {
-                self.message(text);
-                self.process_events()
-            }
-            Err(err) => self.message(error_message(err, rules)),
+        if !self.state.project.scripts.items.contains_key(&id)
+            && self
+                .state
+                .project
+                .rules
+                .items
+                .get(&id)
+                .is_some_and(|i| matches!(i.kind, ItemKind::Key | ItemKind::Misc))
+        {
+            self.message("Face a suitable target");
+            return;
+        }
+        match self.run_activation(scripts::Owner::Use(id), 0, 0, self.camera.point()) {
+            Ok(()) => self.process_events(),
+            Err(reason) => self.message(reason),
         }
     }
     pub(super) fn cast(&mut self) {
@@ -980,107 +1003,50 @@ impl Editor {
         }
     }
     fn cast_spell(&mut self, id: Id) {
-        let range = self
-            .state
-            .project
-            .rules
-            .spells
-            .get(&id)
-            .map_or(2, |s| if s.range == 0 { 2 } else { s.range });
-        let p = if self.state.project.rules.spells.get(&id).is_some_and(|s| {
-            matches!(
-                s.effect,
-                Magic::Vanish
-                    | Magic::Summon
-                    | Magic::Mirror
-                    | Magic::Fire
-                    | Magic::Energy
-                    | Magic::Venom
-                    | Magic::Slumber
-                    | Magic::Barrier
-                    | Magic::Dispel
-            )
-        }) {
-            self.front()
-        } else {
-            self.ray_target(range).unwrap_or(self.camera.point())
+        let Some(s) = self.state.project.rules.spells.get(&id) else {
+            return;
         };
-        let p = if self
-            .state
-            .project
-            .rules
-            .spells
-            .get(&id)
-            .is_some_and(|s| s.effect == Magic::Blink)
-        {
-            self.landing(range).unwrap_or(self.camera.point())
-        } else {
-            p
-        };
+        let range = if s.range == 0 { 2 } else { s.range };
+        let p = match self.state.project.aim(id) {
+            crate::rpg_rules::magic::Aim::Tile => {
+                let actions = self.state.project.script(scripts::Owner::Cast(id)).actions;
+                if actions.values().any(|a| {
+                    matches!(
+                        a,
+                        scripts::Action::Magic(crate::rpg_rules::magic::SpellEffect::Blink)
+                    )
+                }) {
+                    self.landing(range)
+                } else if actions.values().any(|a| {
+                    matches!(
+                        a,
+                        scripts::Action::Magic(
+                            crate::rpg_rules::magic::SpellEffect::Unlock
+                                | crate::rpg_rules::magic::SpellEffect::Seal
+                                | crate::rpg_rules::magic::SpellEffect::Unseal
+                        )
+                    )
+                }) {
+                    self.ray_target(range)
+                } else {
+                    Some(self.front())
+                }
+            }
+            crate::rpg_rules::magic::Aim::Enemy => self.ray_target(range),
+            _ => None,
+        }
+        .unwrap_or(self.camera.point());
         self.cast_at(id, p);
     }
     pub(super) fn cast_at(&mut self, id: Id, p: Point) {
         let a = &mut self.playing.as_mut().unwrap().adventure;
-        let (caster, recipient) = (a.caster, a.recipient);
-        a.caster = 0;
-        a.recipient = 0;
-        let Some(spell) = self.state.project.rules.spells.get(&id) else {
-            return;
-        };
-        if !self.cells().contains_key(&p)
-            || (super::magic::aimed(spell.effect) && !self.in_spell_range(spell, p))
-        {
-            self.message("No target");
-            return;
-        }
-        let cell = self.cells().get(&p).copied().unwrap_or_default();
-        let door = cell.object.is_some_and(|b| self.lib.is_door(b));
-        if !self.valid_spell_target(id, p) {
-            self.message("No valid target in reach");
-            return;
-        }
-        let s = self.playing.as_mut().unwrap();
-        let rules = &self.state.project.rules;
-
-        match rules.cast_as(
-            id,
-            caster,
-            recipient,
-            &mut s.player,
-            &mut s.fixtures,
-            cell.binding,
-            door,
-        ) {
-            Ok(report) => {
-                if caster == 0 {
-                    s.adventure.motion = Some(direction::Motion::new(
-                        rules.actors[&s.player.actor].icon,
-                        direction::Act::Cast,
-                    ));
-                }
-                if caster != 0
-                    && let Some(actor) = rules.actors.get(&caster)
-                {
-                    s.adventure.companion_motion.insert(
-                        caster,
-                        direction::Motion::new(actor.icon, direction::Act::Cast),
-                    );
-                }
-                let strike = matches!(rules.spells[&id].effect, Magic::Strike | Magic::Drain);
-                if strike {
-                    s.adventure.bolt = Some((p, id, Instant::now()));
-                }
-                let revival = recipient == 0 && rules.spells[&id].effect == Magic::Revive;
-                self.apply_report(p, cell.binding, report);
-                if revival {
-                    self.broadcast(Trigger::Resurrection);
-                }
-                if strike && let Some(b) = cell.binding {
-                    self.after_attack(p, b)
-                }
-                self.process_events()
-            }
-            Err(err) => self.message(error_message(err, rules)),
+        let (caster, recipient) = (
+            std::mem::take(&mut a.caster),
+            std::mem::take(&mut a.recipient),
+        );
+        match self.run_activation(scripts::Owner::Cast(id), caster, recipient, p) {
+            Ok(()) => self.process_events(),
+            Err(reason) => self.message(reason),
         }
     }
     fn attack(&mut self) {
@@ -1313,9 +1279,10 @@ impl Editor {
             let id = b.placement;
             let flags = s.fixtures.conditions.get(&id);
             let has = |condition| flags.is_some_and(|m| m.contains_key(&condition));
-            if s.player.conditions.contains_key(&Condition::Frozen)
+            if u64::from(step) <= s.adventure.timed.stop_until
+                || s.player.conditions.contains_key(&Condition::Frozen)
                 || has(Condition::Sleep)
-                || (step % 2 == 0 && s.player.conditions.contains_key(&Condition::Haste))
+                || matches!(s.adventure.timed.haste, Some((_, true)))
             {
                 continue;
             }

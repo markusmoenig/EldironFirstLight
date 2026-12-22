@@ -4,6 +4,7 @@ mod authoring;
 mod gameplay;
 mod perspective;
 mod preview;
+mod spells;
 use crate::rpg_rules::encounter::Trigger::Interact;
 
 impl Editor {
@@ -2545,9 +2546,20 @@ fn shared_rule_fields_are_undoable_and_drive_play() {
     click_action(&mut e, Action::Book(B::Tab(Tab::Spells)));
     click_action(&mut e, Action::Book(B::Select(1)));
     click_action(&mut e, Action::Book(B::Adjust(Prop::Mana, -1)));
-    click_action(&mut e, Action::Book(B::Adjust(Prop::Power, -1)));
+    use graph::Command as G;
+    click_action(&mut e, Action::Graph(G::Activation));
+    click_action(&mut e, Action::Graph(G::Node(1)));
+    click_action(&mut e, Action::Graph(G::Parameter(0, -1)));
+    click_action(&mut e, Action::Graph(G::Apply));
+    assert_eq!(
+        e.state.project.script(scripts::Owner::Cast(1)).actions[&1],
+        scripts::Action::Heal(7)
+    );
     e.history(false);
-    assert_eq!(e.state.project.rules.spells[&1].power, 8);
+    assert_eq!(
+        e.state.project.script(scripts::Owner::Cast(1)).actions[&1],
+        scripts::Action::Heal(8)
+    );
     e.edit_rule(Field::Drain(3, Interact, 1), -1);
     let bytes = e.encode();
     e.load(&bytes).unwrap();
@@ -3005,6 +3017,35 @@ fn render_libraries() {
         e.book_cmd(library::Cmd::Tab(tab));
         e.book_cmd(library::Cmd::Select(id));
         capture(&mut e, name);
+        if tab == library::Tab::Spells || tab == library::Tab::Items {
+            use graph::{Command as G, Kind as K};
+            let cast = tab == library::Tab::Spells;
+            e.book_cmd(library::Cmd::Select(if cast { 100 } else { 5 }));
+            e.graph_command(G::Activation);
+            if cast {
+                capture(&mut e, "cast-presets");
+            }
+            e.graph_command(G::Node(1));
+            if cast {
+                e.graph_command(G::Add(K::Action(scripts::Action::Magic(
+                    crate::rpg_rules::magic::SpellEffect::Condition(
+                        crate::rpg_rules::magic::EnemySpell::Fear,
+                        2,
+                        3,
+                    ),
+                ))));
+                e.graph_command(G::Node(1));
+            } else {
+                e.graph_command(G::Add(K::Say));
+                e.commit_rule_text(
+                    encounter::Field::Dialogue(0, Interact, 2),
+                    "The pain fades.",
+                );
+            }
+            e.graph_command(G::Arrange);
+            capture(&mut e, if cast { "on-cast" } else { "on-use" });
+            e.graph_command(G::Cancel);
+        }
         if tab == library::Tab::Actors {
             e.book_cmd(library::Cmd::Section(library::Section::Art));
             capture(&mut e, "actor-art");

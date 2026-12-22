@@ -64,6 +64,14 @@ A chest with **Give item** in **On Interact** awards its stack once. For a repea
 
 See [Your first walk](./first-walk.md) for the Warden and the starter healing spell.
 
+## On Use and On Cast
+
+Open an item or spell in its library, then choose **On Use · Graph** or **On Cast · Graph** in **Details**. The **Cast spell** card in an encounter follows that same spell graph. [Edit Fireball or give a potion a second action](./libraries.md#edit-a-spell-graph).
+
+A **Cancel** card ends its branch and discards everything done on that path, even if the potion was already used or an earlier node dealt damage. A failed payment has the same result. Mana and ingredients are checked before the first action and again when the path finishes. A successful path pays once.
+
+**Run**, **Test Yes** and **Test No** highlight the route through the graph. Use Play to check the actual target, inventory, timing and map effects.
+
 ## When events run
 
 Each event saves its own cards, wires and layout. Select the **On Interact** entry card to set the prompt and speaker for the behavior. Scroll the **Node library** or use the arrows at its foot. Click a node to add it or drag it onto the canvas. Conditions appear as diamonds and actions as cards.

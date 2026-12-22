@@ -60,14 +60,22 @@ impl Editor {
                 .saturating_add(u32::from(a.attributes[0]) / 4);
             let heal = c.order == Order::Assist
                 && s.player.hp < crate::rpg_rules::actor::max_hp(s.player.xp) / 2
-                && c.spells
-                    .iter()
-                    .any(|i| rules.spells[i].effect == Magic::Heal);
-            let spell = c
-                .spells
-                .iter()
-                .copied()
-                .find(|i| rules.spells[i].effect == Magic::Heal);
+                && c.spells.iter().any(|i| {
+                    self.state
+                        .project
+                        .script(scripts::Owner::Cast(*i))
+                        .actions
+                        .values()
+                        .any(|a| matches!(a, scripts::Action::Heal(_)))
+                });
+            let spell = c.spells.iter().copied().find(|i| {
+                self.state
+                    .project
+                    .script(scripts::Owner::Cast(*i))
+                    .actions
+                    .values()
+                    .any(|a| matches!(a, scripts::Action::Heal(_)))
+            });
             let state = &mut self.playing.as_mut().unwrap().adventure;
             if let Some(old) = prior.filter(|&old| old != q) {
                 state.headings.insert(id, direction::towards(old, q));
@@ -173,24 +181,14 @@ impl Editor {
         id: Id,
         caster: Id,
         recipient: Id,
-        target: Option<Binding>,
-        door: bool,
-    ) -> Result<Report, Error> {
-        let s = self.playing.as_mut().unwrap();
-        let report = self.state.project.rules.cast_as(
-            id,
+        _target: Option<Binding>,
+        _door: bool,
+    ) -> Result<(), String> {
+        self.run_activation(
+            scripts::Owner::Cast(id),
             caster,
             recipient,
-            &mut s.player,
-            &mut s.fixtures,
-            target,
-            door,
-        )?;
-        if let Some(a) = self.state.project.rules.actors.get(&caster) {
-            s.adventure
-                .companion_motion
-                .insert(caster, direction::Motion::new(a.icon, direction::Act::Cast));
-        }
-        Ok(report)
+            self.camera.point(),
+        )
     }
 }

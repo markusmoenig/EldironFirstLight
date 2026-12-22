@@ -145,6 +145,7 @@ pub(super) enum Edit {
     Book,
     Range,
     Area,
+    SpellPower,
     Duration,
     Destination,
 }
@@ -427,7 +428,14 @@ impl Editor {
                         }
                         library::Tab::Spells => {
                             let s = &r.spells[&b.id];
-                            if s.effect == crate::rpg_rules::encounter::Magic::Summon {
+                            use super::scripts::{Action as Card, Owner};
+                            use crate::rpg_rules::magic::SpellEffect as Fx;
+                            let script = self.state.project.script(Owner::Cast(b.id));
+                            if script
+                                .actions
+                                .values()
+                                .any(|a| matches!(a, Card::Magic(Fx::Summon { .. })))
+                            {
                                 rows.push((
                                     Summon,
                                     "Guardian",
@@ -439,11 +447,36 @@ impl Editor {
                                         .into(),
                                 ));
                             }
-                            rows.extend([
-                                (Range, "Range", s.range.to_string()),
-                                (Area, "Blast radius", s.radius.to_string()),
-                                (Duration, "Effect steps", s.duration.to_string()),
-                                (
+                            if self.state.project.aimed(b.id) {
+                                rows.push((
+                                    Range,
+                                    "Range",
+                                    if s.range == 0 { 2 } else { s.range }.to_string(),
+                                ));
+                            }
+                            if script.area(s).1 {
+                                rows.push((Area, "Wall radius", s.radius.to_string()));
+                            }
+                            if script.actions.values().any(|a| {
+                                matches!(
+                                    a,
+                                    Card::Magic(
+                                        Fx::Member(crate::rpg_rules::magic::MemberSpell::Revive)
+                                            | Fx::Field(..)
+                                    )
+                                )
+                            }) {
+                                rows.push((SpellPower, "Power", s.power.to_string()));
+                            }
+                            if script
+                                .actions
+                                .values()
+                                .any(|a| matches!(a, Card::Magic(Fx::Haste | Fx::Expose(_))))
+                            {
+                                rows.push((Duration, "Effect steps", s.duration.to_string()));
+                            }
+                            if script.actions.values().any(|a| *a == Card::Travel) {
+                                rows.push((
                                     Destination,
                                     "Destination",
                                     r.catalogs
@@ -451,8 +484,8 @@ impl Editor {
                                         .get(&s.destination)
                                         .map_or("Entrance", |l| &l.name)
                                         .into(),
-                                ),
-                            ]);
+                                ));
+                            }
                         }
                     }
                 } else if let Some(cell) = self
@@ -893,8 +926,12 @@ impl Editor {
                                         r.catalogs.summon.insert(b.id, n);
                                     }
                                 }
-                                Range => s.range = amount(s.range, 32),
+                                Range => {
+                                    s.range =
+                                        amount(if s.range == 0 { 2 } else { s.range }, 32).max(1)
+                                }
                                 Area => s.radius = amount(s.radius, 8),
+                                SpellPower => s.power = amount(s.power, 999).max(1),
                                 Duration => s.duration = amount(s.duration, 999),
                                 Destination => {
                                     s.destination = shift(

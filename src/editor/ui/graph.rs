@@ -1,3 +1,4 @@
+use super::super::scripts;
 use super::super::{
     encounter::Field,
     graph::{Command as G, GROUPS, Graph, Kind, choices, graph_area, operands, text_field},
@@ -33,7 +34,7 @@ pub(super) fn tone(k: Option<Kind>) -> (Color, Color) {
         Some(Kind::Op(_)) => tone(Some(Kind::Say)),
         None => (rgb(0xffc976), rgb(0x51371d)),
         Some(Kind::Check) => (rgb(0xecc46d), rgb(0x3f341e)),
-        Some(Kind::Cast) => (rgb(0x84e4d2), rgb(0x234446)),
+        Some(Kind::Cast | Kind::Action(_)) => (rgb(0x84e4d2), rgb(0x234446)),
         Some(Kind::Give | Kind::Take) => (rgb(0x92cbee), rgb(0x24405a)),
         Some(Kind::Unlock) => tone(Some(Kind::Say)),
         Some(Kind::Drain) => (rgb(0xf3a893), rgb(0x542e2e)),
@@ -44,6 +45,7 @@ pub(super) fn tone(k: Option<Kind>) -> (Color, Color) {
 fn icon(kind: Kind) -> BrushId {
     match kind {
         Kind::Check | Kind::Unlock | Kind::Op(Op::Missing | Op::Used) => 480,
+        Kind::Action(a) => a.icon(),
         Kind::Cast | Kind::Op(Op::Teach) => 503,
         Kind::Drain | Kind::Op(Op::Damage) => 353,
         Kind::Give | Kind::Take | Kind::Op(Op::Gold | Op::Shop) => 443,
@@ -262,18 +264,24 @@ impl Panel<'_> {
         {
             wire(self.c, g.port(port), self.mouse, GOLD, z);
         }
-        for id in std::iter::once(0).chain(g.event().nodes.keys().copied()) {
+        for id in std::iter::once(0).chain(g.ids()) {
             let card = g.card(id);
             let clipped = card.intersect(g.area);
             if clipped.w <= 0. || clipped.h <= 0. {
                 continue;
             }
             let step = g.event().nodes.get(&id);
-            let kind = step.map(Kind::of);
+            let kind = g.kind(id);
             let (color, fill) = tone(kind);
             let active = id == g.focus || g.trace.contains(&id);
-            let label = kind.map_or(g.trigger.label(), title);
+            let label = kind.map_or(g.label(), title);
             let summary = match step {
+                None if g.action(id) == Some(scripts::Action::Cancel) => g
+                    .event()
+                    .settings
+                    .get(&id)
+                    .map_or_else(String::new, |s| s.name.clone()),
+                None if g.action(id).is_some() => g.action(id).unwrap().summary(),
                 None if g.trigger.watch() => watch_title(g),
                 None if g.trigger == crate::rpg_rules::encounter::Trigger::Interact => {
                     g.behavior().prompt.clone()
@@ -330,7 +338,7 @@ impl Panel<'_> {
                     }
                 }
             };
-            let branch = g.event().outputs(id).len() == 2;
+            let branch = g.outputs(id).len() == 2;
             let shape = if branch { diamond } else { bevel_card };
             let mut shadow = card;
             shadow.y += 4. * z;
@@ -473,7 +481,7 @@ impl Panel<'_> {
                     "Input",
                 );
             }
-            for &output in g.event().outputs(id) {
+            for &output in g.outputs(id) {
                 let port = OutputPort { node: id, output };
                 let [x, y] = g.port(port);
                 let tint = port_color(output);
@@ -527,7 +535,7 @@ impl Panel<'_> {
         );
         let id = g.focus;
         let step = g.event().nodes.get(&id);
-        let kind = step.map(Kind::of);
+        let kind = g.kind(id);
         let (tint, base) = tone(kind);
         self.c.gradient(row(125., 36.), base, dim(base, 0.46));
         self.c.fill(rect(x, 125., 2., 36.), tint);
@@ -538,7 +546,7 @@ impl Panel<'_> {
                 .ornament(rect(x + 8., 129., 21., 27.), rect(0., 64., 19., 24.), WHITE);
         }
         self.c.text(
-            kind.map_or(g.trigger.label(), title),
+            kind.map_or(g.label(), title),
             rect(x + 39., 125., 190., 36.),
             18.,
             Face::Title,
@@ -546,7 +554,78 @@ impl Panel<'_> {
             false,
         );
         match step {
-            None if g.trigger != crate::rpg_rules::encounter::Trigger::Interact => {
+            None if g.action(id) == Some(scripts::Action::Travel) => {
+                let location = g.event().settings.get(&id).map_or(0, |s| s.location);
+                let fallback = if matches!(g.owner, Some(scripts::Owner::Cast(_))) {
+                    "Spell destination"
+                } else {
+                    "Map entrance"
+                };
+                let dest = g
+                    .rules()
+                    .catalogs
+                    .locations
+                    .get(&location)
+                    .map_or(fallback, |v| v.name.as_str());
+                self.c.label("Destination", row(172., 28.), 16., MUTED);
+                self.graph_button(
+                    row(210., 40.),
+                    G::Set(super::super::graph::Setting::Location, 1),
+                    dest,
+                    false,
+                );
+            }
+            None if g.action(id) == Some(scripts::Action::Cancel) => {
+                self.c.label("Reason", row(177., 28.), 16., MUTED);
+                let message = g.event().settings.get(&id).map_or("", |s| s.name.as_str());
+                self.graph_field(row(213., 42.), Field::CancelMessage(id), message, editing);
+            }
+            None if g.action(id).is_some() => {
+                let mut a = g.action(id).unwrap();
+                let settings = a.settings();
+                if settings.is_empty() {
+                    self.c.label("No parameters", row(179., 32.), 16., MUTED);
+                }
+                for (i, (name, n, _, _)) in settings.into_iter().enumerate() {
+                    let y = 178. + i as f32 * 56.;
+                    self.c
+                        .text(name, rect(x, y, 80., 38.), 15., Face::Body, TEXT, false);
+                    self.graph_button(rect(x + 82., y, 34., 38.), G::Parameter(i, -1), "−", false);
+                    self.graph_field(
+                        rect(x + 120., y, 74., 38.),
+                        Field::Parameter(i, *n as i32),
+                        &n.to_string(),
+                        editing,
+                    );
+                    self.graph_button(rect(x + 198., y, 36., 38.), G::Parameter(i, 1), "+", false);
+                }
+            }
+            None if matches!(g.owner, Some(scripts::Owner::Cast(_))) => {
+                self.graph_button(
+                    row(174., 37.),
+                    G::Aim,
+                    &format!("Target  ·  {}", g.aim().label()),
+                    true,
+                );
+                self.c.label("Spell preset", row(227., 28.), 16., GOLD);
+                for (dx, d, label) in [(0., -1, "‹"), (197., 1, "›")] {
+                    self.graph_button(rect(x + dx, 259., 37., 36.), G::Preset(d), label, false);
+                }
+                self.c.label(
+                    g.selected_preset().name(),
+                    rect(x + 38., 259., 158., 36.),
+                    15.,
+                    TEXT,
+                );
+                self.graph_button(row(301., 37.), G::LoadPreset, "Replace with preset", false);
+                self.c
+                    .label("Replaces nodes, cost,", row(342., 24.), 14., MUTED);
+                self.c
+                    .label("level and range on Apply.", row(364., 24.), 14., MUTED);
+            }
+            None if g.owner.is_some()
+                || g.trigger != crate::rpg_rules::encounter::Trigger::Interact =>
+            {
                 self.c
                     .label("Connect the first step", row(176., 42.), 16., MUTED);
             }
@@ -581,7 +660,7 @@ impl Panel<'_> {
                 let spell = &g.rules().spells[spell];
                 self.graph_button(row(180., 41.), G::Spell, &spell.name, false);
                 self.c.label(
-                    &format!("{}  ·  {} MP", spell.effect.label(), spell.mana),
+                    &format!("On Cast  ·  {} MP", spell.mana),
                     row(226., 40.),
                     16.,
                     MUTED,
@@ -819,10 +898,17 @@ impl Editor {
         let list = rect(10., 125., 188., r.h - 178.);
         ui.c.clip = list;
         let mut y = list.y - g.scroll;
-        let all = (0..GROUPS.len())
-            .flat_map(choices)
-            .filter(|k| k.available(g.rules(), g.door) && k.allowed(g.trigger))
-            .collect::<Vec<_>>();
+        let all = if let Some(owner) = g.owner {
+            scripts::choices(owner, g.aim())
+                .into_iter()
+                .filter(|k| g.supports(*k))
+                .collect()
+        } else {
+            (0..GROUPS.len())
+                .flat_map(choices)
+                .filter(|k| k.available(g.rules(), g.door) && k.allowed(g.trigger))
+                .collect::<Vec<_>>()
+        };
         for (condition, name, tint) in [
             (true, "Conditions", rgb(0xe7c66d)),
             (false, "Actions", rgb(0xd8a7f5)),
@@ -904,7 +990,7 @@ impl Editor {
         let event = if g.trigger.watch() {
             watch_title(g)
         } else {
-            g.trigger.label().to_owned()
+            g.label().to_owned()
         };
         ui.c.text(
             &event,
@@ -923,9 +1009,9 @@ impl Editor {
         }
         let help = rect(x, g.area.bottom(), g.area.w, r.h - g.area.bottom());
         ui.panel(help);
-        let selected = g.event().nodes.get(&g.focus).map(Kind::of);
+        let selected = g.kind(g.focus);
         ui.c.text(
-            selected.map_or(g.trigger.label(), title),
+            selected.map_or(g.label(), title),
             rect(x + 16., help.y + 9., help.w - 340., 38.),
             20.,
             Face::Title,
@@ -963,6 +1049,23 @@ impl Editor {
 
         let hint = if g.pending.is_some() {
             "Choose the next card, add a step, or disconnect this output."
+        } else if g.owner.is_some() && g.focus == 0 {
+            "Choose a target and connect an action. A successful path pays once. Cancel discards the whole path."
+        } else if let Some(a) = g.action(g.focus) {
+            match a {
+                scripts::Action::Cancel => {
+                    "Stop here. Restore all earlier changes, including any built-in cost."
+                }
+                scripts::Action::BuiltIn => {
+                    "Run the normal item action and its cost once. Connect more steps to continue."
+                }
+                scripts::Action::Travel => {
+                    "Choose the destination under the spell’s settings. Entrance returns to the map start."
+                }
+                _ => {
+                    "Click a value to type it. Connect the output to run another action on the same target."
+                }
+            }
         } else {
             super::options::help(g)
         };
