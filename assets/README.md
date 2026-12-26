@@ -17,7 +17,7 @@ Select **Placement defaults** for the first room, **Needs review** for tentative
 
 ## Meaning and placement
 
-[brush-rules.json](brush-rules.json) assigns a starting placement type to a small set of numeric brush identities. Unlisted brushes have artwork only. The names are suggestions for the initial placement. Runtime state belongs to each placed object.
+[brush-rules.json](brush-rules.json) assigns a starting placement type to a small set of numeric brush identities. Unlisted brushes have artwork only. The names are suggestions for the initial placement. Runtime state belongs to each placed object. The editor treats `SolidProp` and `Chest` as blocking by default. A fireplace also emits light through its Lights catalog entry. [Tile settings](../docs/how-to/artwork.md#change-tile-blocking) can override these movement defaults.
 
 For example, brush 294 uses R17C9–R17C12 of the world sheet and defaults to a wall light. The torch and lava sequences match the old 3DStarter assignments. The proposed artwork inspector would store an override for a brush and frame in the project. Replacing a flame would update every torch using that artwork while keeping each torch's light settings. The multiplayer simulation can resolve placement defaults without decoding images.
 

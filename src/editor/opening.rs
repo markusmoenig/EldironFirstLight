@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Wing {
-    host: Point,
+    pub(super) host: Point,
     wall: Option<BrushId>,
     created: bool,
 }

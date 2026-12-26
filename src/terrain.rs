@@ -49,14 +49,19 @@ impl Terrain {
     pub fn patch(&self, [x, z]: Point) -> Patch {
         Patch([[x, z], [x + 1, z], [x, z + 1], [x + 1, z + 1]].map(|p| self.get(p)))
     }
-    pub fn average(&self, [x, z]: Point) -> f32 {
+    pub fn average(&self, [x, z]: Point, present: impl Fn(Point) -> bool) -> f32 {
         let mut sum = 0.;
+        let mut count = 0;
         for i in -1..=1 {
             for j in -1..=1 {
-                sum += self.get([x + i, z + j]);
+                let q = [x + i, z + j];
+                if present(q) {
+                    sum += self.get(q);
+                    count += 1;
+                }
             }
         }
-        sum / 9.
+        sum / count.max(1) as f32
     }
 }
 

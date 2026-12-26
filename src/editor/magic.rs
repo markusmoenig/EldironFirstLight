@@ -82,6 +82,7 @@ impl Editor {
                     && c.gate.is_none()
                     && c.field != Some(Magic::Barrier)
                     && m.ground(l.level, p).walkable()
+                    && !m.too_deep(l.level, p)
                     && m.cap(l.level, p, *c) - m.high(l.level, p, *c) >= HEADROOM
                     && !self.lib.tile_blocked(&self.state.project, c)
                     && c.object.is_none_or(|id| {

@@ -3,12 +3,15 @@ mod playtest;
 mod text_edit;
 use playtest::{Launch, Origin, PlayMode};
 mod art;
+mod bridge;
 mod building;
 mod ceiling;
 #[cfg(feature = "desktop")]
 mod checkpoint;
+mod construction;
 mod creator;
 mod direction;
+mod house;
 mod landscape;
 mod opening;
 #[cfg(feature = "desktop")]
@@ -46,6 +49,7 @@ mod travel;
 use travel::{Entry, MapAction, Scene, Session};
 mod ui;
 mod view;
+mod water;
 mod world;
 use super::{Brush, BrushId, Catalog, Placement};
 #[cfg(test)]
@@ -144,8 +148,10 @@ enum Action {
     Update(UpdateAction),
     Terrain,
     TerrainSetting(Adjust),
+    Water(water::Edit),
     Number(Number),
     Floor(FloorAction),
+    FloorIndicator,
     Host(Command),
     Mode(Mode),
     PreviewView(Perspective),
@@ -215,6 +221,8 @@ struct Library {
     groups: Vec<Group>,
     spell_icons: BTreeMap<u32, Rect>,
     classic: bool,
+    props: PropMode,
+    meshes: BTreeMap<BrushId, view::props::Mesh>,
     sheets: BTreeMap<BrushId, direction::Sheet>,
     pixels: RgbaImage,
 }
@@ -264,7 +272,7 @@ impl Library {
                 });
             }
         }
-        Self {
+        let mut lib = Self {
             catalog,
             indices,
             rules: crate::placement_defaults().unwrap(),
@@ -273,7 +281,11 @@ impl Library {
             sheets: Default::default(),
             pixels: art::atlas(false).clone(),
             classic: false,
-        }
+            props: PropMode::default(),
+            meshes: BTreeMap::new(),
+        };
+        lib.meshes = view::props::build(&lib);
+        lib
     }
     fn ground_brush(&self, id: BrushId) -> bool {
         matches!(self.brush(id).group.as_str(), "Surfaces" | "Water") && !self.is_wall(id)
@@ -340,6 +352,7 @@ impl Library {
     }
     fn apply_set(&mut self, project: &Project, c: &mut Canvas, classic: bool) {
         self.classic = classic;
+        self.props = project.props;
         c.mapping = None;
         c.poses = Default::default();
         self.sheets.clone_from(&project.sheets);
@@ -358,6 +371,7 @@ impl Library {
             }
             image::imageops::replace(&mut self.pixels, &img, uv.x as i64, uv.y as i64);
         }
+        self.meshes = view::props::build(self);
         self.spell_icons.clear();
         for (slot, (&id, bytes)) in project.rules.catalogs.icons.iter().enumerate() {
             let (x, y) = ((slot % 64) * 32, art::CUSTOM_Y as usize + (slot / 64) * 32);
@@ -414,6 +428,7 @@ enum Drag {
     Sculpt(Option<Point>, f32, Shape),
     TerrainSetting(Rect, Adjust),
     Build(Build, Point),
+    Structure(construction::PlanDrag),
     Walk(f32, f32),
     Stroke(Point),
     Room(Point),
@@ -431,6 +446,8 @@ enum Drag {
 }
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Number {
+    Water,
+    Pad,
     Height(Point),
     Coordinate(usize),
     LightRadius,
@@ -472,6 +489,9 @@ pub struct Editor {
     floor_page: building::FloorPage,
     ceiling_brush: ceiling::Brush,
     materials: materials::Materials,
+    water: Option<water::Draft>,
+    site: construction::Options,
+    site_preview: Option<construction::Preview>,
     sculpt: Sculpt,
     paint_radius: i32,
     direction: u8,
@@ -565,9 +585,12 @@ impl Editor {
             previous: None,
             entry: None,
             floor_panel: false,
-            floor_page: building::FloorPage::Floors,
+            floor_page: building::FloorPage::Tools,
             ceiling_brush: Default::default(),
             materials: Default::default(),
+            water: None,
+            site: Default::default(),
+            site_preview: None,
             sculpt: Sculpt::default(),
             paint_radius: 1,
             direction: 0,
@@ -716,6 +739,8 @@ impl Editor {
                     || !m.has_level(m.arrival.level)
                     || !m.clearance_ok()
                     || !m.valid_openings(valid)
+                    || !m.valid_sections(valid)
+                    || !m.valid_bridges(valid)
                     || m.storeys
                         .keys()
                         .any(|l| *l == 0 || l.unsigned_abs() > LIMIT as u16)
@@ -790,6 +815,12 @@ impl Editor {
         {
             return Err("Invalid map or brush".into());
         }
+        for map in &mut project.maps {
+            map.refill()?;
+        }
+        for map in &project.maps {
+            map.check_landings(project)?;
+        }
         for (&id, s) in &project.sheets {
             if !valid(id)
                 || !direction::actor(self.lib.brush(id))
@@ -826,6 +857,7 @@ impl Editor {
         let mut project: Project = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         self.validate_project(&mut project, false)?;
         self.graph_clip = None;
+        self.water = None;
         self.script_clip = None;
         self.landing_mark = None;
         self.clear_keys();
@@ -882,15 +914,19 @@ impl Editor {
         self.tool = Tool::Room;
     }
     fn sync_art(&mut self) {
-        let classic = self
+        let (classic, props) = self
             .draft
             .as_ref()
             .filter(|_| !matches!(self.drag, Some(Drag::Compare)))
-            .map_or(self.state.project.classic, |d| d.classic);
+            .map_or(
+                (self.state.project.classic, self.state.project.props),
+                |d| (d.classic, d.props),
+            );
         if self.lib.classic != classic {
             self.lib
                 .apply_set(&self.state.project, &mut self.canvas, classic);
         }
+        self.lib.props = props;
     }
     fn preview_frame(&self, time: f32) -> usize {
         if !self.animate {
@@ -1001,12 +1037,37 @@ impl Editor {
         if let Some(old) = self.before.take()
             && old.project != self.state.project
         {
+            if !self.map().valid_sections(|_| true) {
+                self.state = old;
+                self.camera.level = self.state.level;
+                self.message("Detach the roof before cutting the foundation");
+                return;
+            }
+            if !self.map().valid_bridges(|_| true) {
+                self.state = old;
+                self.camera.level = self.state.level;
+                self.message("Edit the deck and banks in Build → Bridges");
+                return;
+            }
             if !self.map().clearance_ok() {
                 self.state = old;
                 self.camera.level = self.state.level;
                 self.message("Too little headroom between floors");
                 return;
             }
+            if let Err(reason) = self.map_mut().refill().and_then(|_| {
+                self.state
+                    .project
+                    .maps
+                    .iter()
+                    .try_for_each(|m| m.check_landings(&self.state.project))
+            }) {
+                self.state = old;
+                self.camera.level = self.state.level;
+                self.message(reason);
+                return;
+            }
+            self.water = None;
             self.state.level = self.camera.level;
             self.undo.push(old);
             if self.undo.len() > 64 {
@@ -1019,6 +1080,7 @@ impl Editor {
         }
     }
     pub fn history(&mut self, redo: bool) {
+        self.water = None;
         if let Some(c) = &mut self.creator {
             self.rule_text = None;
             c.history(redo);
@@ -1066,6 +1128,7 @@ impl Editor {
             {
                 self.lib.apply(&state.project, &mut self.canvas);
             }
+            self.lib.props = state.project.props;
             to.push(std::mem::replace(&mut self.state, state));
             if let Some(b) = &mut self.book {
                 let old = b.id;
@@ -1101,8 +1164,11 @@ impl Editor {
         }
     }
     fn switch_map(&mut self, i: usize) {
+        self.water = None;
         self.clear_entry();
         self.state.map = i;
+        self.site_preview = None;
+        self.site = Default::default();
         self.ceiling_brush = ceiling::Brush::new(self.map());
         self.materials.clear_focus();
         self.corner = None;
@@ -1142,6 +1208,7 @@ impl Editor {
         self.zoom = 1.;
     }
     fn set_tool(&mut self, tool: Tool) {
+        self.water = None;
         if matches!(tool, Tool::Pick | Tool::Room)
             || self.book.is_some_and(|b| b.tab == library::Tab::Spells)
         {
@@ -1166,6 +1233,14 @@ impl Editor {
         self.light = Light::default();
     }
     fn select(&mut self, p: Point) {
+        if self.floor_panel && self.floor_page == building::FloorPage::Bridges {
+            self.materials.clear_focus();
+            self.selected = self.map().bridge_at(p).map(bridge::Bridge::anchor);
+            if let Some(b) = self.map().bridge_at(p) {
+                self.site.bridge = b.brush;
+            }
+            return;
+        }
         let p = opening::anchor(self.cells(), p);
         self.events.reset();
         self.events.layer = events::Layer::Object;
@@ -1273,9 +1348,13 @@ impl Editor {
             };
             p = face;
         }
-        let mut c = self.cells().get(&p).copied().unwrap_or_default();
+        let mut c = self
+            .cells()
+            .get(&p)
+            .copied()
+            .unwrap_or_else(|| self.map().building_cell(self.camera.level, p));
         if c.wing.is_some() {
-            self.message("Select the opening in Building to change its width");
+            self.message("Select the opening in Doors & arches to change its width");
             return;
         }
         let frame = c.facade.entrance.frame();
@@ -1285,7 +1364,7 @@ impl Editor {
         }
         if frame && self.tool != Tool::Erase && !self.lib.is_door(id) && !self.lib.ground_brush(id)
         {
-            self.message("Remove the frame in Building first");
+            self.message("Remove the frame in Doors & arches first");
             return;
         }
         if self.tool == Tool::Erase {
@@ -1293,14 +1372,26 @@ impl Editor {
                 self.cells_mut().insert(p, c);
                 return;
             }
+            if c.surface.incline.is_some() && c.object.is_none() {
+                self.message("Use Stairs & ramps to remove the whole flight");
+                return;
+            }
             if c.object.take().is_some() {
                 c.light = None;
             } else if c.wall.take().is_none() {
+                if self.camera.level == 0 && self.map().section(p).is_some() {
+                    self.message("Detach the roof before removing its floor");
+                    return;
+                }
                 self.cells_mut().remove(&p);
                 self.opened.remove(&(self.camera.level, p));
                 return;
             }
         } else if self.lib.is_wall(id) {
+            if c.occupied() || c.surface.incline.is_some() {
+                self.message("Clear the tile before painting a wall");
+                return;
+            }
             c.wall = Some(id);
             c.edges = Default::default();
             c.object = None;
@@ -1597,6 +1688,14 @@ impl Editor {
         if let Some(Drag::GraphWire(port)) = drag {
             self.graph_release(port);
         }
+        if let Some(Drag::Structure(grab)) = drag {
+            if self.hit().is_some_and(|h| h.action == Action::Plan)
+                && let Some(place) = grab.placement(self.map(), self.plan, self.mouse)
+            {
+                self.construct_placement(place);
+            }
+            self.site_preview = None;
+        }
         if let Some(Drag::Build(tool, start)) = drag
             && self.plan.area.has(self.mouse)
         {
@@ -1610,7 +1709,8 @@ impl Editor {
                 self.begin();
                 for i in x.min(u)..=x.max(u) {
                     for j in y.min(v)..=y.max(v) {
-                        self.cells_mut().entry([i, j]).or_default().wall = None;
+                        let default = self.map().building_cell(self.camera.level, [i, j]);
+                        self.cells_mut().entry([i, j]).or_insert(default).wall = None;
                     }
                 }
             } else {
@@ -1712,16 +1812,15 @@ impl Editor {
             _ if self.update_open() || self.menu.is_some() => return None,
             _ => (),
         }
-        if matches!(
-            hit.action,
+        match hit.action {
+            Action::Floor(FloorAction::Switch(_)) => (),
             Action::Search
-                | Action::Tool(Tool::Pick | Tool::Room)
-                | Action::Terrain
-                | Action::Floor(_)
-                | Action::MapSettings(MapAction::Toggle)
-        ) || hit.action == Action::Map(self.state.map)
-        {
-            self.show_tiles()
+            | Action::Tool(Tool::Pick | Tool::Room)
+            | Action::Terrain
+            | Action::Floor(_)
+            | Action::MapSettings(MapAction::Toggle) => self.show_tiles(),
+            Action::Map(i) if i == self.state.map => self.show_tiles(),
+            _ => (),
         }
         if secondary && self.palette.has(self.mouse) && self.palette_hit_allowed() {
             self.drag = Some(Drag::Palette);
@@ -1751,7 +1850,9 @@ impl Editor {
                     self.message("Updates are available in Windows and Linux releases");
                 }
             }
+            Action::Water(edit) => self.edit_water(edit),
             Action::Terrain => {
+                self.water = None;
                 if matches!(self.tool, Tool::Sculpt(_)) {
                     self.tool = Tool::Select;
                 } else {
@@ -1764,6 +1865,9 @@ impl Editor {
                     self.tool = Tool::Sculpt(Shape::Raise);
                 }
             }
+            Action::Number(Number::Pad) if self.site.height.is_none() => {
+                self.number = Some((Number::Pad, String::new()))
+            }
             Action::Number(field) => self.number = Some((field, hit.hint)),
             Action::TerrainSetting(a) => {
                 self.terrain_slider(hit.rect, a);
@@ -1771,6 +1875,8 @@ impl Editor {
                     self.drag = Some(Drag::TerrainSetting(hit.rect, a));
                 }
             }
+            Action::FloorIndicator => (),
+            Action::Floor(FloorAction::Site(edit)) => self.site_action(edit),
             Action::Floor(action) => {
                 if matches!(self.tool, Tool::Sculpt(_)) {
                     self.tool = Tool::Select;
@@ -1843,7 +1949,11 @@ impl Editor {
             }
             Action::Brush(id)
                 if self.floor_panel
-                    && (self.floor_page == building::FloorPage::Materials
+                    && (matches!(
+                        self.floor_page,
+                        building::FloorPage::Materials | building::FloorPage::Bridges
+                    ) || (self.floor_page == building::FloorPage::Houses
+                        && self.current_material().is_some())
                         || matches!(self.tool, Tool::Build(Build::Edge(_)))) =>
             {
                 self.use_material(Some(id));
@@ -1993,6 +2103,10 @@ impl Editor {
                     && let Some(book) = self.book
                 {
                     self.place_definition(p, book);
+                } else if self.tool == Tool::Sculpt(Shape::Water) {
+                    self.water_click(p);
+                } else if self.tool == Tool::Sculpt(Shape::Pad) {
+                    self.drag = Some(Drag::Build(Build::Site(construction::Kind::Pad), p));
                 } else if self.tool == Tool::Sculpt(Shape::Corner) {
                     self.corner = Some(self.plan.corner(self.mouse));
                 } else if let Tool::Sculpt(brush) = self.tool {
@@ -2008,7 +2122,20 @@ impl Editor {
                 } else if self.tool == Tool::Room {
                     self.drag = Some(Drag::Room(p));
                     self.selected = None;
-                } else if self.tool == Tool::Select && p == self.camera.point() {
+                } else if self.tool == Tool::Select
+                    && self.floor_panel
+                    && self.floor_page == building::FloorPage::Bridges
+                {
+                    self.grab_bridge(p);
+                } else if self.tool == Tool::Select
+                    && self.floor_panel
+                    && self.floor_page == building::FloorPage::Houses
+                {
+                    self.grab_house(p);
+                } else if self.tool == Tool::Select
+                    && p == self.camera.point()
+                    && !(self.floor_panel && self.floor_page == building::FloorPage::Stairs)
+                {
                     self.drag = Some(Drag::Player);
                 } else if self.tool == Tool::Pick {
                     self.pick_tile(p);
@@ -2166,12 +2293,28 @@ impl Editor {
                     Mode::Plan
                 }
             }
+            "Escape" if self.tool == Tool::Sculpt(Shape::Water) && self.water.is_some() => {
+                self.water = None
+            }
             "Escape" if self.setup.open => self.setup.open = false,
             "Escape" if self.draft.is_some() => {
                 self.draft = None;
                 self.sync_art();
             }
-            "Escape" if self.floor_panel => self.close_floors(),
+            "Escape" if matches!(self.drag, Some(Drag::Structure(_))) => {
+                self.drag = None;
+                self.site_preview = None;
+            }
+            "Escape" if self.floor_panel => {
+                use building::FloorPage;
+                match self.floor_page {
+                    FloorPage::Tools => self.close_floors(),
+                    FloorPage::Materials => {
+                        self.floor_action(FloorAction::Page(FloorPage::Building))
+                    }
+                    _ => self.floor_action(FloorAction::Page(FloorPage::Tools)),
+                }
+            }
             "Escape" if self.map_panel => self.map_panel = false,
             "Escape" | "v" => self.set_tool(Tool::Select),
             "b" => self.set_tool(Tool::Paint),
@@ -2262,6 +2405,16 @@ impl Editor {
                     self.message("Enter six hex digits, e.g. #FFE2C9");
                 }
             }
+            Number::Pad => match text.parse::<f32>() {
+                Ok(v) if (-64.0..=64.).contains(&v) => {
+                    self.site.height = Some((v * 16.).round() / 16.)
+                }
+                _ => self.message("Enter a height from -64 to 64"),
+            },
+            Number::Water => match text.parse::<f32>() {
+                Ok(v) if (-64.0..=64.).contains(&v) => self.water_level((v * 16.).round() as i16),
+                _ => self.message("Enter a level from −64 to 64"),
+            },
             Number::Height(p) => match text.parse::<f32>() {
                 Ok(v)
                     if (-64.0..=64.).contains(&v)

@@ -248,8 +248,9 @@ impl Room {
                 let [x, z] = e.camera.forward();
                 let start = e.camera;
                 let map = e.state.map;
+                let speed = e.wade_speed();
                 for step in 1..=8 {
-                    let scale = sign * step as f32 / 8.;
+                    let scale = sign * step as f32 / 8. * speed;
                     e.walk_to(start.x + x * scale, start.y + z * scale);
                     if e.state.map != map
                         || e.entry.is_some()

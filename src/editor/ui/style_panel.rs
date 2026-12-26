@@ -500,11 +500,27 @@ impl Editor {
                     "Artwork for the entire project",
                 );
             }
-            ui.c.fill(body(37., 34.), INK);
-            ui.cycle(body(37., 34.), palette, Palette);
-            ui.strip(rect(x, p.y + 262., w - 78., 16.), swatches);
+            for (i, (mode, title)) in [
+                (PropMode::Objects, "3D Objects"),
+                (PropMode::Billboards, "Billboards"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let width = (w + 4.) / 2.;
+                let button = rect(x + i as f32 * width, body(36., 32.).y, width - 4., 32.);
+                ui.button(
+                    button,
+                    Action::Inspect(Props(mode)),
+                    title,
+                    mode == draft.props,
+                );
+            }
+            ui.c.fill(body(74., 32.), INK);
+            ui.cycle(body(74., 32.), palette, Palette);
+            ui.strip(rect(x, p.y + 296., w - 78., 16.), swatches);
             ui.button(
-                rect(x + w - 72., p.y + 255., 72., 30.),
+                rect(x + w - 72., p.y + 289., 72., 30.),
                 Action::Inspect(Lospec),
                 "Lospec",
                 false,
@@ -518,14 +534,14 @@ impl Editor {
             let mapped = source.and_then(|s| look.fx.recolors.get(&self.brush)?.get(&s).copied());
             if brush.frames.len() > 1 {
                 ui.cycle(
-                    body(106., 31.),
+                    body(141., 31.),
                     &format!("{}  {}/{}", brush.name, self.frame + 1, brush.frames.len()),
                     Frame,
                 );
             } else {
-                ui.c.label(&brush.name, body(106., 31.), 17., TEXT);
+                ui.c.label(&brush.name, body(141., 31.), 17., TEXT);
             }
-            let block = body(140., (h * 0.20).min(122.));
+            let block = body(174., (h * 0.20).min(105.).min((h - 344.).max(42.)));
             let left = rect(x, block.y, w * 0.48, block.h);
             let right = rect(x + w * 0.52, block.y, w * 0.48, block.h);
             for box_r in [left, right] {

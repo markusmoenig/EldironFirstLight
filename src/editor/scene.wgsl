@@ -10,7 +10,7 @@ struct Lighting {
     sky: vec4f, // outdoors, daylight, time angle, heading
     style: u32,
     pixel_size: f32,
-    layers: u32, padding: u32,
+    layers: u32, time: f32,
     lights: array<Lamp, 16>,
     rows: array<vec4u, 64>,
     lighting: vec4f, // lamps, contact shadows, halo, falloff
@@ -33,6 +33,7 @@ const ACTOR = 8u;
 const PROP = 9u;
 const EMITTER = 10u;
 const OUTLINE = 11u;
+const SOLID = 13u;
 
 @group(0) @binding(5) var spaces: texture_2d_array<u32>;
 
@@ -188,7 +189,11 @@ fn shade(p: vec3f, kind: u32, art: vec3f, source: vec3f, brightness: f32, screen
         ambient = vec3f(0.94, 1.15, 1.22);
     } else {
         ambient = vec3f(0.80, 0.82, 0.96);
-        if kind == PROP || kind == DOOR {
+        if kind == SOLID && dot(face,face)>0. {
+            n=normalize(face)*select(1.,-1.,dot(face,ray)>0.);
+            ambient*=0.82+0.18*n.y-0.14*n.x;
+        }
+        if kind == PROP || kind == DOOR || kind == SOLID {
             albedo *= 0.82 + 0.34 * smoothstep(-1., -0.2, local_y);
         }
         ao = 0.62 + 0.38 * smoothstep(-1., -0.74, local_y);
@@ -234,7 +239,7 @@ fn shade(p: vec3f, kind: u32, art: vec3f, source: vec3f, brightness: f32, screen
         }
         if !visible(at.xz, receiver,at.y,p.y) { continue; }
         let cutoff = max(0., 1. - d2 / (radius * radius));
-        let diffuse = select(0.75, 0.24 + 0.76 * max(0., cosine), kind <= WALL_Z);
+        let diffuse = select(0.75, 0.24 + 0.76 * max(0., cosine), kind <= WALL_Z || kind == SOLID);
         let energy = power * cutoff * cutoff * diffuse * 4.6 / (1. + d2 * 2.0 * scene.lighting.w);
         let bounce = select(1., 2.2 * scene.details.y, kind == FLOOR);
         direct += (tint * tint * 0.58 + tint * 0.60) * energy * bounce;
@@ -260,6 +265,10 @@ fn shade(p: vec3f, kind: u32, art: vec3f, source: vec3f, brightness: f32, screen
         let light=mix(vec3f(0.19,0.29,0.49),sun,day);
         direct*=1.-day*0.55;
         var side=select(1.,0.74,kind==WALL_X);
+        if kind==SOLID {
+            let sun_dir=normalize(vec3f(sin(scene.sky.z)-0.42,max(0.24,-cos(scene.sky.z)),0.72));
+            side=0.74+0.45*max(0.,dot(n,sun_dir));
+        }
         if kind==FLOOR {
             let sun_dir=normalize(vec3f(sin(scene.sky.z)-0.42,max(0.24,-cos(scene.sky.z)),0.72));
             side *= mix(1.,clamp(1.+0.86*(dot(n,sun_dir)-sun_dir.y),0.45,1.32),day);

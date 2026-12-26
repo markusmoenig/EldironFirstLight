@@ -99,15 +99,15 @@ impl Editor {
         None
     }
     pub(super) fn npc_can_step(&self, p: Point, q: Point, player: Point) -> bool {
-        let floor = |at: Point| {
-            self.map()
-                .floor_at(self.camera.level, at, self.cells()[&at], 0., 0.)
-        };
+        // Compare the two surfaces at their shared edge. Centre samples
+        // confuse continuous slopes with cliffs.
+        let mid = [(p[0] + q[0]) as f32 * 0.5, (p[1] + q[1]) as f32 * 0.5];
+        let seam = |at| self.map().span(self.camera.level, at, mid[0], mid[1]);
         q != player
             && !self.map().barrier(self.camera.level, p, q)
             && self.passable(q)
             && self.cells()[&q].object.is_none()
-            && (floor(p) - floor(q)).abs() <= 0.5
+            && seam(p).zip(seam(q)).is_some_and(|(a, b)| a.connects(b))
     }
     pub(super) fn within_patrol(&self, b: Binding, q: Point) -> bool {
         let a = &self.playing.as_ref().unwrap().adventure;

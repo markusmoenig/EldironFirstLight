@@ -111,7 +111,7 @@ impl Gpu {
             vertex:VertexState{module:&module,entry_point:Some("vertex"),compilation_options:Default::default(),
                 buffers:&[Some(VertexBufferLayout{
                     array_stride:size_of::<Vertex>() as u64,step_mode:VertexStepMode::Vertex,
-                    attributes:&vertex_attr_array![0=>Float32x4,1=>Float32x2,2=>Float32x4,3=>Uint32,4=>Float32]
+                    attributes:&vertex_attr_array![0=>Float32x4,1=>Float32x2,2=>Float32x4,3=>Uint32,4=>Float32,5=>Uint8x4]
                 })]},
             primitive:Default::default(),
             depth_stencil:Some(DepthStencilState {

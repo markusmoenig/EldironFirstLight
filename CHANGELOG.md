@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+## 0.4.0 · 2026-12-26
+
+[News for 0.4](docs/news/2026-12-26-first-light-0-4.md)
+
+- [Compare the dry canyon and river, then switch between Billboards and 3D Objects](https://eldiron.com/#comparisons) below **One scene, three views** on the homepage.
+
+- Starter furniture, containers, gravestones, rocks and light fixtures now have depth by default. [Turn a selected prop](docs/how-to/artwork.md#rotate-prop) in 90° steps or choose Billboards in Style → Artwork.
+- [Large props block movement by default](docs/how-to/artwork.md#change-tile-blocking), including tables, bookshelves, casks and gravestones. Small rocks and torches remain passable in both 3D Objects and Billboards.
+
+- [Terrain → Water](docs/how-to/terrain.md#water) fills connected ground at a level you choose. Preview the shoreline, wade through shallows and watch the bridge torches reflect in the starter canyon at dusk.
+
+- The starter path uses borderless clay through the bends and forks after the bridge. Follow the left path through the graves to the Crypt or turn right for the tavern. A small tree stands on the canyon slope, clear of the torchlit gate.
+
+- Outdoor paths now meet moss, sand, gravel and rock along irregular pixel edges. The bank extends onto the first planks of a level bridge in [all three views](docs/how-to/terrain.md#joins).
+
+- [Drag a house or wing in Plan](docs/how-to/floors.md#edit-house) to move it, or pull an edge or corner to resize it. The [homepage preview](https://eldiron.com/#construction) shows the new Terrain and Build tools.
+
+- **Houses** and **Bridges** now have separate tools in Build. [Drag a bridge in Plan](docs/how-to/floors.md#edit-bridge) to move it, pull an endpoint to change its length or drag a side to adjust its width. Preview the crossing in 3D before releasing.
+
+- [Build](docs/how-to/floors.md) opens a short list of building tasks beside Terrain. A separate floor selector appears only on maps with multiple floors.
+
+- Join a wing to a hall under [one L-shaped roof](docs/how-to/authoring.md#build-the-tavern-exterior). Try it in the starter tavern and walk through the cask room to the hall.
+
+- [Draw houses and wings](docs/how-to/floors.md#houses) with individually adjustable roofs, movable doors and walk-in upper rooms on raised sites. Preview the footprint in Plan + 3D.
+- [Level a pad](docs/how-to/terrain.md#pad), blend its edges, [span two banks](docs/how-to/floors.md#span) with a bridge or move a whole stair flight in one edit.
+- Construction protects scripted tiles, linked doors and framed passages. Smoothing preserves flat map edges, outdoor ceilings follow raised ground and NPCs check the shared edge of a step.
+
 - The website’s Ultimate RPG Creator link now uses its blue Moongate icon.
 
 - [Edit the On Cast graph](docs/how-to/libraries.md#edit-a-spell-graph) for all 52 spells, start with an empty graph or use a shared RPGCore preset. Select a target and combine actions with editable parameters.

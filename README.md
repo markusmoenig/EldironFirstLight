@@ -7,6 +7,8 @@
   <a href="https://discord.gg/ZrNj6baSZU">Discord</a>
 </p>
 
+**[New in v0.4](docs/news/2026-12-26-first-light-0-4.md)** · Fill a canyon with water, build a tavern with a wing and rotate 3D props. [Compare the scenes](https://eldiron.com/#comparisons).
+
 I want making a world to be as much fun as exploring it. In [Eldiron: First Light](https://eldiron.com/), you can draw a room, put a torch beside the door and step inside to see how far the light reaches.
 
 [![The First Light editor with the Crypt floor plan, a torchlit 3D view and the wall torch settings](docs/static/img/mixed.png)](docs/static/img/mixed.png)

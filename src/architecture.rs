@@ -1,4 +1,4 @@
-//! Headless walking surfaces. Authored heights are quarter tiles. Simulation
+//! Walking surfaces. Local lifts use quarter tiles and foundations use sixteenths. Simulation
 //! positions and projection use continuous tile units.
 use serde::{Deserialize, Serialize};
 
@@ -11,6 +11,9 @@ pub const DIRECTIONS: [[i32; 2]; 4] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Surface {
+    /// Local foundation above or below the storey datum, in sixteenths.
+    #[serde(default)]
+    pub foundation: i16,
     pub lift: i16,
     pub height: u8,
     pub incline: Option<Incline>,
@@ -23,6 +26,7 @@ pub struct Incline {
 impl Default for Surface {
     fn default() -> Self {
         Self {
+            foundation: 0,
             lift: 0,
             height: 10,
             incline: None,
@@ -34,14 +38,15 @@ impl Surface {
         *self == Self::default()
     }
     pub fn valid(self) -> bool {
-        (-4..=9).contains(&self.lift)
+        (-1072..=1072).contains(&self.foundation)
+            && (-4..=9).contains(&self.lift)
             && (7..=32).contains(&self.height)
             && self
                 .incline
                 .is_none_or(|r| r.direction < 4 && self.height >= 10)
     }
     pub fn base(self, level: Level) -> f32 {
-        f32::from(level) * STOREY + f32::from(self.lift) * 0.25
+        f32::from(level) * STOREY + f32::from(self.foundation) / 16. + f32::from(self.lift) * 0.25
     }
     pub fn peak(self, level: Level) -> f32 {
         self.base(level) + if self.incline.is_some() { 0.75 } else { 0. }
@@ -60,6 +65,7 @@ impl Surface {
     pub fn flight(index: usize, direction: u8, stairs: bool) -> Self {
         let lift = index as i16 * 3;
         Self {
+            foundation: 0,
             lift,
             height: 22 - lift as u8,
             incline: Some(Incline { direction, stairs }),

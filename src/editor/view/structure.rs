@@ -87,7 +87,17 @@ impl View<'_> {
             for (v, h) in quad.iter_mut().zip(ground.0) {
                 v[1] += h;
             }
-            draw(quad, uv, Material::Floor, 0.88);
+            draw(quad, uv, self.ground_material(level, p, &cell, floor), 0.88);
+            if let Some(basin) = map.water_at(level, p) {
+                let h = basin.level() - 1.;
+                let depths = basin.depths(p, ground.0, surface.base(level));
+                draw(
+                    plane(h),
+                    uv,
+                    Material::Water(depths),
+                    if cap.is_finite() { 0.45 } else { 1. },
+                );
+            }
         }
         if !self.angle.orthographic() && cap.is_finite() {
             let finish = map.ceiling_at(cell).finish;

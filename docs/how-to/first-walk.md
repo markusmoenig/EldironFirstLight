@@ -7,11 +7,13 @@ Choose **New Project → Starter World**. You start on **Overland**, looking dow
 
 <Screenshot file="valley.png" alt="The road from the hill crosses a timber bridge toward two torchlit buildings." />
 
+To see the valley at dusk, stop Play, drag **Time** to **18:00** and press **Play** again. Look for the [torchlight reflected on the river](./terrain.md#cross-at-dusk).
+
 ## Cross the bridge
 
 Hold **W** to go forward. Steer with **A** and **D**, or drag to look around. Use **S** to back up and **Q** and **E** to sidestep. On iPad, use the movement buttons.
 
-Follow the path downhill. On the far side of the bridge, turn right toward the timber building. Walk into the lit doorway. A short fade takes you into the tavern.
+Follow the path downhill. The [river](./terrain.md#water) is too deep to wade here. On the far side of the bridge, turn right toward the timber building. Walk through the main door on the right, beside the mug sign. A short fade takes you into the tavern.
 
 Talk to the innkeeper by the fireplace. Buy a lantern and use it from **Bag** to light the trip downstairs. You can [change what the innkeeper sells](./libraries.md#try-the-innkeepers-graph).
 
@@ -21,11 +23,21 @@ Talk to the innkeeper by the fireplace. Buy a lantern and use it from **Bag** to
 
 Take the stairs on the left. Look back at the tables from the gallery, then come down and walk under it. The ramp on the opposite side leads to the basement. Approach it from the north and walk south.
 
-The hall, gallery and basement all fit on [one map](./floors.md). Only the trip through the front door changes maps.
+## Find the cask room
+
+Return to the main entrance and face the fireplace. Turn left and follow the passage west to the casks. The hall, gallery, basement and cask room all share [one map](./floors.md).
+
+<Screenshot file="tavern-wing.png" alt="Standing casks and a torch inside the tavern’s smaller wing." />
+
+Walk out through the south door. Turn around in the courtyard to see how the [L-shaped roof](./authoring.md#build-the-tavern-exterior) turns above the two doors.
 
 ## Find the Crypt
 
-Leave through the door behind your original starting position. At the fork, head north between the gravestones. At the gate, press **F** or tap **Enter Crypt**. This entrance [waits for you to use it](./maps.md#connect-two-doors).
+Follow the cobbles back to the fork. The path west of the tavern passes a small tree by the canyon and bends uphill through the gravestones. Look for the two torches beside the stone entrance.
+
+<Screenshot file="bridge-isometric.png" alt="The path splits at the bridge. The torchlit Crypt stands on the left across a grassy clearing from the tavern." />
+
+At the gate, press **F** or tap **Enter Crypt**. This entrance [waits for you to use it](./maps.md#connect-two-doors).
 
 ## Find the brass key
 

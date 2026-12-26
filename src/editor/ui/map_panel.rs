@@ -209,7 +209,7 @@ impl Editor {
                     "Build Overland valley",
                     false,
                 );
-                ui.c.label("Includes two local doors", row(388., 26.), 16., MUTED);
+                ui.c.label("Includes three local doors", row(388., 26.), 16., MUTED);
             } else {
                 ui.c.label("Add an empty map to", row(328., 25.), 16., MUTED);
                 ui.c.label("build the starter valley.", row(353., 25.), 16., MUTED);
@@ -297,6 +297,7 @@ impl Editor {
                     || self.lib.tile_blocked(&self.state.project, c)
                     || c.object.is_some_and(|id| self.lib.is_door(id))
             }) || !dest.ground(a.level, a.point).walkable()
+                || dest.too_deep(a.level, a.point)
             {
                 "Check blocked landing"
             } else if g.arrival.is_some() {

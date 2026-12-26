@@ -54,10 +54,15 @@ fn authoring_overland_by_hand_without_generator() {
         }
     }
     assert_eq!(e.map().terrain, reference.terrain);
-    for z in [5, 9] {
-        e.build_region(Build::Opening, [-1, z], [1, z]);
-        e.commit();
-    }
+    click_action(&mut e, Action::Floor(FloorAction::Toggle));
+    click_action(&mut e, Action::Floor(FloorAction::Page(FloorPage::Bridges)));
+    click_action(
+        &mut e,
+        Action::Floor(FloorAction::Site(construction::Edit::Width(1))),
+    );
+    stroke(&mut e, [0., 10.], [0., 4.]);
+    assert_eq!(e.map().bridges.len(), 1);
+    click_action(&mut e, Action::Floor(FloorAction::Toggle));
     click_action(&mut e, Action::Terrain);
     click_action(&mut e, Action::Brush(49));
     assert_eq!(e.tool, Tool::Sculpt(Shape::Tiles(49)));
@@ -68,9 +73,33 @@ fn authoring_overland_by_hand_without_generator() {
         e.terrain_stroke(None, 0., Shape::Tiles(c.floor));
     }
     e.release();
+    // Recreate the inn from two solid rectangles, not a row of wall brushes.
+    use construction::{
+        Edit::Start,
+        Kind::{Door, House, Wing},
+    };
+    click_action(&mut e, Action::Terrain);
+    let floor = Action::Floor;
+    click_action(&mut e, floor(FloorAction::Toggle));
+    click_action(&mut e, floor(FloorAction::Page(FloorPage::Houses)));
+    click_action(&mut e, floor(FloorAction::Site(Start(House))));
+    click_action(&mut e, floor(FloorAction::Direction(0)));
+    stroke(&mut e, [6., -4.], [9., 4.]);
+    click_action(&mut e, floor(FloorAction::Site(Start(Wing))));
+    stroke(&mut e, [2., -4.], [5., -1.]);
+    click_action(&mut e, floor(FloorAction::Material(materials::Slot::Roof)));
+    choose_tile(&mut e, art::PLANKS);
+    for (wall, door) in [([6, 0], [6, 2]), ([2, -3], [4, -1])] {
+        click_plan_tile(&mut e, wall);
+        click_action(&mut e, floor(FloorAction::Site(Start(Door))));
+        click_plan_tile(&mut e, door);
+    }
     e.set_tool(Tool::Paint);
     e.begin();
     for (&p, c) in &reference.cells {
+        if reference.section(p).is_some() {
+            continue;
+        }
         if let Some(id) = c.wall.or(c.object) {
             e.choose(id);
             e.paint(p);
@@ -86,15 +115,21 @@ fn authoring_overland_by_hand_without_generator() {
             e.apply_number(Number::LightIntensity, &lamp.intensity.to_string());
         }
     }
-    e.floor_action(FloorAction::Add(1));
-    e.build_region(Build::Deck, [-1, 5], [1, 9]);
-    e.commit();
+    assert!(e.map().bridge_at([0, 7]).is_some());
     e.camera = reference.arrival.camera();
     e.map_action(MapAction::SetArrival, Rect::default());
+    click_action(&mut e, Action::Terrain);
+    click_action(&mut e, Action::Tool(Tool::Sculpt(Shape::Water)));
+    click_plan_tile(&mut e, [-3, 7]);
+    input(&mut e, Number::Water, "2.25");
+    click_action(&mut e, Action::Water(water::Edit::Apply));
     let mut loaded = Editor::new();
     loaded.load(&e.encode()).unwrap();
+    assert_eq!(loaded.map().water, reference.water);
     assert_eq!(loaded.map().arrival, reference.arrival);
     assert_eq!(loaded.map().terrain, reference.terrain);
+    assert_eq!(loaded.map().sections, reference.sections);
+    assert_eq!(loaded.map().bridge_at([0, 7]).unwrap().length(), 5);
     for (l, cells) in reference.layers() {
         let actual = loaded.map().layer(l);
         assert_eq!(actual.len(), cells.len());
@@ -156,6 +191,14 @@ fn rebuild_starter_from_blank_with_editor_tools() {
                 }
                 e.commit();
                 e.map_panel = false;
+                for (&p, c) in cells {
+                    if c.object.is_some_and(|id| e.lib.rotatable_prop(id)) && c.heading != 4 {
+                        e.select(p);
+                        for _ in 0..((c.heading + 4) % 8) / 2 {
+                            click_action(&mut e, Action::Direction(direction::Edit::Face(2)));
+                        }
+                    }
+                }
                 if m.name == "Crypt" && level == 0 {
                     e.mode = Mode::Plan;
                     click_action(&mut e, Action::Floor(FloorAction::Toggle));
@@ -384,6 +427,7 @@ fn bridge_from_pointer_strokes_is_walkable_above_and_below() {
     assert_eq!(e.map().terrain.patch([0, 3]).0, [3.; 4]);
     click_action(&mut e, Action::Terrain);
     click_action(&mut e, Action::Floor(FloorAction::Toggle));
+    click_action(&mut e, Action::Floor(FloorAction::Page(FloorPage::Floors)));
     click_action(&mut e, Action::Floor(FloorAction::Paint(Build::Opening)));
     for z in [-2., 2.] {
         drag(&mut e, -1., z, 1., z);
@@ -557,7 +601,11 @@ fn authoring_manage_links_and_undo() {
     }
     map(&mut e, Page(travel::Page::Manage));
     map(&mut e, Valley);
-    assert!(e.map().visual.outdoors && e.cells()[&[6, 2]].gate.is_none());
+    assert!(e.map().visual.outdoors);
+    for p in [[6, 2], [4, -1], CRYPT_GATE] {
+        assert_eq!(e.cells()[&p].object, Some(art::OAK_DOOR));
+        assert!(e.cells()[&p].gate.is_none());
+    }
     e.history(false);
     assert!(e.cells().is_empty());
     map(&mut e, Page(travel::Page::Manage));
@@ -717,15 +765,26 @@ fn render_authoring_materials() {
     e.floor_action(FloorAction::Page(FloorPage::Building));
     e.mode = Mode::Three;
     e.select([6, 2]);
+    e.camera.y = 3.25;
+    e.camera.x = -1.55;
+    e.camera.yaw = 1.16;
+    e.camera.pitch = 0.1;
+    e.floor_action(FloorAction::Page(FloorPage::Houses));
+    e.mode = Mode::Three;
     e.center = [5., 2.];
     e.zoom = 2.2;
     capture(&mut e, "timber-house");
+
     use materials::Slot;
+    e.floor_action(FloorAction::Page(FloorPage::Houses));
+    for (slot, id) in [(Slot::Roof, 113), (Slot::Gable, 115)] {
+        e.floor_action(FloorAction::Material(slot));
+        e.use_material(Some(id));
+    }
     e.floor_action(FloorAction::Page(FloorPage::Materials));
+    e.mode = Mode::Three;
     for (slot, id) in [
         (Slot::Door, 390),
-        (Slot::Roof, 113),
-        (Slot::Gable, 115),
         (Slot::Trim, 223),
         (Slot::Window, 155),
         (Slot::Sign, 427),
@@ -746,6 +805,9 @@ fn render_authoring_materials() {
         e.build_region(fence, [3, z], [3, z + 1]);
     }
     e.commit();
+    e.camera.x = 0.;
+    e.camera.y = 2.;
+    e.camera.yaw = std::f32::consts::FRAC_PI_2;
     e.camera.pitch = 0.10;
     capture(&mut e, "fencing");
     e.close_floors();
@@ -755,6 +817,60 @@ fn render_authoring_materials() {
     e.map_panel = true;
     e.map_page = Page::Landing;
     capture(&mut e, "door-landing");
+
+    // Replay the drag just before release on the starter site.
+    let mut preview = Editor::new();
+    preview.mode = Mode::Three;
+    preview.state.project.perspective = Perspective::Isometric;
+    preview.camera.x = 4.;
+    preview.camera.y = 1.35;
+    preview.view_zoom = 1.03;
+    preview.floor_action(FloorAction::Toggle);
+    capture(&mut preview, "build-tools");
+    preview.inset_size = Some([332., 357.]);
+    preview.center = [5.5, 0.4];
+    preview.zoom = 2.98;
+    preview.floor_action(FloorAction::Page(FloorPage::Houses));
+    preview.select([3, -2]);
+    capture(&mut preview, "tavern-edit-wing");
+    preview.motion(preview.plan.xy(1.5, -2.5));
+    preview.press(false);
+    preview.motion(preview.plan.xy(2.5, -2.5));
+    capture(&mut preview, "tavern-resize-wing");
+    assert_eq!(
+        preview
+            .site_preview
+            .as_ref()
+            .unwrap()
+            .result
+            .as_ref()
+            .unwrap()
+            .0
+            .roof_partner(0),
+        Some(1)
+    );
+    preview.key("Escape");
+    preview.release();
+    let wing = preview.map_mut().sections.pop().unwrap();
+    for p in wing.points() {
+        let c = preview.map_mut().cells.get_mut(&p).unwrap();
+        *c = Cell {
+            floor: c.floor,
+            ..Default::default()
+        };
+    }
+    preview.direction = 0;
+    preview.floor_action(FloorAction::Page(FloorPage::Houses));
+    preview.select([6, 1]);
+    preview.site_action(construction::Edit::Start(construction::Kind::Wing));
+    preview.compose([1472, 920], 1.1, [0.; 3]);
+    preview.motion(preview.plan.xy(2., -4.));
+    preview.press(false);
+    preview.motion(preview.plan.xy(5., -1.));
+    capture(&mut preview, "tavern-add-wing");
+    assert!(preview.site_preview.as_ref().unwrap().result.is_ok());
+    preview.release();
+    assert_eq!(preview.map().roof_partner(0), Some(1));
 }
 
 fn write_plans(e: &Editor) {
@@ -766,14 +882,23 @@ Use Tiles and search by #number. North is up. X increases to the right,
 Z down. Each grid shows the underlying floor before walls and objects.
 A dot leaves a hole. Each grid has its own key.
 
-Overland comes from Map > Manage > Build Overland valley. Link both
+Overland comes from Map > Manage > Build Overland valley. Link all three
 doors after adding the interiors. For a hand-built valley, start with
-one solid outdoor room. Enter heights before cutting the holes. Turn
-on Auto rock on cliffs in Paint tiles and use Radius 1 for the grid.
+one solid outdoor room. Enter heights before drawing the bridge.
+In Build > Bridges, set Width to 3 and drag from (0,10) to (0,4).
+The deck and bank cuts are automatic. Click the span to edit it.
+In Terrain > Water click (-3,7), enter level 2.25 and Apply. The water
+reaches the open ends of the canyon and stays below the bridge.
+Turn on Auto rock on cliffs in Terrain > Paint and use Radius 1 for the grid.
+Before props, open Build > Houses > Draw house. Face N, solid exterior.
+Draw (6,-4) to (9,4). Add wing from (2,-4) to (5,-1) for one L-shaped roof.
+Use Roof #105. Add door at (6,2) and (4,-1). The #252 walls and these two
+doors in the list are already part of the house.
 In Crypt, choose Map > Ceilings, tile #171 and No beams.
-After placing the door at (0,-4), choose Floors > Building > Arch.
+After placing the door at (0,-4), choose Build > Doors & arches > Arch.
 Press + twice to cut a three-tile opening centered on that door.
-On Tavern Ground, apply Double height to the hall before the flights.
+On Tavern Ground, apply Double height only to the main hall (-6,-6) to (6,5).
+Keep the cask room (-12,0) to (-8,4) and passage (-7,4) at normal height.
 Build the gallery and basement first. Add stairs at (-4,0) and (-3,0)
 on Ground and a ramp at (5,4) on Floor -1, all heading north.
 
@@ -849,6 +974,10 @@ in order using Select. See the guide for styles and transitions.
                     if c.wall.is_some() {
                         out.push_str("  (wall)");
                     }
+                    if c.object.is_some_and(|id| e.lib.rotatable_prop(id)) && c.heading != 4 {
+                        write!(out, "  /  faces {}", direction::COMPASS[c.heading as usize])
+                            .unwrap();
+                    }
                     if let Some(a) = c.light {
                         write!(
                             out,
@@ -891,7 +1020,7 @@ in order using Select. See the guide for styles and transitions.
     std::fs::write("target/starter-plans.txt", out.trim_end().to_owned() + "\n").unwrap();
 }
 
-fn choose_tile(e: &mut Editor, id: BrushId) {
+pub(super) fn choose_tile(e: &mut Editor, id: BrushId) {
     e.key("/");
     e.key("Escape");
     e.key("/");
@@ -910,10 +1039,19 @@ fn material_edits_keep_the_door_and_target_one_entrance() {
     click_action(&mut e, floor(FloorAction::Toggle));
     click_action(&mut e, floor(FloorAction::Page(FloorPage::Building)));
     click_plan_tile(&mut e, p);
+    click_action(&mut e, floor(FloorAction::Page(FloorPage::Houses)));
+    for (slot, id) in [(Slot::Roof, 113), (Slot::Gable, 115)] {
+        click_action(&mut e, floor(FloorAction::Material(slot)));
+        choose_tile(&mut e, id);
+        assert_eq!(e.current_material(), Some(id));
+    }
+    click_action(&mut e, floor(FloorAction::Page(FloorPage::Tools)));
+    click_action(&mut e, floor(FloorAction::Page(FloorPage::Building)));
     click_action(&mut e, floor(FloorAction::Page(FloorPage::Materials)));
     for (slot, id) in Slot::HOUSE
         .into_iter()
         .zip([390, 113, 115, 177, 207, 211, 155, 115, 427, 223, 105, 113])
+        .filter(|(slot, _)| !matches!(slot, Slot::Roof | Slot::Gable))
     {
         click_action(&mut e, floor(FloorAction::Material(slot)));
         if slot == Slot::Door {
@@ -934,13 +1072,13 @@ fn material_edits_keep_the_door_and_target_one_entrance() {
     click_action(&mut e, floor(FloorAction::PaneLight));
     let c = e.cells()[&p];
     assert!(!c.facade.tiles.lit);
-    assert_eq!(e.cells()[&[0, -6]].facade, Facade::default());
+    assert_eq!(e.cells()[&CRYPT_GATE].facade, Facade::default());
     let mut loaded = Editor::new();
     loaded.load(&e.encode()).unwrap();
     assert_eq!(loaded.cells()[&p], c);
     click_action(&mut e, floor(FloorAction::ResetTiles));
     assert_eq!(e.cells()[&p].facade.tiles.arch, WALL);
-    assert_eq!(e.cells()[&p].facade.tiles.roof, 113);
+    assert_eq!(e.map().section(p).unwrap().tiles.roof, 113);
     e.history(false);
     assert_eq!(e.cells()[&p], c);
     click_action(&mut e, floor(FloorAction::Material(Slot::Arch)));
@@ -1140,6 +1278,61 @@ fn render_ceilings() {
 }
 
 #[test]
+fn prop_blocking_defaults_apply_when_walking_in_both_artwork_modes() {
+    let mut e = Editor::crypt_fixture();
+    let p = [0, -2];
+    let start = e.camera;
+    for mode in [PropMode::Objects, PropMode::Billboards] {
+        e.state.project.props = mode;
+        e.sync_art();
+        e.play();
+        for (blocked, ids) in [
+            (
+                true,
+                &[
+                    312, 313, 363, 438, FIREPLACE, 468, 469, 470, 475, 508, 551, 553, 641, 681,
+                    682, 708, 709, 710, 712, 713,
+                ][..],
+            ),
+            (false, &[22, 28, 42, TORCH, 311, 509][..]),
+        ] {
+            for &id in ids {
+                e.cells_mut().get_mut(&p).unwrap().object = Some(id);
+                e.camera = Camera {
+                    x: 0.,
+                    y: -1.,
+                    ..start
+                };
+                for _ in 0..10 {
+                    e.walk_to(0., e.camera.y - 0.1);
+                }
+                assert_eq!(e.camera.point() == p, !blocked, "brush {id} in {mode:?}");
+            }
+        }
+        e.play();
+    }
+    assert!(e.lib.is_light(FIREPLACE));
+}
+
+#[test]
+fn table_blocking_can_be_overridden_and_reset() {
+    let mut e = Editor::crypt_fixture();
+    let table = [10, -2];
+    assert_eq!(e.cells()[&table].object, Some(475));
+    assert!(!e.passable(table));
+    choose_tile(&mut e, 475);
+    click_action(&mut e, Action::ToggleBlocking);
+    assert!(e.passable(table));
+    e.load(&e.encode()).unwrap();
+    e.switch_map(1);
+    assert!(e.passable(table));
+    choose_tile(&mut e, 475);
+    click_action(&mut e, Action::ToggleBlocking);
+    assert!(!e.passable(table));
+    assert!(!e.state.project.blocking.contains_key(&475));
+}
+
+#[test]
 fn tile_blocking_follows_the_brush_across_maps_and_history() {
     let mut e = Editor::crypt_fixture();
     let chest = [2, -2];
@@ -1220,10 +1413,13 @@ fn render_tile_blocking() {
     .unwrap();
     let mut e = Editor::crypt_fixture();
     e.mode = Mode::Mixed;
-    e.camera.x = 1.55;
-    e.camera.y = 0.6;
-    e.camera.pitch = -0.24;
-    choose_tile(&mut e, 712);
+    e.camera.x = 8.10;
+    e.camera.y = 0.05;
+    e.camera.yaw = 0.785;
+    e.camera.pitch = -0.21;
+    e.center = [10., -2.];
+    e.zoom = 2.5;
+    choose_tile(&mut e, 475);
     e.motion([0., 0.]);
     e.compose([1152, 740], 1., [0.; 3]);
     RgbaImage::from_raw(1152, 740, read_frame(&mut gpu, &mut e.canvas, 1152, 740))

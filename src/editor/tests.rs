@@ -1,6 +1,7 @@
 use super::*;
 mod artwork;
 mod authoring;
+mod construction_tools;
 mod gameplay;
 mod perspective;
 mod preview;
@@ -1338,7 +1339,7 @@ fn render_overland() {
         image.save(format!("target/{name}.png")).unwrap();
         image
     };
-    e.select([0, -6]);
+    e.select(CRYPT_GATE);
     frame(&mut e, "overland-plan");
     e.mode = Mode::Three;
     e.selected = None;
@@ -1351,7 +1352,11 @@ fn render_overland() {
     let night = frame(&mut e, "overland-night");
     let sky = |img: &RgbaImage| img.get_pixel(450, 96).0[1];
     assert!(sky(&day) > sky(&night));
-    e.camera.y = -4.;
+    e.camera = Arrival {
+        point: CRYPT_APPROACH,
+        ..Default::default()
+    }
+    .camera();
     e.interact();
     assert_eq!(e.state.map, 1);
     e.start = Instant::now() - std::time::Duration::from_millis(600);
@@ -1381,7 +1386,7 @@ fn render_overland() {
 }
 
 #[test]
-#[ignore = "Requires a GPU. Captures the starter view at midnight without the Play HUD."]
+#[ignore = "Requires a GPU. Captures the torchlit hill and the canyon comparison without the Play HUD."]
 fn render_overland_header() {
     let mut gpu = gpu::Gpu::new(
         gpu::Gpu::adapter(&wgpu::Instance::default(), None).unwrap(),
@@ -1391,27 +1396,47 @@ fn render_overland_header() {
     let mut e = Editor::new();
     e.play();
     e.sync_colors();
-    let (w, h) = (1024, 704);
-    e.canvas.begin([w, h], 1.);
-    e.canvas.minute = 0.;
-    let screen = e.canvas.screen;
-    let view = view::View {
-        angle: Perspective::FirstPerson,
-        zoom: 1.,
-        lib: &e.lib,
-        rules: &e.state.project.rules,
-        map: &e.state.project.maps[e.state.map],
-        camera: e.camera,
-        time: 0.,
-        opened: &e.opened,
-        preview: None,
+    let mut capture = |e: &mut Editor, name: &str, camera, w, h| {
+        e.canvas.begin([w, h], 1.);
+        e.canvas.minute = 1092.;
+        let screen = e.canvas.screen;
+        let view = view::View {
+            angle: Perspective::FirstPerson,
+            zoom: 1.,
+            lib: &e.lib,
+            rules: &e.state.project.rules,
+            map: &e.state.project.maps[e.state.map],
+            camera,
+            time: 0.,
+            opened: &e.opened,
+            preview: None,
+        };
+        let style = e.state.project.styles.get(e.preview);
+        view.scene(&mut e.canvas, screen, None, style);
+        RgbaImage::from_raw(w, h, read_frame(&mut gpu, &mut e.canvas, w, h))
+            .unwrap()
+            .save(format!("target/{name}.png"))
+            .unwrap();
     };
-    let style = e.state.project.styles.get(e.preview);
-    view.scene(&mut e.canvas, screen, None, style);
-    RgbaImage::from_raw(w, h, read_frame(&mut gpu, &mut e.canvas, w, h))
-        .unwrap()
-        .save("target/overland-header.png")
-        .unwrap();
+    let hill = Camera {
+        y: 16.,
+        pitch: -0.225,
+        x: 0.,
+        yaw: 0.,
+        ..Default::default()
+    };
+    capture(&mut e, "overland-header", hill, 1152, 740);
+    // Hold camera, clock and flame frame still for the homepage comparison.
+    let bank = Camera {
+        x: -3.,
+        y: 11.,
+        yaw: 0.39,
+        pitch: -0.30,
+        ..Default::default()
+    };
+    capture(&mut e, "canyon-water", bank, 1152, 672);
+    e.map_mut().water.clear();
+    capture(&mut e, "canyon-dry", bank, 1152, 672);
 }
 
 #[test]
@@ -1422,11 +1447,32 @@ fn linked_play_restores_editor_and_keeps_time_and_local_doors() {
     assert_eq!(e.map().name, "Overland");
     e.play();
     let clock = e.playing.as_ref().unwrap().clock;
-    for y in -4..=0 {
-        assert!(e.passable([0, y]));
+    // The isometric camera looks northeast across the cemetery.
+    for offset in 1..=4 {
+        let p = [CRYPT_GATE[0] - offset, CRYPT_GATE[1] + offset];
+        assert!(
+            !matches!(e.cells()[&p].object, Some(25 | 26 | 27)),
+            "tree at {p:?}"
+        );
     }
-    e.camera.y = -4.;
-    assert!(!e.passable([0, -6]));
+    for p in [
+        [0, 4],
+        [0, 3],
+        [-1, 2],
+        [-2, 1],
+        [-3, 0],
+        [-4, -1],
+        [-5, -2],
+        [-5, -3],
+    ] {
+        assert!(e.passable(p), "{p:?}");
+    }
+    e.camera = Arrival {
+        point: CRYPT_APPROACH,
+        ..Default::default()
+    }
+    .camera();
+    assert!(!e.passable(CRYPT_GATE));
     e.compose([1024, 700], 1., [0.; 3]);
     let hint = e
         .hits
@@ -1469,7 +1515,7 @@ fn linked_play_restores_editor_and_keeps_time_and_local_doors() {
         }
         assert_eq!(e.playing.as_ref().unwrap().clock, clock);
     }
-    assert_eq!(e.camera.point(), [0, -4]);
+    assert_eq!(e.camera.point(), CRYPT_APPROACH);
     e.key("Escape");
     assert_eq!(e.state.map, 0);
     assert_eq!(e.camera.point(), e.map().arrival.point);
@@ -1515,11 +1561,11 @@ fn map_panel_assignment_clock_and_links_round_trip() {
     assert_eq!(e.state.project.clock.ms_per_minute, 250);
     e.camera.y = -2.;
     change(&mut e, M::SetArrival);
-    e.select([0, -6]);
+    e.select(CRYPT_GATE);
     change(&mut e, M::Link(1));
-    assert_eq!(e.map().cells[&[0, -6]].gate.unwrap().map, 3);
+    assert_eq!(e.map().cells[&CRYPT_GATE].gate.unwrap().map, 3);
     e.history(false);
-    assert_eq!(e.map().cells[&[0, -6]].gate.unwrap().map, 2);
+    assert_eq!(e.map().cells[&CRYPT_GATE].gate.unwrap().map, 2);
     click(&mut e, Action::Map(1));
     assert_eq!(e.preview, 0);
     change(&mut e, M::Kind(Blend));
@@ -1712,6 +1758,7 @@ fn render_tavern() {
     e.play();
     for (name, x, y, level, yaw, pitch) in [
         ("tavern", 0., 4., 0, 0., 0.15),
+        ("tavern-wing", -10., 4., 0, 0., 0.04),
         ("stairs", -3.5, 1.5, 0, 0., 0.26),
         ("gallery", 2., -5.25, 1, 2.8, -0.38),
         ("ramp", 5., -1., 0, std::f32::consts::PI, -0.45),
@@ -1746,6 +1793,10 @@ fn floors_panel_builds_from_plan_and_switches_to_the_landing() {
     };
     click(&mut e, Action::Add);
     click(&mut e, Action::Floor(FloorAction::Toggle));
+    click(
+        &mut e,
+        Action::Floor(FloorAction::Page(building::FloorPage::Stairs)),
+    );
     click(&mut e, Action::Floor(FloorAction::Direction(1)));
     click(&mut e, Action::Floor(FloorAction::Paint(Build::Stairs)));
     e.compose([1024, 704], 1., [0.; 3]);
@@ -1777,6 +1828,60 @@ fn tavern_gate_returns_to_the_east_path() {
     e.interact();
     assert_eq!(e.state.map, 0);
     assert_eq!(e.camera.point(), [4, 2]);
+}
+
+#[test]
+fn tavern_wing_walks_both_doors_after_reload() {
+    let mut e = Editor::new();
+    let project = e.encode();
+    e.load(&project).unwrap();
+    let [main, wing] = e.map().sections.as_slice() else {
+        panic!("Expected hall and cask wing")
+    };
+    assert_eq!(main.group, wing.group);
+    assert_eq!((main.front, wing.front), (0, 3));
+    assert_eq!(wing.max[0] + 1, main.min[0]);
+    assert_eq!(main.min[1], wing.min[1]);
+    assert!(main.max[1] - wing.max[1] >= 4);
+    assert!(e.map().section([4, 1]).is_none());
+    assert_eq!((main.foundation, wing.foundation), (48, 48));
+    assert_eq!(main.tiles, wing.tiles);
+    assert_eq!(e.map().roof_partner(0), Some(1));
+    let walk = |e: &mut Editor, dir: usize, tiles: usize| {
+        let [dx, dz] = DIRECTIONS[dir].map(|n| n as f32);
+        let map = e.state.map;
+        for _ in 0..tiles * 10 {
+            let (x, z) = (e.camera.x, e.camera.y);
+            e.walk_to(x + dx * 0.1, z + dz * 0.1);
+            if e.state.map != map {
+                e.clear_entry();
+                return;
+            }
+            assert_ne!((x, z), (e.camera.x, e.camera.y), "blocked at {x}, {z}");
+        }
+    };
+    e.play();
+    e.camera = Camera {
+        x: 4.,
+        y: 2.,
+        ..Default::default()
+    };
+    walk(&mut e, 0, 3);
+    assert_eq!(
+        (e.map().name.as_str(), e.camera.point()),
+        ("Tavern", [-10, 3])
+    );
+    walk(&mut e, 2, 1);
+    walk(&mut e, 1, 10);
+    walk(&mut e, 2, 2);
+    assert_eq!((e.state.map, e.camera.point()), (0, [4, 2]));
+    walk(&mut e, 1, 2);
+    walk(&mut e, 3, 10);
+    walk(&mut e, 2, 1);
+    assert_eq!((e.state.map, e.camera.point()), (0, [4, 1]));
+    assert!(e.camera.forward()[1] > 0.99);
+    e.play();
+    assert_eq!(e.encode(), project);
 }
 
 #[test]
@@ -1996,6 +2101,14 @@ fn terrain_walks_from_the_hill_over_bridge_to_both_gates_and_back() {
             );
         }
     };
+    // Every bend shares a strip of borderless clay with the next row.
+    for z in 10..16 {
+        assert!(
+            (-1..=1)
+                .any(|x| { e.cells()[&[x, z]].floor == 67 && e.cells()[&[x, z + 1]].floor == 67 }),
+            "broken path at row {z}"
+        );
+    }
     walk(&mut e, 1, -1., 90);
     assert_eq!(e.camera.level, 1);
     assert_eq!(e.map().elevation(e.camera), 3.);
@@ -2011,13 +2124,31 @@ fn terrain_walks_from_the_hill_over_bridge_to_both_gates_and_back() {
     assert_eq!(e.camera.point(), [4, 2]);
     assert_eq!(e.map().name, "Overland");
     e.clear_entry();
-    walk(&mut e, 0, -1., 40);
-    walk(&mut e, 1, -1., 60);
+    // Return to the fork, then follow the bend between the graves.
+    walk(&mut e, 0, -1., 50);
+    for _ in 0..4 {
+        walk(&mut e, 0, -1., 10);
+        walk(&mut e, 1, -1., 10);
+    }
+    assert_eq!(e.camera.point(), CRYPT_APPROACH);
     e.camera.yaw = 0.;
     e.interact();
     assert_eq!(e.map().name, "Crypt");
+    e.clear_entry();
+    e.camera.yaw = std::f32::consts::PI;
+    walk(&mut e, 1, 1., 20);
+    e.interact(); // Open the inner door before reaching the return gate.
+    walk(&mut e, 1, 1., 30);
+    e.interact();
+    assert_eq!(e.map().name, "Overland");
+    assert_eq!(e.camera.point(), CRYPT_APPROACH);
+    assert!(e.camera.forward()[1] > 0.99);
     e.play();
     assert_eq!(e.encode(), original);
+    // The starter river is deep. Lower the waterline to wade the bed.
+    assert!(!e.passable_at(0, [0, 7]));
+    e.map_mut().water[0].height = 12;
+    e.map_mut().refill().unwrap();
     e.camera = Camera {
         x: -2.,
         y: 7.,
@@ -2108,15 +2239,19 @@ fn terrain_previews() {
     e.tool = Tool::Sculpt(Shape::Tiles(43));
     e.paint_radius = 2;
     e.compose([1152, 740], 1., [0.; 3]);
-    e.motion(e.plan.xy(-4., 9.));
+    e.motion(e.plan.xy(-3., 14.));
     render(&mut e, "terrain-paint");
+    e.set_tool(Tool::Sculpt(Shape::Water));
+    e.water_click([-3, 7]);
+    e.motion(e.plan.xy(-3., 7.));
+    render(&mut e, "water-tool");
     e.play();
     for (name, x, y, yaw, pitch) in [
         ("valley", 0., 16., 0., -0.225),
         ("crossing", -4., 10., 0.94, -0.27),
         ("tavern-front", 0., 2., std::f32::consts::FRAC_PI_2, 0.16),
         ("tavern-approach", -1., 4., 1.28, 0.08),
-        ("under-bridge", -3., 7., std::f32::consts::FRAC_PI_2, 0.12),
+        ("under-bridge", -4., 7., std::f32::consts::FRAC_PI_2, -0.08),
     ] {
         e.camera = Camera {
             x,
@@ -2125,7 +2260,16 @@ fn terrain_previews() {
             pitch,
             ..Default::default()
         };
+        if name == "under-bridge" {
+            e.map_mut().water[0].height = 12;
+            e.map_mut().refill().unwrap();
+        }
         render(&mut e, name);
+        if name == "valley" {
+            e.playing.as_mut().unwrap().clock.minute = 1092;
+            render(&mut e, "valley-torchlight");
+            e.playing.as_mut().unwrap().clock.minute = 720;
+        }
     }
 }
 
@@ -2216,11 +2360,11 @@ fn paint_tiles_preserves_geometry_objects_and_doorways() {
     assert_eq!(e.terrain_settings().radius, 1);
     click(&mut e, Action::Brush(43), false);
     assert_eq!(e.tool, Tool::Sculpt(Shape::Tiles(43)));
-    let torch = e.cells()[&[5, 1]];
-    e.motion(e.plan.xy(5., 1.));
+    let torch = e.cells()[&[5, 3]];
+    e.motion(e.plan.xy(5., 3.));
     e.press(false);
     e.release();
-    let painted = e.cells()[&[5, 1]];
+    let painted = e.cells()[&[5, 3]];
     assert_eq!(
         (painted.floor, painted.object, painted.light),
         (43, torch.object, torch.light)
@@ -2322,7 +2466,11 @@ fn shared_plan_and_compact_view_controls_fit_the_viewport() {
         let tools = hit(Action::Tool(Tool::Room));
         assert!(tools.y > hit(Action::ResizePlan).bottom());
         assert!((plan.bottom() - tools.bottom() - 15.).abs() < 0.01);
-        let gap = hit(Action::Floor(FloorAction::Toggle)).x - hit(Action::Terrain).right();
+        let build = hit(Action::Floor(FloorAction::Toggle));
+        let selector = hit(Action::FloorIndicator);
+        assert!(hit(Action::PreviewView(Perspective::Isometric)).right() < hit(Action::Terrain).x);
+        assert!(build.right() < selector.x && selector.right() <= world.right());
+        let gap = build.x - hit(Action::Terrain).right();
         assert!((3. ..=7.).contains(&gap));
         let first = hit(Action::Mode(Mode::Plan));
         let last = hit(Action::Mode(Mode::Mixed));
@@ -3493,4 +3641,77 @@ fn sidebar_edits_step_arguments_and_preserves_door_defaults() {
     click(&mut e, E::Remove(Interact));
     assert_eq!(e.encode(), look_only);
     e.load(&look_only).unwrap();
+}
+
+#[test]
+fn water_preview_is_reversible_and_survives_reload() {
+    use water::Edit::*;
+    let mut e = Editor::new();
+    e.mode = Mode::Mixed;
+    let before = e.encode();
+    click_action(&mut e, Action::Terrain);
+    click_action(&mut e, Action::Tool(Tool::Sculpt(Shape::Water)));
+    click_plan_tile(&mut e, [3, 7]);
+    click_action(&mut e, Action::Water(Nudge(4)));
+    let d = e.water.as_ref().unwrap().preview.as_ref().ok().unwrap();
+    assert_eq!(d.water[0].level(), 2.5);
+    assert!(d.water[0].open);
+    assert!(before == e.encode());
+    click_action(&mut e, Action::Water(Nudge(4)));
+    assert!(
+        e.water.as_ref().unwrap().preview.is_err(),
+        "water reached deck"
+    );
+    click_action(&mut e, Action::Water(Cancel));
+    assert!(before == e.encode());
+    e.mode = Mode::Plan;
+    click_plan_tile(&mut e, [-3, 7]);
+    click_action(&mut e, Action::Water(Remove));
+    assert!(e.map().water.is_empty());
+    assert!(e.passable_at(0, [0, 7]));
+    e.history(false);
+    assert!(before == e.encode());
+    assert!(!e.passable_at(0, [0, 7]));
+    assert!(e.passable_at(1, [0, 7]));
+    click_plan_tile(&mut e, [-3, 7]);
+    e.apply_number(Number::Water, "0.75");
+    click_action(&mut e, Action::Water(Apply));
+    let lowered = e.encode();
+    e.load(&lowered).unwrap();
+    assert!(e.passable_at(0, [0, 7]));
+    e.camera.x = 0.;
+    e.camera.y = 7.;
+    e.play();
+    assert!(e.wade_speed() < 1.);
+    e.camera.level = 1;
+    assert_eq!(e.wade_speed(), 1.);
+}
+
+#[test]
+fn water_stops_at_dry_diagonals_and_reflows_when_lowered() {
+    let mut m = Map::new("Pool");
+    m.visual.outdoors = true;
+    m.arrival.point = [2, 0];
+    for x in 0..=2 {
+        m.cells.insert([x, 0], Cell::default());
+    }
+    m.terrain.set([1, 0], 2.);
+    m.terrain.set([0, 1], 2.);
+    m.terrain.set([2, 0], 2.);
+    m.terrain.set([2, 1], 2.);
+    m.water.push(water::Basin::new([0, 0], 16));
+    m.refill().unwrap();
+    assert_eq!(m.water[0].wet[&[0, 0]], 1);
+    assert!(m.water_at(0, [1, 0]).is_none());
+    m.terrain.set([1, 0], 0.);
+    m.refill().unwrap();
+    assert_eq!(m.water[0].wet[&[0, 0]], 3);
+    assert!(m.water_at(0, [1, 0]).is_some());
+    assert!(m.water_at(0, [2, 0]).is_none());
+    m.water.push(water::Basin::new([1, 0], 12));
+    assert!(m.refill().is_err());
+    m.water.pop();
+    m.arrival.point = [0, 0];
+    m.terrain.set([0, 1], 0.);
+    assert!(m.refill().is_err());
 }

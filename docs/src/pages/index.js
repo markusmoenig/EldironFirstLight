@@ -10,14 +10,15 @@ import counts from '../library-counts.json';
 import githubSponsors from '../github-sponsors.json';
 import Rigging from '../components/Rigging';
 import Screenshots from '../components/Screenshots';
+import construction from '../construction.json';
 import threeViews from '../three-views.json';
 import innkeeper from '../innkeeper.json';
 import css from './index.module.css';
 
 const locations = [
-  ['Overland', 'valley', 'Cross the timber bridge and follow the torchlit road to the fork.', 'A bridge above a ravine leads to the crypt gate and tavern'],
+  ['Overland', 'valley', 'Cross the timber bridge and follow the torchlit road to the fork.', 'A bridge crosses the river toward the Crypt gate and tavern'],
   ['Tavern', 'tavern', 'Turn right at the fork. The Innkeeper offers lanterns and healing by the hearth.', 'A timber gallery over a glowing tavern fireplace'],
-  ['Crypt', 'styles/crypt-0', 'Head north past the gravestones and enter the Crypt. Inspect the Warden, then try the locked east door. Open its graph to see where the key check leads.', 'A torch lights a stone arch and a skeleton beyond it'],
+  ['Crypt', 'styles/crypt-0', 'Take the left fork through the gravestones to the Crypt. Inspect the Warden, then try the locked east door. Open its graph to see where the key check leads.', 'A torch lights a stone arch and a skeleton beyond it'],
 ];
 
 const styles = [
@@ -36,6 +37,51 @@ function Frame({src, alt, play = false}) {
         <img src={image} alt={alt} loading="lazy" />
       </div>
     </div>
+  );
+}
+
+const releasePost = '/news/first-light-0-4/';
+
+function Comparison({title, views, children}) {
+  const [selected, select] = useState(1);
+  const path = useBaseUrl('/img/');
+  return (
+    <div>
+      <h2>{title}</h2>
+      <div className={css.frame}>
+        <div className={css.pair} aria-live="polite">
+          {views.map(([, file, alt], i) => (
+            <img key={file} src={path + file + '.webp'} alt={alt}
+              width="1152" height="672" loading="lazy" aria-hidden={selected !== i} />
+          ))}
+        </div>
+      </div>
+      <div className={css.tabs} role="group" aria-label={title}>
+        {views.map(([name], i) => (
+          <button key={name} type="button" aria-pressed={selected === i} onClick={() => select(i)}>{name}</button>
+        ))}
+      </div>
+      <p>{children}</p>
+    </div>
+  );
+}
+
+function SceneComparisons() {
+  return (
+    <section id="comparisons" className={css.comparisons} aria-label="Compare scenes in First Light">
+      <Comparison title="Water and reflections" views={[
+        ['Dry canyon', 'canyon-dry', 'The stone piers of the timber bridge stand over a dry riverbed.'],
+        ['River', 'canyon-water', 'Torchlight ripples across the river below the same bridge.'],
+      ]}>
+        See where the river meets the bridge piers. In <Link to="/guide/terrain/#water">Terrain → Water</Link>, set the level and check the clearance under the deck.
+      </Comparison>
+      <Comparison title="Billboards or 3D objects?" views={[
+        ['Billboards', 'treasury-billboards', 'The bookcase, chest and sack face the camera as flat sprites.'],
+        ['3D Objects', 'treasury-3d', 'From the same angle you can see the side of the bookcase and the curve of the chest lid.'],
+      ]}>
+        Watch the chest lid as you switch. Choose a look in <Link to="/guide/artwork/#static-props">Style → Artwork</Link>. Select a prop to <Link to="/guide/artwork/#rotate-prop">rotate it in 90° steps</Link>.
+      </Comparison>
+    </section>
   );
 }
 
@@ -69,17 +115,17 @@ function CreatorNote() {
 
 const features = [
   ['tiles', 'Built-in tiles', '/guide/artwork/',
-    `Paint with ${counts.brushes} pixel-art brushes in ${counts.categories} categories. Choose which tiles block movement. Copy a tile or animation frame, edit it and paste it back across your game.`],
+    `Paint with ${counts.brushes} pixel-art brushes in ${counts.categories} categories. Choose which props block movement. Tables and casks do by default. Copy a tile or animation frame, edit it and paste it back across your game.`],
   ['actors', 'Actors', '/guide/libraries/',
     `Start with ${counts.actors} actors or design heroes and NPCs in the Character Creator. Rig weapons and shields for eight directions. Portraits follow each character into dialogue and trade.`],
   ['items', 'Items', '/guide/libraries/#place-an-item',
-    `Choose from ${counts.items} starter items. Stock a shop, hide a key in a chest or turn grain into flour and bake a loaf of bread.`],
+    `Choose from ${counts.items} starter items. Stock a shop, hide a key in a chest or script what happens when the player uses an item.`],
   ['spells', 'Spells', '/guide/libraries/#edit-a-spell-graph',
     `Edit the On Cast graph of any of the ${counts.spells} spells. Make a fireball frighten nearby enemies or design your own spell.`],
   ['terrain', 'Terrain', '/guide/terrain/',
-    'Raise a hill, carve a valley and paint a road through it. Keep the plan open as you walk the route in 3D.'],
+    'Level a hillside and paint a dirt path. Fill the valley with water and watch the shoreline follow the slope.'],
   ['buildings', 'Buildings', '/guide/floors/',
-    'Cut an arch one to three tiles wide and fit it with double doors. Build a tavern with a gallery, choose the roof tiles and hang a sign.'],
+    'Join a hall and a wing under one roof. Drag the house to move both together, or reshape the wing on its own. Build a bridge you can walk over and under.'],
   ['lighting', 'Light and time', '/guide/lighting/',
     'Drag the clock from noon to dusk. Set the color, reach and flicker of each torch along the road.'],
   ['behavior', 'Visual scripting', '/guide/behavior/',
@@ -302,7 +348,7 @@ export default function Home() {
     screenshot: url + 'img/mixed.png',
     downloadUrl: url + '#downloads',
     softwareHelp: url + 'guide/',
-    releaseNotes: url + 'news/',
+    releaseNotes: url + releasePost.slice(1),
     author: {'@type': 'Person', name: 'Markus Moenig'},
   };
   const headerImage = useBaseUrl('/img/overland-header.webp');
@@ -311,6 +357,8 @@ export default function Home() {
   links.collectAnchor('styles');
   links.collectAnchor('features');
   links.collectAnchor('screenshots');
+  links.collectAnchor('construction');
+  links.collectAnchor('comparisons');
   links.collectAnchor('characters');
   links.collectAnchor('world');
   links.collectAnchor('notes-on-ai');
@@ -324,10 +372,10 @@ export default function Home() {
           <img
             className={css.heroScene}
             src={headerImage}
-            width={1024}
-            height={704}
+            width={1152}
+            height={740}
             fetchPriority="high"
-            alt="Overland at midnight. A torchlit bridge leads to the crypt gate and tavern."
+            alt="Overland at dusk. Torchlight reflects in the river below the bridge to the Crypt and tavern."
           />
           <div className={css.wrap}>
             <div className={css.title}>
@@ -340,6 +388,13 @@ export default function Home() {
             </div>
           </div>
         </header>
+        <div className={css.latest}>
+          <Link className={css.wrap} to={releasePost}>
+            <span>Latest <strong>v0.4</strong></span>
+            <span>Fill a canyon with water, build a tavern with a wing and turn props in 3D.</span>
+            <strong>Read the news →</strong>
+          </Link>
+        </div>
         <CreatorNote />
         <Features />
         <section id="screenshots" className={css.showcase} aria-labelledby="views-title">
@@ -348,6 +403,16 @@ export default function Home() {
             The same bridge in Overland at dusk. <Link to="/guide/perspective/#set-the-project-view">Choose a view for your game</Link> and change it on any map.
           </p>
           <Screenshots shots={threeViews} comparison />
+        </section>
+        <SceneComparisons />
+        <section id="construction" className={css.showcase} aria-labelledby="construction-title">
+          <div className={css.kicker}>Editor preview</div>
+          <h2 id="construction-title">Shape the land and build in 3D</h2>
+          <p className={css.comparisonIntro}>
+            Level a hillside or <Link to="/guide/terrain/#water">fill a canyon with water</Link> in Terrain. Open Build to add a wing to the tavern or span the river.
+            Drag the gold handles in Plan and watch the roof or bridge change in 3D.
+          </p>
+          <Screenshots shots={construction} comparison />
         </section>
         <Characters />
         <section className={css.showcase} aria-labelledby="screenshots-title">

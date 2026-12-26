@@ -16,7 +16,7 @@ pub struct Lighting {
     style: u32,
     pixel_size: f32,
     layers: u32,
-    padding: u32,
+    time: f32,
     lights: [Lamp; MAX_LIGHTS],
     // Two 32-bit words each for open cells and floor contact shadows.
     rows: [[u32; 4]; 64],
@@ -48,6 +48,7 @@ impl Lighting {
         spaces: &mut Vec<u32>,
     ) -> Self {
         let mut scene = Self::zeroed();
+        scene.time = view.time;
         scene.style = style as u32;
         scene.settings = settings.uniform(style);
         scene.pixel_size = (width / 480.).round().max(1.);

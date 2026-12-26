@@ -542,6 +542,12 @@ impl Editor {
             mouse: self.mouse,
         };
         let map = &self.state.project.maps[self.state.map];
+        let map = self
+            .water
+            .as_ref()
+            .filter(|_| self.tool == Tool::Sculpt(Shape::Water) && self.playing.is_none())
+            .and_then(|d| d.preview.as_ref().ok())
+            .unwrap_or(map);
         let mut camera = self.camera;
         if self.playing.as_ref().is_some_and(|s| s.adventure.seated) {
             camera.pitch -= 0.14;
@@ -713,6 +719,65 @@ impl Editor {
         } else {
             world
         };
+        let plan = plan_for(self.extent, plan_area, self.center, self.zoom);
+        let end = plan.at(self.mouse);
+        let placement = match (self.drag, self.tool) {
+            (Some(Drag::Build(t, p)), _) if matches!(t, Build::Site(_)) || t.flight() => {
+                Some((t, p))
+            }
+            (_, Tool::Build(t))
+                if t.flight()
+                    || matches!(
+                        t,
+                        Build::Site(
+                            construction::Kind::MoveFlight
+                                | construction::Kind::Door
+                                | construction::Kind::MoveDoor
+                        )
+                    ) =>
+            {
+                Some((t, end))
+            }
+            _ => None,
+        }
+        .filter(|_| plan_area.has(self.mouse) && self.mode != Mode::Three)
+        .map(|(tool, start)| construction::Placement {
+            tool,
+            start,
+            end,
+            level: self.camera.level,
+            dir: self.direction,
+            selected: self.selected,
+            options: self.site,
+        })
+        .or_else(|| match self.drag {
+            Some(Drag::Structure(grab)) if self.mode != Mode::Three => {
+                grab.placement(map, plan, self.mouse)
+            }
+            _ => None,
+        });
+        if let Some(place) = placement {
+            if self.site_preview.as_ref().is_none_or(|cached| {
+                cached.place != place || cached.revision != self.state.revision
+            }) {
+                let result = Self::build_draft(&self.state, &self.lib, place);
+                self.site_preview = Some(construction::Preview {
+                    place,
+                    revision: self.state.revision,
+                    result,
+                });
+            }
+        } else {
+            self.site_preview = None;
+        }
+        let view = View {
+            map: self
+                .site_preview
+                .as_ref()
+                .and_then(|p| p.result.as_ref().ok())
+                .map_or(map, |(m, _)| m),
+            ..view
+        };
         if self.mode != Mode::Plan {
             view.scene_with_inset(
                 ui.c,
@@ -757,7 +822,7 @@ impl Editor {
         }
         if self.mode != Mode::Three {
             let area = plan_area;
-            let g = plan_for(self.extent, area, self.center, self.zoom);
+            let g = plan;
             self.plan = g;
             let sculpt = matches!(self.tool, Tool::Sculpt(_));
             view.plan(ui.c, g, self.selected, (!sculpt).then_some(self.mouse));
@@ -781,20 +846,120 @@ impl Editor {
             }
             ui.c.clip = r;
             if sculpt {
-                ui.terrain_overlay(map, g, terrain_settings, self.tool, self.corner);
+                ui.terrain_overlay(view.map, g, terrain_settings, self.tool, self.corner);
             }
             let end = g.at(self.mouse);
+            let site_mode = self.floor_panel && self.floor_page == building::FloorPage::Houses;
+            if site_mode && self.camera.level == 0 {
+                ui.c.clip = area;
+                let selected = self.selected.and_then(|p| map.section(p));
+                let edit = placement.filter(|p| {
+                    matches!(
+                        p.tool,
+                        Build::Site(construction::Kind::Resize | construction::Kind::MoveHouse)
+                    )
+                });
+                let invalid = self
+                    .site_preview
+                    .as_ref()
+                    .is_some_and(|preview| preview.result.is_err());
+                let mut grips = None;
+                for (i, s) in view.map.sections.iter().enumerate() {
+                    let original = map.sections.get(i);
+                    let active = selected.is_some() && selected == original;
+                    let moving = edit
+                        .is_some_and(|p| p.tool == Build::Site(construction::Kind::MoveHouse))
+                        && selected
+                            .is_some_and(|part| map.main_section(part) && part.group == s.group);
+                    let mut bounds = s.plan_bounds(g);
+                    if let (Some(place), Some(part)) = (edit, selected)
+                        && invalid
+                        && moving
+                    {
+                        bounds.x += (place.start[0] - part.min[0]) as f32 * g.tile;
+                        bounds.y += (place.start[1] - part.min[1]) as f32 * g.tile;
+                    }
+                    let color = if (active || moving) && edit.is_some() {
+                        if invalid {
+                            rgb(0xff634d)
+                        } else {
+                            rgb(0x64f395)
+                        }
+                    } else if active {
+                        GOLD
+                    } else {
+                        rgb(0x64dacf)
+                    };
+                    if active && edit.is_none() {
+                        ui.c.fill(bounds, [1., 0.55, 0.05, 0.16]);
+                    }
+                    if !(invalid && edit.is_some() && active) {
+                        ui.c.edge(bounds.inset(1.), if active { 2.5 } else { 1.5 }, color);
+                    }
+                    if active && self.tool == Tool::Select && !invalid {
+                        grips = Some((s, color));
+                    }
+                }
+                if let Some((s, color)) = grips {
+                    let hover = s.grip_at(g, self.mouse);
+                    for (edge, handle) in s.handles(g) {
+                        ui.c.fill(handle.inset(-1.), INK);
+                        ui.c.fill(
+                            handle,
+                            if hover == Some(edge) && edit.is_none() {
+                                WHITE
+                            } else {
+                                color
+                            },
+                        );
+                        if !edge.contains(&0) && handle.w > 8. {
+                            ui.c.fill(handle.inset(4.), INK);
+                        }
+                    }
+                }
+                ui.c.clip = r;
+            }
+            if self.floor_panel
+                && self.floor_page == building::FloorPage::Bridges
+                && placement.is_none()
+            {
+                ui.c.clip = area;
+                for b in &map.bridges {
+                    let (lo, hi) = b.bounds();
+                    let [x, z] = g.xy(lo[0] as f32 - 0.5, lo[1] as f32 - 0.5);
+                    let span = rect(
+                        x,
+                        z,
+                        (hi[0] - lo[0] + 1) as f32 * g.tile,
+                        (hi[1] - lo[1] + 1) as f32 * g.tile,
+                    );
+                    let active = self.selected.is_some_and(|p| b.contains(p));
+                    if active {
+                        ui.c.fill(span, [1., 0.55, 0.05, 0.16]);
+                    }
+                    ui.c.edge(
+                        span.inset(1.),
+                        2.,
+                        if active { GOLD } else { rgb(0x64dacf) },
+                    );
+                    if active {
+                        let hover = b.handle_at(g, self.mouse);
+                        for (handle, grip) in b.handles(g) {
+                            ui.c.fill(grip.inset(-1.), INK);
+                            ui.c.fill(grip, if hover == Some(handle) { WHITE } else { GOLD });
+                            if matches!(handle, bridge::Handle::Start | bridge::Handle::End)
+                                && grip.w > 8.
+                            {
+                                ui.c.fill(grip.inset(4.), INK);
+                            }
+                        }
+                    }
+                }
+                ui.c.clip = r;
+            }
             let region = match (self.drag, self.tool) {
                 (Some(Drag::Room(p)), _) => Some((p, end)),
-                (_, Tool::Build(t)) if t.flight() => {
-                    let foot = if let Some(Drag::Build(_, p)) = self.drag {
-                        p
-                    } else {
-                        end
-                    };
-                    let [dx, dy] = DIRECTIONS[self.direction as usize];
-                    Some((foot, [foot[0] + 4 * dx, foot[1] + 4 * dy]))
-                }
+                _ if placement.is_some() => placement.map(|p| p.bounds()),
                 (Some(Drag::Build(_, p)), _) => Some((p, end)),
                 _ => None,
             };
@@ -809,8 +974,97 @@ impl Editor {
                     ((y - v).abs() + 1) as f32 * g.tile,
                 );
                 ui.c.clip = area;
-                ui.c.fill(selection, [0.2, 0.8, 0.9, 0.24]);
-                ui.c.edge(selection, 2., GOLD);
+                let invalid = self
+                    .site_preview
+                    .as_ref()
+                    .is_some_and(|p| p.result.is_err());
+                let border = if invalid {
+                    rgb(0xff634d)
+                } else if matches!(self.drag, Some(Drag::Structure(_))) {
+                    rgb(0x64f395)
+                } else {
+                    GOLD
+                };
+                ui.c.fill(
+                    selection,
+                    if invalid {
+                        [1., 0.14, 0.06, 0.32]
+                    } else {
+                        [0.2, 0.8, 0.9, 0.24]
+                    },
+                );
+                ui.c.edge(selection, 2., border);
+                if let Some(construction::Preview { place, result, .. }) = &self.site_preview {
+                    if matches!(
+                        place.tool,
+                        Build::Site(construction::Kind::Bridge | construction::Kind::ResizeBridge)
+                    ) && let Ok((draft, _)) = result
+                    {
+                        if place.tool == Build::Site(construction::Kind::ResizeBridge)
+                            && let Some(b) = draft.bridge_at(place.start)
+                        {
+                            for (_, grip) in b.handles(g) {
+                                ui.c.fill(grip.inset(-1.), INK);
+                                ui.c.fill(grip, border);
+                            }
+                        }
+                        // The banks stay on Ground. Mark only the cells that
+                        // this placement would actually cut under the deck.
+                        let axis = usize::from(place.start[0] == place.end[0]);
+                        for i in x..=u {
+                            for j in y..=v {
+                                let p = [i, j];
+                                let [cx, cy] = g.xy(i as f32, j as f32);
+                                let tile = rect(cx - g.tile / 2., cy - g.tile / 2., g.tile, g.tile);
+                                if p[axis] == place.start[axis] || p[axis] == place.end[axis] {
+                                    ui.c.fill(tile, [0.25, 1., 0.4, 0.5]);
+                                } else if map.cells.contains_key(&p)
+                                    && !draft.cells.contains_key(&p)
+                                {
+                                    ui.c.edge(tile.inset(2.), 2., rgb(0xff9155));
+                                }
+                            }
+                        }
+                    } else if place.tool.flight()
+                        || place.tool == Build::Site(construction::Kind::MoveFlight)
+                    {
+                        let [dx, dz] = DIRECTIONS[place.dir as usize];
+                        for n in 0..=STEPS as i32 {
+                            let q = [place.start[0] + dx * n, place.start[1] + dz * n];
+                            let [x, z] = g.xy(q[0] as f32, q[1] as f32);
+                            let tile = rect(x - g.tile / 2., z - g.tile / 2., g.tile, g.tile);
+                            if n == STEPS as i32 {
+                                ui.c.fill(tile, [0.25, 1., 0.4, 0.5]);
+                            } else if map.layer(place.level + 1).contains_key(&q) {
+                                ui.c.edge(tile.inset(2.), 2., rgb(0xff9155));
+                            }
+                        }
+                    } else if matches!(
+                        place.tool,
+                        Build::Site(
+                            construction::Kind::Pad
+                                | construction::Kind::House
+                                | construction::Kind::Wing
+                        )
+                    ) {
+                        ui.c.edge(
+                            selection.inset(-g.tile * place.options.blend as f32),
+                            1.,
+                            border,
+                        );
+                    }
+                    let label = match result {
+                        Ok((_, s)) | Err(s) => s,
+                    };
+                    let band = rect(
+                        area.x + 5.,
+                        area.y + if inset { 5. } else { 59. },
+                        area.w - 10.,
+                        29.,
+                    );
+                    ui.c.fill(band, [0.02, 0.03, 0.04, 0.95]);
+                    ui.c.label(label, band, 15., border);
+                }
                 if matches!(self.tool, Tool::Build(Build::Edge(_))) {
                     let s = selection;
                     ui.c.fill(
@@ -956,7 +1210,7 @@ impl Editor {
                 ui.button(rect(x + 86., y, 65., 38.), Action::Fit, "Fit", false);
             }
         }
-        ui.floor_switch(
+        ui.build_toolbar(
             world,
             map,
             self.camera.level,
@@ -1501,6 +1755,33 @@ impl Editor {
                 );
             }
             y += 42.;
+        }
+        if self.lib.rotatable_prop(self.brush)
+            && let Some(cell) = self.selected.and_then(|p| {
+                self.state.project.maps[self.state.map]
+                    .layer(self.camera.level)
+                    .get(&p)
+            })
+            && cell.object == Some(self.brush)
+        {
+            let r = rect(x, y + 3., w, 36.);
+            let button = 54.;
+            for (left, d, label, hint) in [
+                (x, -2, "‹ 90°", "Rotate this prop 90° counterclockwise"),
+                (x + w - button, 2, "90° ›", "Rotate this prop 90° clockwise"),
+            ] {
+                let area = rect(left, r.y, button, r.h);
+                ui.c.button(area, false, area.has(ui.mouse));
+                ui.c.label(label, area, 17., TEXT);
+                ui.hit(area, Action::Direction(direction::Edit::Face(d)), hint);
+            }
+            ui.c.label(
+                direction::COMPASS[cell.heading as usize],
+                rect(x + button, r.y, w - 2. * button, r.h),
+                17.,
+                GOLD,
+            );
+            y += 45.;
         }
         if self.lib.is_light(self.brush) && target.is_none() {
             ui.section(

@@ -1,7 +1,9 @@
 use super::*;
 mod masonry;
 mod projection;
+pub(super) mod props;
 mod structure;
+mod terrain;
 mod timber;
 
 impl Editor {
@@ -130,7 +132,7 @@ impl Editor {
         }
         self.camera.yaw += t * dt * 2.;
         let [dx, dy] = self.camera.forward();
-        let d = dt * 3. / f.hypot(s).max(1.);
+        let d = dt * 3. * self.wade_speed() / f.hypot(s).max(1.);
         let x = self.camera.x + (dx * f - dy * s) * d;
         let y = self.camera.y + (dy * f + dx * s) * d;
         let map = self.state.map;
@@ -295,6 +297,10 @@ impl View<'_> {
             }
             let floor = map.floor_art(level, p, *cell);
             c.world_sprite(a, self.lib.animated(floor, self.time), floor_tint(floor));
+            if let Some(b) = map.water_at(level, p) {
+                let depths = b.depths(p, map.ground(0, p).0, cell.surface.base(0));
+                c.quad(a, rect(0., 0., 1., 1.), depths, depths, 21);
+            }
             if let Some(incline) = cell.surface.incline {
                 let [dx, dz] = DIRECTIONS[incline.direction as usize].map(|n| n as f32);
                 let at = |u: f32, v: f32| {
@@ -432,7 +438,7 @@ impl View<'_> {
                 let uv = self.lib.symbol(id, uv);
                 let bounds = a.fit(uv.w, uv.h);
                 c.world_sprite(bounds, uv, WHITE);
-                if self.lib.views(id) > 1 && (selected == Some(p) || k >= 28.) {
+                if self.lib.views(id) > 1 && selected != Some(p) && k >= 28. {
                     let (sx, sz) = (cell.heading as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
                     let tip = |forward: f32, side: f32| {
                         [
@@ -470,6 +476,28 @@ impl View<'_> {
                     }
                 }
             }
+            // Put the selected object's facing outside its gold border.
+            if let Some(cell) = cells.get(&p)
+                && cell
+                    .object
+                    .is_some_and(|id| self.lib.rotatable_prop(id) || self.lib.views(id) > 1)
+            {
+                let (sx, sz) = (cell.heading as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+                let tip = |forward: f32, side: f32| {
+                    let d = k * 0.5 / sx.abs().max(sz.abs()) + forward;
+                    [a.cx() + sx * d + sz * side, a.cy() - sz * d + sx * side]
+                };
+                let size = (k * 0.29).clamp(5., 15.);
+                c.tri([tip(size + 3., 0.), tip(-1., -size), tip(-1., size)], INK);
+                c.tri(
+                    [
+                        tip(size + 1., 0.),
+                        tip(0., -size * 0.72),
+                        tip(0., size * 0.72),
+                    ],
+                    GOLD,
+                );
+            }
         }
         if let Some(p) = mouse.filter(|&p| r.has(p)) {
             let a = tile(g.at(p));
@@ -483,9 +511,12 @@ impl View<'_> {
 // Scene modes share the vertex layout with the UI. The color slot holds
 // world position and surface brightness. Keep the values in sync with ui.wgsl.
 #[derive(Clone, Copy)]
-#[repr(u32)]
 enum Material {
-    Floor = 3,
+    Floor,
+    Terrain([u8; 4]),
+    Water([f32; 4]),
+    Solid,
+    Lid([f32; 2], [f32; 2]),
     Ceiling,
     WallX,
     WallZ,
@@ -493,7 +524,26 @@ enum Material {
     Actor,
     Prop,
     Emitter,
+    Flame,
     Outline,
+}
+
+impl Material {
+    fn mode(self) -> u32 {
+        match self {
+            Self::Floor | Self::Terrain(_) => 3,
+            Self::Ceiling => 4,
+            Self::WallX => 5,
+            Self::WallZ => 6,
+            Self::Door => 7,
+            Self::Actor => 8,
+            Self::Prop => 9,
+            Self::Emitter | Self::Flame => 10,
+            Self::Outline => 11,
+            Self::Water(..) => 12,
+            Self::Solid | Self::Lid(..) => 13,
+        }
+    }
 }
 
 const CEILING: f32 = 1.5;
@@ -666,7 +716,11 @@ impl View<'_> {
                 uv,
                 color: [x, world_y, z, brightness],
                 base,
-                mode: material as u32,
+                mode: material.mode(),
+                terrain: match material {
+                    Material::Terrain(edges) => edges,
+                    _ => [0; 4],
+                },
             }
         };
         let mut highlight = None;
@@ -679,6 +733,18 @@ impl View<'_> {
                 corner(p[2], [a.x, a.bottom()], mat, f, base),
                 corner(p[3], [a.right(), a.bottom()], mat, f, base),
             ];
+            if let Material::Lid(left, right) = mat {
+                // Triangular fan, with the last two vertices at the hub.
+                for (v, [u, w]) in vs.iter_mut().zip([left, right, [0.; 2], [0.; 2]]) {
+                    v.uv = [a.cx() + u * a.w * 0.5, a.cy() + w * a.h * 0.5];
+                }
+            }
+            if let Material::Water(depths) = mat {
+                for (vertex, depth) in vs.iter_mut().zip(depths) {
+                    vertex.base = f;
+                    vertex.color[3] = depth;
+                }
+            }
             // Keep the local player legible behind narrow scenery such as
             // a door jamb, while retaining the actor's world-space lighting.
             if ortho && owner.get().is_none() {
@@ -691,7 +757,10 @@ impl View<'_> {
             // clip space avoids sampling adjacent frames from the atlas.
             if matches!(style, Style::Storybook | Style::Woodcut | Style::Classic)
                 && asset.settings().get(styles::Control::Outline) > 0
-                && matches!(mat, Material::Actor | Material::Emitter | Material::Prop)
+                && matches!(
+                    mat,
+                    Material::Actor | Material::Emitter | Material::Flame | Material::Prop
+                )
             {
                 let stroke = (r.w / 660.).clamp(1., 3.)
                     * f32::from(asset.settings().get(styles::Control::Outline))
@@ -699,7 +768,7 @@ impl View<'_> {
                 for (dx, dy) in [(stroke, 0.), (-stroke, 0.), (0., stroke), (0., -stroke)] {
                     for i in QUAD {
                         let mut v = vs[i];
-                        v.mode = Material::Outline as u32;
+                        v.mode = Material::Outline.mode();
                         v.pos[0] += 2. * dx / c.screen.w * v.pos[3];
                         v.pos[1] += 2. * dy / c.screen.h * v.pos[3];
                         v.pos[2] += 0.0001 * v.pos[3];
@@ -713,6 +782,54 @@ impl View<'_> {
             c.vertices.extend(QUAD.map(|i| vs[i]));
             [vs[0].pos, vs[3].pos]
         };
+        if outdoors {
+            let joints = self.map.roof_joints();
+            for (i, s) in self.map.sections.iter().enumerate() {
+                if ortho
+                    && self
+                        .map
+                        .section(camera.point())
+                        .is_some_and(|here| here.group == s.group)
+                {
+                    continue;
+                }
+                let top = self.map.roof_level(s);
+                let joint = joints.iter().find(|j| j.hall == i || j.wing == i);
+                let base = f32::from(s.foundation) / 16. + f32::from(top) * STOREY;
+                for p in s.points() {
+                    let [x, z] = p.map(|a| a as f32);
+                    if (x - camera.x).hypot(z - camera.y) > 38.
+                        || (ortho && lens.obstructs(x, z, base - 1., base + 4.))
+                    {
+                        continue;
+                    }
+                    owner.set(Some((0, p)));
+                    if top > 0 && s.hollow {
+                        timber::upper_walls(self.map, s, p, top, &mut |q, id, mat, f| {
+                            emit(
+                                q.map(|[x, y, z]| [x, y + base, z]),
+                                self.lib.uv(id, 0),
+                                mat,
+                                f,
+                                base,
+                            )
+                        });
+                    }
+                    if s.roof == Roof::None {
+                        continue;
+                    }
+                    timber::roof_tile(self.map, s, p, joint, &mut |q, id, mat, f| {
+                        emit(
+                            q.map(|[x, y, z]| [x, y + base, z]),
+                            self.lib.uv(id, 0),
+                            mat,
+                            f,
+                            base,
+                        )
+                    });
+                }
+            }
+        }
         for (level, cells) in self.map.layers() {
             if !self.visible_level(level) {
                 continue;
@@ -851,6 +968,70 @@ impl View<'_> {
                 else {
                     continue;
                 };
+                if self.lib.props == PropMode::Objects
+                    && visitor.is_none()
+                    && cell.object == Some(id)
+                    && let Some(mesh) = self.lib.meshes.get(&id)
+                {
+                    let selected = selected == Some(p) && level == camera.level;
+                    let mut lo = [f32::INFINITY; 2];
+                    let mut hi = [f32::NEG_INFINITY; 2];
+                    let rock = matches!(id, 22 | 42);
+                    let mut draw = |mut q: Quad, uv, mat, light| {
+                        // Bury the lower rock ring in the terrain at each
+                        // vertex, including the downhill side of a slope.
+                        if rock {
+                            for v in &mut q {
+                                if v[1] < base - 1. {
+                                    v[1] = v[1].min(
+                                        self.map.floor_at(level, p, *cell, v[0] - x, v[2] - z)
+                                            - 1.025,
+                                    );
+                                }
+                            }
+                        }
+                        if selected {
+                            for pos in q {
+                                let clip = lens.clip(pos, c.screen, None);
+                                if clip[3] > 0.2 {
+                                    for i in 0..2 {
+                                        let v = clip[i] / clip[3];
+                                        lo[i] = lo[i].min(v);
+                                        hi[i] = hi[i].max(v);
+                                    }
+                                }
+                            }
+                        }
+                        emit(q, uv, mat, light, base);
+                    };
+                    let facing = if rock {
+                        (i * 13 + j * 7).rem_euclid(8) as u8
+                    } else {
+                        heading
+                    };
+                    let local_x = mesh.draw([x, base - 1., z], facing, &mut draw);
+                    if let Some((uv, bottom, width, height)) = self.flame(id, cell.light.is_some())
+                    {
+                        let side = if id == FIREPLACE { local_x } else { [-dz, dx] };
+                        let at = |u: f32, h: f32| {
+                            [
+                                x + side[0] * u * width,
+                                base - 1. + bottom + h,
+                                z + side[1] * u * width,
+                            ]
+                        };
+                        draw(
+                            [at(-0.5, height), at(0.5, height), at(-0.5, 0.), at(0.5, 0.)],
+                            uv,
+                            Material::Flame,
+                            1.,
+                        );
+                    }
+                    if selected && lo[0].is_finite() {
+                        highlight = Some(([lo[0], hi[1], 0., 1.], [hi[0], lo[1], 0., 1.], id));
+                    }
+                    continue;
+                }
                 let door = self.lib.is_door(id);
                 if outdoors && id == TORCH {
                     // Outdoor torches have a wooden stake below the flame.
@@ -876,6 +1057,8 @@ impl View<'_> {
                     (-1., if ortho && !outdoors { 1.8 } else { 2. })
                 } else if matches!(id, 25..=27) {
                     (-1., 3.4 + ((i * 7 + j * 3).rem_euclid(10) as f32) * 0.18)
+                } else if outdoors && id == art::SMALL_TREE {
+                    (-1., 2.)
                 } else if id == FIREPLACE {
                     (-1., if ortho { 1.54 } else { 1.25 })
                 } else if id == 37 {
@@ -888,7 +1071,7 @@ impl View<'_> {
                     (-1., if ortho { 1.07 } else { 0.8 })
                 };
                 if ortho
-                    && matches!(id, 25..=27)
+                    && (matches!(id, 25..=27) || outdoors && id == art::SMALL_TREE)
                     && lens.obstructs(x, z, base + bottom, base + bottom + h)
                 {
                     continue;
@@ -943,6 +1126,13 @@ impl View<'_> {
                 };
                 let compact = ortho && !outdoors && trim == Entrance::Auto;
                 if door
+                    && outdoors
+                    && level == 0
+                    && matches!(trim, Entrance::Timber | Entrance::Auto)
+                    && let Some(s) = self.map.section(p)
+                {
+                    timber::doorway(p, cells, sx != 0., cell.facade, s, &mut face);
+                } else if door
                     && trim != Entrance::Plain
                     && (compact
                         || matches!(trim, Entrance::Stone | Entrance::Timber)
@@ -976,6 +1166,20 @@ impl View<'_> {
                         self.lib.animated(id, self.time)
                     };
                     emit(quad, uv, mat, f, base)
+                };
+                // Keep the leaf in the exterior frame when looking along
+                // the wall. A door at the cell centre disappears behind the jamb.
+                let (x, z) = if door
+                    && level == 0
+                    && cell.gate.is_some()
+                    && let Some(s) = self.map.section(p)
+                    && !s.hollow
+                    && trim == Entrance::Timber
+                {
+                    let [dx, dz] = DIRECTIONS[cell.facade.facing.unwrap_or(s.front) as usize];
+                    (x + 0.49 * dx as f32, z + 0.49 * dz as f32)
+                } else {
+                    (x, z)
                 };
                 let (x, z, sx, sz) = if door && self.opened.contains(&(level, p)) {
                     (
@@ -1192,8 +1396,11 @@ impl Editor {
                 let actor = self.lib.brush(id).sheet == "actors";
                 if self.lib.is_door(id)
                     || matches!(id, 25..=27)
+                    || self.map().visual.outdoors && id == art::SMALL_TREE && y < 1.
                     || actor && y < 0.65
                     || id == TORCH && (-0.2..0.98).contains(&y)
+                    || self.lib.props == PropMode::Objects
+                        && ((id == 551 && y < 0.01) || (id == FIREPLACE && y < 0.195))
                     || y < -0.2
                 {
                     return Some(p);

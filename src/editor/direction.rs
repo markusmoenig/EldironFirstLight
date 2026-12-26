@@ -444,7 +444,8 @@ impl Editor {
             return;
         }
         let id = self.brush;
-        if !actor(self.lib.brush(id)) {
+        let prop = self.lib.rotatable_prop(id);
+        if !actor(self.lib.brush(id)) && !(prop && matches!(edit, Face(-2 | 2))) {
             return;
         }
         let count = self.lib.views(id);
@@ -516,7 +517,8 @@ impl Editor {
                 }
                 self.begin();
                 let c = self.cells_mut().get_mut(&p).unwrap();
-                c.heading = (c.heading as i8 + d).rem_euclid(8) as u8;
+                let heading = if prop { c.heading & !1 } else { c.heading };
+                c.heading = (heading as i8 + d).rem_euclid(8) as u8;
                 self.commit();
                 return;
             }

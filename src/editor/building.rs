@@ -69,7 +69,7 @@ impl Map {
         let top = if ceiling.finish.open {
             f32::INFINITY
         } else {
-            c.surface.base(level) + f32::from(ceiling.height) * 0.25
+            self.low(level, p, c) + f32::from(ceiling.height) * 0.25
         };
         self.layers()
             .filter(|(l, _)| *l > level)
@@ -88,12 +88,11 @@ impl Map {
         })
     }
     pub fn clearance_ok(&self) -> bool {
-        self.storeys.is_empty()
-            || self.layers().all(|(level, cells)| {
-                cells.iter().all(|(&p, &c)| {
-                    c.wall.is_some() || self.cap(level, p, c) - self.high(level, p, c) >= HEADROOM
-                })
+        self.layers().all(|(level, cells)| {
+            cells.iter().all(|(&p, &c)| {
+                c.wall.is_some() || self.cap(level, p, c) - self.high(level, p, c) >= HEADROOM
             })
+        })
     }
     pub fn elevation(&self, camera: Camera) -> f32 {
         self.span(camera.level, camera.point(), camera.x, camera.y)
@@ -105,41 +104,60 @@ impl Map {
         p: Point,
         dir: u8,
         stairs: bool,
-    ) -> Result<(), &'static str> {
+    ) -> Result<(), String> {
         if level >= LIMIT {
-            return Err("Highest floor reached");
+            return Err("Highest floor reached".into());
         }
         let [dx, dz] = DIRECTIONS[dir as usize];
         let at = |n: i32| [p[0] + n * dx, p[1] + n * dz];
         let landing = at(STEPS as i32);
         let clear = |c: &Cell| {
-            c.wall.is_none()
-                && c.wing.is_none()
-                && !c.facade.entrance.frame()
-                && c.object.is_none()
-                && c.light.is_none()
-                && c.gate.is_none()
-                && c.surface.incline.is_none()
-                && c.surface.lift == 0
+            !c.occupied() && c.wall.is_none() && c.surface.incline.is_none() && c.surface.lift == 0
         };
+        let datum = if level == 0 {
+            self.ground(0, p).min()
+        } else if level == -1 {
+            self.ground(0, landing).min()
+        } else {
+            f32::from(
+                self.layer(level)
+                    .get(&p)
+                    .copied()
+                    .unwrap_or_else(|| self.building_cell(level, p))
+                    .surface
+                    .foundation,
+            ) / 16.
+        };
+        let foundation = (datum * 16.) as i16;
+        let offset = |l| if l == 0 { 0 } else { foundation };
         for n in 0..STEPS as i32 {
             let q = at(n);
-            if (level == 0 || level == -1) && self.ground(0, q).0 != [0.; 4] {
-                return Err("Level the ground at zero before placing a flight");
+            if (level == 0 || level == -1) && self.ground(0, q).0 != [datum; 4] {
+                return Err(format!("Level the flight at {}, {}", q[0], q[1]));
             }
-            if [level, level + 1]
-                .into_iter()
-                .any(|l| self.layer(l).get(&q).is_some_and(|c| !clear(c)))
-            {
-                return Err("Clear the flight on both floors first");
+            for l in [level, level + 1] {
+                if let Some(c) = self.layer(l).get(&q)
+                    && (!clear(c) || c.surface.foundation != offset(l))
+                {
+                    let reason = if c.tile.is_some() || c.ground.is_some() || c.binding.is_some() {
+                        "Event"
+                    } else {
+                        "Conflict"
+                    };
+                    return Err(format!("{reason} on floor {l:+} at {}, {}", q[0], q[1]));
+                }
             }
         }
         if self
             .layer(level + 1)
             .get(&landing)
-            .is_some_and(|c| !clear(c))
+            .is_some_and(|c| !clear(c) || c.surface.foundation != offset(level + 1))
+            || (level == -1 && self.ground(0, landing).0 != [datum; 4])
         {
-            return Err("Clear the upper landing first");
+            return Err(format!(
+                "Clear the landing at {}, {}",
+                landing[0], landing[1]
+            ));
         }
         for n in 0..STEPS {
             let q = at(n as i32);
@@ -147,12 +165,17 @@ impl Map {
             let c = self.layer_mut(level).entry(q).or_default();
             c.edges = Default::default();
             c.surface = Surface::flight(n, dir, stairs);
+            c.surface.foundation = offset(level);
             c.ceiling = None;
             if stairs {
                 c.floor = art::PLANKS;
             }
         }
-        self.layer_mut(level + 1).entry(landing).or_default();
+        self.layer_mut(level + 1)
+            .entry(landing)
+            .or_default()
+            .surface
+            .foundation = offset(level + 1);
         Ok(())
     }
 }
@@ -176,6 +199,7 @@ impl Editor {
                 && c.field != Some(crate::rpg_rules::encounter::Magic::Barrier)
                 && c.gate.is_none()
                 && self.map().ground(level, p).walkable()
+                && !self.map().too_deep(level, p)
                 && self.map().cap(level, p, *c) - self.map().high(level, p, *c) >= HEADROOM
                 && [c.tile, c.binding, c.ground]
                     .into_iter()
@@ -235,6 +259,7 @@ impl Editor {
                 .find(|&s| {
                     from.connects(s)
                         && self.passable_at(s.level, p)
+                        && map.can_wade(s.level, p, s.floor)
                         && !map.barrier(old.level, self.camera.point(), p)
                         && (s.level == old.level || !map.barrier(s.level, self.camera.point(), p))
                 })
@@ -281,6 +306,20 @@ impl Map {
             };
             cell.surface.height = 22;
         }
+        // A low, timber-lined cask room opens onto the west side of the hall.
+        for x in -12..=-7 {
+            for z in 0..=4 {
+                if x != -7 || z == 4 {
+                    m.cells.insert(
+                        [x, z],
+                        Cell {
+                            floor: art::PLANKS,
+                            ..Default::default()
+                        },
+                    );
+                }
+            }
+        }
         for x in -6..=6 {
             for z in -6..=5 {
                 if z <= -4 || x >= 4 {
@@ -305,6 +344,14 @@ impl Map {
         m.place_flight(-1, [5, 4], 0, false).unwrap();
 
         for (level, x, z, id) in [
+            (0, -12, 0, 708),
+            (0, -11, 0, 469),
+            (0, -10, 0, TORCH),
+            (0, -9, 0, 708),
+            (0, -8, 0, 469),
+            (0, -12, 2, 469),
+            (0, -12, 3, 708),
+            (0, -8, 2, TORCH),
             (0, 0, -5, FIREPLACE),
             (0, -1, -6, 469),
             (0, 1, -6, 469),
@@ -337,6 +384,9 @@ impl Map {
         ] {
             let c = m.layer_mut(level).get_mut(&[x, z]).unwrap();
             c.object = Some(id);
+            if id == 553 {
+                c.heading = 0;
+            } // Face the gallery table.
             if matches!(id, TORCH | FIREPLACE) {
                 c.light = Some(Light {
                     radius: 6.,
@@ -351,6 +401,7 @@ impl Map {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Build {
+    Site(construction::Kind),
     Ceiling,
     InheritCeiling,
     Wall,
@@ -369,6 +420,7 @@ pub(super) enum Build {
 }
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum FloorAction {
+    Site(construction::Edit),
     Ceiling(ceiling::Edit),
     Page(FloorPage),
     Appearance(Detail, i32),
@@ -386,11 +438,20 @@ pub(super) enum FloorAction {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum FloorPage {
+    Tools,
+    Houses,
+    Bridges,
+    Stairs,
     Ceilings,
     Floors,
     Edges,
     Building,
     Materials,
+}
+impl FloorPage {
+    pub fn outdoor_only(self) -> bool {
+        matches!(self, Self::Houses | Self::Bridges)
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Detail {
@@ -405,6 +466,7 @@ pub(super) enum Detail {
 impl Build {
     pub fn name(self) -> &'static str {
         match self {
+            Self::Site(kind) => kind.name(),
             Self::Wall => "Wall",
             Self::Paving => "Floor",
             Self::Edge(b) => match b {
@@ -436,7 +498,7 @@ impl Editor {
     pub(super) fn close_floors(&mut self) {
         self.floor_panel = false;
         self.materials.clear_focus();
-        self.floor_page = FloorPage::Floors;
+        self.floor_page = FloorPage::Tools;
         if matches!(self.tool, Tool::Build(_) | Tool::Sculpt(_)) {
             self.tool = Tool::Select;
         }
@@ -448,6 +510,7 @@ impl Editor {
             self.materials.clear_focus();
         }
         match action {
+            Site(edit) => self.site_action(edit),
             Ceiling(edit) => self.ceiling_action(edit),
             Material(slot) => {
                 self.materials.sampling = false;
@@ -467,7 +530,13 @@ impl Editor {
             Page(page) => {
                 self.floor_page = page;
                 self.tool = Tool::Select;
-                if page == FloorPage::Ceilings {
+                if page == FloorPage::Bridges {
+                    if self.map().bridges.is_empty() {
+                        self.site_action(construction::Edit::Start(construction::Kind::Bridge));
+                    } else {
+                        self.site_action(construction::Edit::Pick);
+                    }
+                } else if page == FloorPage::Ceilings {
                     self.ceiling_brush = ceiling::Brush::new(self.map());
                     self.tool = Tool::Build(Build::Ceiling);
                     if self.mode == Mode::Three {
@@ -475,7 +544,14 @@ impl Editor {
                     }
                 }
                 if self.mode == Mode::Three
-                    && matches!(page, FloorPage::Edges | FloorPage::Building)
+                    && matches!(
+                        page,
+                        FloorPage::Edges
+                            | FloorPage::Building
+                            | FloorPage::Houses
+                            | FloorPage::Bridges
+                            | FloorPage::Stairs
+                    )
                 {
                     self.mode = Mode::Mixed;
                 }
@@ -533,6 +609,7 @@ impl Editor {
                 } else {
                     self.map_panel = false;
                     self.floor_panel = true;
+                    self.floor_page = FloorPage::Tools;
                     self.tool = Tool::Select;
                 }
             }
@@ -564,6 +641,18 @@ impl Editor {
                     self.mode = Mode::Plan;
                     self.tool = Tool::Room;
                 }
+                if self.floor_panel {
+                    match self.floor_page {
+                        page if page.outdoor_only() && level != 0 => {
+                            self.floor_action(Page(FloorPage::Tools))
+                        }
+                        FloorPage::Materials => self.floor_action(Page(FloorPage::Building)),
+                        FloorPage::Stairs if matches!(self.tool, Tool::Build(Build::Site(_))) => {
+                            self.tool = Tool::Select
+                        }
+                        _ => (),
+                    }
+                }
                 self.camera.level = level;
                 self.selected = None;
                 self.relocate();
@@ -575,17 +664,11 @@ impl Editor {
     }
     pub(super) fn build_region(&mut self, tool: Build, p: Point, end: Point) {
         let level = self.camera.level;
-        self.begin();
-        if tool.flight() {
-            let dir = self.direction;
-            if let Err(msg) = self
-                .map_mut()
-                .place_flight(level, p, dir, tool == Build::Stairs)
-            {
-                self.message(msg);
-            }
+        if matches!(tool, Build::Site(_)) || tool.flight() {
+            self.construct(tool, p, end);
             return;
         }
+        self.begin();
         let outdoors = self.map().visual.outdoors && level == 0;
         let default_height = self.map().ceiling.height;
         let [x, y] = p;
@@ -649,12 +732,13 @@ impl Editor {
                     if self.lib.brush(id).group != "Surfaces" {
                         continue;
                     }
-                    let c = self.cells_mut().entry(q).or_default();
+                    let default = self.map().building_cell(level, q);
+                    let c = self.cells_mut().entry(q).or_insert(default);
                     if c.surface.incline.is_some() {
                         continue;
                     }
                     if tool == Build::Wall {
-                        if c.object.is_some() || c.gate.is_some() || c.light.is_some() {
+                        if c.occupied() {
                             continue;
                         }
                         c.edges = Default::default();
@@ -670,32 +754,38 @@ impl Editor {
                     continue;
                 }
                 if tool == Build::Opening {
-                    if self.cells().get(&q).is_some_and(|c| {
-                        c.object.is_none()
-                            && c.wall.is_none()
-                            && c.light.is_none()
-                            && c.gate.is_none()
-                    }) {
+                    if !(level == 0 && self.map().section(q).is_some())
+                        && self.cells().get(&q).is_some_and(|c| {
+                            !c.occupied() && c.wall.is_none() && c.surface.incline.is_none()
+                        })
+                    {
                         self.cells_mut().remove(&q);
                     }
                     continue;
                 }
                 if tool == Build::Deck {
-                    self.cells_mut().entry(q).or_default().floor = art::PLANKS;
+                    let default = self.map().building_cell(level, q);
+                    let c = self.cells_mut().entry(q).or_insert(default);
+                    if !c.occupied() && c.wall.is_none() && c.surface.incline.is_none() {
+                        c.floor = art::PLANKS;
+                    }
                     continue;
                 }
                 let Some(c) = self.cells_mut().get_mut(&q) else {
                     continue;
                 };
                 let s = &mut c.surface;
-                if s.incline.is_some() && tool != Build::Reset {
+                if s.incline.is_some() {
                     continue;
                 }
                 match tool {
                     Build::Raise => s.lift = (s.lift + 1).min(9),
                     Build::Lower => s.lift = (s.lift - 1).max(-4),
                     Build::Reset => {
-                        *s = Surface::default();
+                        *s = Surface {
+                            foundation: s.foundation,
+                            ..Surface::default()
+                        };
                         if c.ceiling.is_some() {
                             s.height = default_height;
                         }

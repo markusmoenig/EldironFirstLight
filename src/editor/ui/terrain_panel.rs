@@ -11,6 +11,19 @@ impl Panel<'_> {
         corner: Option<Point>,
     ) {
         self.c.clip = g.area;
+        if tool == Tool::Sculpt(Water) {
+            if g.area.has(self.mouse) {
+                let [x, z] = g.at(self.mouse);
+                let [u, v] = g.xy(x as f32, z as f32);
+                self.c.edge(
+                    rect(u - g.tile / 2., v - g.tile / 2., g.tile, g.tile),
+                    1.5,
+                    GOLD,
+                );
+            }
+            self.c.clip = self.c.screen;
+            return;
+        }
         // Trace contour segments on the same two triangles used for walking.
         if s.contours && g.tile >= 5. {
             for (&p @ [x, z], cell) in &map.cells {
@@ -50,6 +63,10 @@ impl Panel<'_> {
                     }
                 }
             }
+        }
+        if tool == Tool::Sculpt(Pad) {
+            self.c.clip = self.c.screen;
+            return;
         }
         if tool == Tool::Sculpt(Corner) {
             for (p, color) in [
@@ -119,6 +136,7 @@ impl Editor {
             self.camera.point()
         };
         let ground = self.map().terrain.patch(p);
+        let lift = self.map().cells.get(&p).map_or(0., |c| c.surface.base(0));
         let mut ui = Panel {
             c: &mut self.canvas,
             hits: &mut self.hits,
@@ -141,29 +159,133 @@ impl Editor {
         } else {
             49
         };
-        ui.button(row(50., 38.), Action::Brush(tile), "Paint tiles", painting);
-        let thumb = rect(x + 7., r.y + 54., 30., 30.);
-        ui.c.world_sprite(thumb, self.lib.uv(tile, 0), WHITE);
-        ui.c.edge(thumb, 1., INK);
-        for (i, b) in [Raise, Lower, Smooth, Flatten, Cliff, Path]
-            .into_iter()
-            .enumerate()
-        {
-            let area = rect(
-                x + (i % 2) as f32 * (w + 4.) / 2.,
-                r.y + 94. + (i / 2) as f32 * 41.,
-                (w - 4.) / 2.,
-                36.,
+        let tab = |i: f32| rect(x + i * (w + 4.) / 3., r.y + 50., (w - 8.) / 3., 38.);
+        ui.button(
+            tab(0.),
+            Action::Tool(Tool::Sculpt(Raise)),
+            "Sculpt",
+            !painting && brush != Water,
+        );
+        ui.button(tab(1.), Action::Brush(tile), "Paint", painting);
+        ui.button(
+            tab(2.),
+            Action::Tool(Tool::Sculpt(Water)),
+            "Water",
+            brush == Water,
+        );
+        if brush == Water {
+            use water::Edit::*;
+            let action = Action::Water;
+            if self.camera.level != 0 || !self.state.project.maps[self.state.map].visual.outdoors {
+                ui.c.label("Use on outdoor Ground", row(115., 30.), 16., GOLD);
+                return;
+            }
+            let Some(d) = &self.water else {
+                ui.c.label("Fill a basin", row(108., 32.), 20., GOLD);
+                for (i, line) in [
+                    "Click the low point in Plan.",
+                    "Set the water level, then",
+                    "apply the preview.",
+                    "",
+                    "Click water to adjust it",
+                    "or remove the whole fill.",
+                ]
+                .iter()
+                .enumerate()
+                {
+                    ui.c.label(line, row(154. + i as f32 * 24., 24.), 16., TEXT);
+                }
+                return;
+            };
+            let existing = d.index < self.state.project.maps[self.state.map].water.len();
+            ui.c.label(
+                if existing { "Edit water" } else { "Fill basin" },
+                row(97., 32.),
+                20.,
+                GOLD,
             );
-            ui.button(area, Action::Tool(Tool::Sculpt(b)), b.label(), b == brush);
+            let half = |i: f32, y| rect(x + i * (w + 4.) / 2., r.y + y, (w - 4.) / 2., 36.);
+            ui.button(rect(x, r.y + 140., 36., 36.), action(Nudge(-4)), "−", false);
+            ui.number(
+                rect(x + 40., r.y + 140., w - 80., 36.),
+                Number::Water,
+                &format!("Level  {}", f32::from(d.height) / 16.),
+                &self.number,
+            );
+            ui.button(
+                rect(x + w - 36., r.y + 140., 36., 36.),
+                action(Nudge(4)),
+                "+",
+                false,
+            );
+            match &d.preview {
+                Err(reason) => ui.c.label(reason, row(196., 32.), 14., GOLD),
+                Ok(m) => {
+                    let b = &m.water[d.index];
+                    let depth = b.level() - m.low(0, b.seed, m.cells[&b.seed]);
+                    ui.c.label(
+                        &format!("{} tiles    Depth {depth:.2}", b.wet.len()),
+                        row(186., 26.),
+                        16.,
+                        TEXT,
+                    );
+                    if b.open {
+                        ui.c.label("Reaches an open edge", row(216., 26.), 16., GOLD);
+                    }
+                    if let Some(bridge) = m
+                        .bridges
+                        .iter()
+                        .find(|s| s.points().any(|p| b.wet.contains_key(&p)))
+                    {
+                        ui.c.label(
+                            &format!("Bridge   {}", bridge.clearance(m)),
+                            row(246., 26.),
+                            16.,
+                            TEXT,
+                        );
+                    }
+                    ui.button(half(0., 290.), action(Apply), "Apply", true);
+                }
+            }
+            ui.button(half(1., 290.), action(Cancel), "Cancel", false);
+            if existing {
+                ui.button(row(338., 36.), action(Remove), "Remove water", false);
+            }
+            ui.c.label("Wade up to 0.75 tiles", row(392., 28.), 16., MUTED);
+            return;
         }
         if !painting {
+            for (i, b) in [Raise, Lower, Smooth, Flatten, Cliff, Path]
+                .into_iter()
+                .enumerate()
+            {
+                let area = rect(
+                    x + (i % 2) as f32 * (w + 4.) / 2.,
+                    r.y + 94. + (i / 2) as f32 * 41.,
+                    (w - 4.) / 2.,
+                    36.,
+                );
+                ui.button(area, Action::Tool(Tool::Sculpt(b)), b.label(), b == brush);
+            }
             ui.button(
-                row(220., 34.),
+                rect(x, r.y + 220., (w - 4.) / 2., 34.),
                 Action::Tool(Tool::Sculpt(Corner)),
                 "Corner height",
                 brush == Corner,
             );
+            ui.button(
+                rect(x + (w + 4.) / 2., r.y + 220., (w - 4.) / 2., 34.),
+                Action::Tool(Tool::Sculpt(Pad)),
+                "Level pad",
+                brush == Pad,
+            );
+        }
+        if brush == Pad {
+            ui.pad_options(row(272., 300.), self.site, &self.number);
+            ui.c.label("Drag across Ground.", row(435., 26.), 16., TEXT);
+            ui.c.label("All corners level together.", row(463., 26.), 15., MUTED);
+            ui.c.label("Red marks a blocked pad.", row(490., 26.), 15., MUTED);
+            return;
         }
         if brush == Corner {
             ui.c.label("Click a corner in Plan", row(273., 28.), 16., TEXT);
@@ -221,7 +343,7 @@ impl Editor {
                 continue;
             }
             let y = if painting {
-                222.
+                102.
             } else {
                 256. + i as f32 * 54.
             };
@@ -238,7 +360,7 @@ impl Editor {
         if painting {
             ui.c.text(
                 &self.lib.brush(tile).name,
-                row(285., 28.),
+                row(165., 28.),
                 17.,
                 Face::Body,
                 GOLD,
@@ -252,7 +374,7 @@ impl Editor {
             {
                 let a = rect(
                     left + (i % 4) as f32 * step,
-                    r.y + 320. + (i / 4) as f32 * step,
+                    r.y + 200. + (i / 4) as f32 * step,
                     step - 3.,
                     step - 3.,
                 );
@@ -265,7 +387,7 @@ impl Editor {
                 );
             }
             ui.button(
-                row(516., 35.),
+                row(396., 35.),
                 Action::TerrainSetting(Adjust::AutoRock),
                 "Auto rock on cliffs",
                 s.auto_rock,
@@ -276,7 +398,7 @@ impl Editor {
                 } else {
                     "Keep tile on steep slopes."
                 },
-                row(557., 25.),
+                row(437., 25.),
                 16.,
                 MUTED,
             );
@@ -320,7 +442,15 @@ impl Editor {
         }
         ui.c.fill(row(540., 1.), EDGE);
         ui.c.label(
-            &format!("Elevation  {:+.2}", ground.at(0., 0.)),
+            &if lift == 0. {
+                format!("Elevation  {:+.2}", ground.at(0., 0.))
+            } else {
+                format!(
+                    "Ground {:.2}  Floor {:.2}",
+                    ground.at(0., 0.),
+                    ground.at(0., 0.) + lift
+                )
+            },
             row(554., 25.),
             17.,
             TEXT,

@@ -5,6 +5,7 @@ use building::FloorPage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Slot {
+    Deck,
     Posts,
     Boards,
     Block,
@@ -38,6 +39,7 @@ impl Slot {
     ];
     pub fn name(self) -> &'static str {
         match self {
+            Self::Deck => "Deck",
             Self::Posts => "Posts",
             Self::Boards => "Boards",
             Self::Block => "Wall tile",
@@ -167,7 +169,17 @@ impl Editor {
             return None;
         }
         let slot = self.materials.slot?;
+        if self.floor_page == FloorPage::Houses && self.camera.level == 0 {
+            let mut tiles = self.map().section(self.selected?)?.tiles;
+            return slot.house_tile(&mut tiles).copied();
+        }
         match (self.floor_page, self.tool) {
+            (FloorPage::Bridges, _) => match slot {
+                Slot::Deck => Some(self.site.bridge.deck),
+                Slot::Posts => Some(self.site.bridge.tiles.posts),
+                Slot::Boards => Some(self.site.bridge.tiles.boards),
+                _ => None,
+            },
             (FloorPage::Materials, Tool::Select) => {
                 slot.on_door(&self.cells()[&self.selected_entrance()?])
             }
@@ -183,6 +195,35 @@ impl Editor {
         }
     }
     pub(super) fn use_material(&mut self, id: Option<BrushId>) {
+        if self.floor_page == FloorPage::Bridges {
+            match (self.materials.slot, id) {
+                (Some(Slot::Deck), Some(id)) => self.edit_bridge(|b| b.deck = id),
+                (Some(Slot::Posts), Some(id)) => self.edit_bridge(|b| b.tiles.posts = id),
+                (Some(Slot::Boards), Some(id)) => self.edit_bridge(|b| b.tiles.boards = id),
+                (_, None) => {
+                    self.edit_bridge(|b| *b = Default::default());
+                    self.materials.clear_focus();
+                }
+                _ => self.message("Choose Deck, Posts or Boards first"),
+            }
+            return;
+        }
+        if self.floor_page == FloorPage::Houses
+            && let Some(idx) = self
+                .selected
+                .and_then(|p| self.map().sections.iter().position(|s| s.contains(p)))
+            && let (Some(slot), Some(id)) = (self.materials.slot, id)
+        {
+            self.begin();
+            let other = self.map().roof_partner(idx);
+            for i in [Some(idx), other].into_iter().flatten() {
+                if let Some(tile) = slot.house_tile(&mut self.map_mut().sections[i].tiles) {
+                    *tile = id;
+                }
+            }
+            self.commit();
+            return;
+        }
         if self.floor_page == FloorPage::Edges
             && let Tool::Build(Build::Edge(kind)) = self.tool
         {
@@ -192,7 +233,7 @@ impl Editor {
                 (Some(v), Some(Slot::Posts)) => tiles.posts = v,
                 (Some(v), Some(Slot::Boards | Slot::Block)) => tiles.boards = v,
                 _ => {
-                    self.message("Select a material in Edges first");
+                    self.message("Select a material in Walls & fences first");
                     return;
                 }
             }

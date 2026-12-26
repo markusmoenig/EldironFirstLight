@@ -28,7 +28,7 @@ fn perspective_inherits_and_survives_travel_and_history() {
     e.map_action(MapView(Some(FirstPerson)), Rect::default());
     let bytes = e.encode();
     e.load(&bytes).unwrap();
-    let gate = e.cells()[&[0, -6]].gate.unwrap();
+    let gate = e.cells()[&CRYPT_GATE].gate.unwrap();
     for mode in [PlayMode::Full, PlayMode::Editor] {
         e.start_play(mode, Origin::Start);
         e.compose([1152, 740], 1., [0.; 3]);
@@ -66,7 +66,7 @@ fn top_down_is_a_saved_project_choice_and_a_map_override() {
         assert_eq!(e.state.project.perspective_for(0), project);
         assert_eq!(e.state.project.perspective_for(1), local);
         e.mode = Mode::Three;
-        let gate = e.cells()[&[0, -6]].gate.unwrap();
+        let gate = e.cells()[&CRYPT_GATE].gate.unwrap();
         click_action(&mut e, Action::PreviewView(FirstPerson));
         for mode in [PlayMode::Editor, PlayMode::Full] {
             e.start_play(mode, Origin::Start);
@@ -186,13 +186,14 @@ fn isometric_zoom_picking_and_cutaways() {
 fn mixed_view_keeps_plan_gestures_separate_and_facing_controls_interaction() {
     let mut e = Editor::new();
     e.mode = Mode::Mixed;
-    e.camera = Camera {
-        y: -4.,
+    e.camera = Arrival {
+        point: CRYPT_APPROACH,
         ..Default::default()
-    };
+    }
+    .camera();
     e.state.project.perspective = Isometric;
     e.compose([1152, 740], 1., [0.; 3]);
-    assert_eq!(e.interaction_ahead(), Some([0, -6]));
+    assert_eq!(e.interaction_ahead(), Some(CRYPT_GATE));
     let plan = e.plan.area;
     e.motion([plan.cx(), plan.cy()]);
     e.magnify(1.4);
@@ -213,7 +214,7 @@ fn mixed_view_keeps_plan_gestures_separate_and_facing_controls_interaction() {
     e.release();
     assert_eq!(e.camera.pitch, 0.);
     assert!(e.camera.yaw > 1.3);
-    assert_ne!(e.interaction_ahead(), Some([0, -6]));
+    assert_ne!(e.interaction_ahead(), Some(CRYPT_GATE));
 }
 
 fn scene(e: &Editor) -> view::View<'_> {
@@ -321,9 +322,9 @@ fn render_three_views() {
     e.switch_map(0);
     // Same bridge plank, facing and light in all three captures.
     e.camera = Camera {
-        x: 0.6,
-        y: 6.7,
-        yaw: 0.47,
+        x: -1.15,
+        y: 9.42,
+        yaw: 0.10,
         level: 1,
         pitch: 0.045,
     };
@@ -342,17 +343,17 @@ fn render_three_views() {
         preview: None,
     };
     // Frame the road ahead of the player. Render extra space around the
-    // overhead shots, keeping the scale of a 1280-wide viewport at 75%.
-    for (name, angle, w, h, left) in [
-        ("first-person", Perspective::FirstPerson, 1280, 800, 0),
-        ("top-down", Perspective::TopDown, 1536, 1280, 256),
-        ("isometric", Perspective::Isometric, 1408, 1248, 0),
+    // overhead shots, keeping both branches of the fork visible above the bridge.
+    for (name, angle, w, h, left, zoom) in [
+        ("first-person", Perspective::FirstPerson, 1280, 800, 0, 1.),
+        ("top-down", Perspective::TopDown, 1536, 1424, 246, 0.54),
+        ("isometric", Perspective::Isometric, 1792, 1328, 0, 0.66),
     ] {
         canvas.begin([w, h], 1.);
         canvas.minute = 1092.;
         let area = canvas.screen;
         view.angle = angle;
-        view.zoom = 0.75 * 1280. / w as f32;
+        view.zoom = zoom * 1280. / w as f32;
         view.scene(canvas, area, None, e.state.project.styles.get(e.preview));
         let image = RgbaImage::from_raw(w, h, read_frame(&mut gpu, canvas, w, h)).unwrap();
         image::imageops::crop_imm(&image, left, 0, 1280, 800)
@@ -460,4 +461,60 @@ fn viewport_icons_only_change_the_editor_preview() {
     assert_eq!(e.view_angle(), Perspective::Isometric);
     e.play();
     assert_eq!(e.view_angle(), Perspective::FirstPerson);
+}
+
+#[test]
+#[ignore = "renders the bridge landing on a GPU"]
+fn render_terrain_joins() {
+    let mut gpu = gpu::Gpu::new(
+        gpu::Gpu::adapter(&wgpu::Instance::default(), None).unwrap(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    )
+    .unwrap();
+    let mut e = Editor::new();
+    e.camera = Camera {
+        x: 0.52,
+        y: 7.8,
+        yaw: 3.38,
+        pitch: -0.35,
+        level: 1,
+    };
+    e.sync_colors();
+    let view = view::View {
+        lib: &e.lib,
+        map: &e.state.project.maps[e.state.map],
+        camera: e.camera,
+        angle: Perspective::FirstPerson,
+        zoom: 1.,
+        rules: &e.state.project.rules,
+        time: 0.,
+        opened: &e.opened,
+        preview: None,
+    };
+    let canvas = &mut e.canvas;
+    let (w, h) = (960, 540);
+    canvas.begin([w, h], 1.);
+    canvas.minute = 720.;
+    view.scene(
+        canvas,
+        canvas.screen,
+        None,
+        e.state.project.styles.get(e.preview),
+    );
+    let joined = RgbaImage::from_raw(w, h, read_frame(&mut gpu, canvas, w, h)).unwrap();
+    joined.save("target/terrain-joins.png").unwrap();
+    for v in &mut canvas.vertices {
+        v.terrain = [0; 4];
+    }
+    let plain = RgbaImage::from_raw(w, h, read_frame(&mut gpu, canvas, w, h)).unwrap();
+    plain.save("target/terrain-plain.png").unwrap();
+    // Check the landing below the bank, and the uninterrupted planks
+    // closer to the viewer. Both captures use the exact same geometry.
+    let changed = |rows: std::ops::Range<u32>| {
+        rows.flat_map(|y| (w / 3..2 * w / 3).map(move |x| (x, y)))
+            .filter(|&(x, y)| plain.get_pixel(x, y) != joined.get_pixel(x, y))
+            .count()
+    };
+    assert!(changed(300..440) > 100);
+    assert_eq!(changed(480..540), 0);
 }

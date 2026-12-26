@@ -1,5 +1,5 @@
-use super::art;
 use super::events;
+use super::{art, construction};
 pub use crate::architecture::{DIRECTIONS, HEADROOM, LIMIT, Level, STEPS, STOREY, Span, Surface};
 use crate::rpg_rules::encounter::{Binding, Rules};
 pub type Cells = BTreeMap<Point, Cell>;
@@ -343,6 +343,19 @@ impl Default for Cell {
     }
 }
 impl Cell {
+    pub fn occupied(&self) -> bool {
+        self.object.is_some()
+            || self.light.is_some()
+            || self.gate.is_some()
+            || self.binding.is_some()
+            || self.tile.is_some()
+            || self.ground.is_some()
+            || self.loose.is_some()
+            || self.field.is_some()
+            || self.wing.is_some()
+            || self.facade.entrance.frame()
+            || self.edges != [CellEdge::default(); 4]
+    }
     pub fn binding_mut(&mut self, layer: events::Layer) -> &mut Option<Binding> {
         match layer {
             events::Layer::Object => &mut self.binding,
@@ -388,12 +401,21 @@ impl Perspective {
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Map {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) bridges: Vec<super::bridge::Bridge>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sections: Vec<super::construction::Section>,
+    // Tile under each walk-in room floor, restored when the footprint changes.
+    #[serde(default, with = "cells", skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) house_floors: BTreeMap<Point, (BrushId, bool)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub perspective: Option<Perspective>,
     #[serde(default)]
     pub ceiling: super::ceiling::Ceiling,
     #[serde(default, skip_serializing_if = "crate::terrain::Terrain::is_empty")]
     pub terrain: crate::terrain::Terrain,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) water: Vec<super::water::Basin>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub storeys: BTreeMap<Level, Storey>,
     #[serde(default)]
@@ -408,24 +430,28 @@ pub struct Map {
 }
 mod cells {
     use super::*;
-    pub fn serialize<S: serde::Serializer>(
-        v: &BTreeMap<Point, Cell>,
+    pub fn serialize<S: serde::Serializer, T: Serialize>(
+        v: &BTreeMap<Point, T>,
         s: S,
     ) -> Result<S::Ok, S::Error> {
         v.iter().collect::<Vec<_>>().serialize(s)
     }
-    pub fn deserialize<'de, D: serde::Deserializer<'de>>(
+    pub fn deserialize<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
         d: D,
-    ) -> Result<BTreeMap<Point, Cell>, D::Error> {
-        Ok(Vec::<(Point, Cell)>::deserialize(d)?.into_iter().collect())
+    ) -> Result<BTreeMap<Point, T>, D::Error> {
+        Ok(Vec::<(Point, T)>::deserialize(d)?.into_iter().collect())
     }
 }
 impl Map {
     pub fn new(name: &str) -> Self {
         Self {
+            bridges: Vec::new(),
+            sections: Vec::new(),
+            house_floors: BTreeMap::new(),
             perspective: None,
             ceiling: Default::default(),
             terrain: Default::default(),
+            water: Vec::new(),
             storeys: BTreeMap::new(),
             id: 0,
             visual: Default::default(),
@@ -468,6 +494,13 @@ pub struct Replacement {
     pub pixels: Vec<u8>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PropMode {
+    #[default]
+    Objects,
+    Billboards,
+}
+
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(from = "ProjectFile")]
 pub struct Project {
@@ -484,6 +517,7 @@ pub struct Project {
     pub sheets: BTreeMap<BrushId, super::direction::Sheet>,
     pub art: Vec<Replacement>,
     pub classic: bool,
+    pub props: PropMode,
     #[serde(skip_serializing_if = "super::styles::StyleBook::is_default")]
     pub styles: super::styles::StyleBook,
 }
@@ -511,6 +545,8 @@ struct ProjectFile {
     art: Vec<Replacement>,
     #[serde(default)]
     classic: bool,
+    #[serde(default)]
+    props: PropMode,
     #[serde(default)]
     styles: super::styles::StyleBook,
     colors: Option<super::Colors>,
@@ -542,6 +578,7 @@ impl From<ProjectFile> for Project {
             sheets: file.sheets,
             art: file.art,
             classic: file.classic,
+            props: file.props,
             styles,
         }
     }
@@ -639,6 +676,9 @@ impl Project {
                 .get_mut(&[x, y])
                 .expect("Crypt placement on floor");
             c.object = Some(id);
+            if id == 553 {
+                c.heading = 0;
+            } // Face the study table.
             if matches!(id, TORCH | 311) {
                 c.light = Some(Light {
                     tint: usize::from(y == -9),
@@ -785,22 +825,45 @@ impl Project {
             }),
         );
         overland.link([6, 2], tavern.id, None);
-        for (map, p) in [(&mut overland, [6, 2]), (&mut tavern, [0, 6])] {
-            map.cells
-                .get_mut(&p)
-                .unwrap()
-                .gate
-                .as_mut()
-                .unwrap()
-                .walk_in = true;
+        overland.link(
+            [4, -1],
+            tavern.id,
+            Some(Arrival {
+                point: [-10, 3],
+                level: 0,
+                facing: 0,
+            }),
+        );
+        tavern.link(
+            [-10, 5],
+            overland.id,
+            Some(Arrival {
+                point: [4, 1],
+                level: 0,
+                facing: 2,
+            }),
+        );
+        for (map, doors) in [
+            (&mut overland, [[6, 2], [4, -1]]),
+            (&mut tavern, [[0, 6], [-10, 5]]),
+        ] {
+            for p in doors {
+                map.cells
+                    .get_mut(&p)
+                    .unwrap()
+                    .gate
+                    .as_mut()
+                    .unwrap()
+                    .walk_in = true;
+            }
         }
-        overland.link([0, -6], crypt.id, None);
+        overland.link(CRYPT_GATE, crypt.id, None);
         crypt.link(
             [0, 8],
             overland.id,
             Some(Arrival {
                 level: 0,
-                point: [0, -4],
+                point: CRYPT_APPROACH,
                 facing: 2,
             }),
         );
@@ -835,6 +898,7 @@ impl Project {
             sheets: Default::default(),
             art: vec![],
             classic: false,
+            props: PropMode::default(),
             styles,
         }
     }
@@ -868,87 +932,40 @@ impl Camera {
     }
 }
 
-// The old cemetery. Scatter is deterministic and becomes ordinary editable
-// cells when creating the project.
+pub(super) const CRYPT_GATE: Point = [-5, -4];
+pub(super) const CRYPT_APPROACH: Point = [CRYPT_GATE[0], CRYPT_GATE[1] + 2];
+
 impl Map {
     pub(super) fn valley() -> Self {
-        let mut overland = Self::overland();
-        // Keep the eastern path to the tavern clear.
-        for x in 1..=6 {
-            overland.cells.insert(
-                [x, 2],
-                Cell {
-                    floor: 70,
-                    ..Default::default()
-                },
-            );
-        }
-        for z in 0..=4 {
-            for x in 6..=9 {
-                if x == 6 && z == 2 {
-                    continue;
-                }
-                overland.cells.insert(
-                    [x, z],
-                    Cell {
-                        wall: Some(WALL),
-                        ..Default::default()
-                    },
-                );
-            }
-        }
+        let mut overland = Self::new("Overland");
+        overland.visual.outdoors = true;
         overland.sculpt_valley();
-        for p in [[0, -6], [6, 2]] {
-            overland.cells.get_mut(&p).unwrap().object = Some(art::OAK_DOOR);
-        }
-        overland
-    }
-
-    fn overland() -> Self {
-        let mut m = Self::new("Overland");
-        m.visual.outdoors = true;
-        m.room(-11, -11, 11, 8);
-        for (&[x, y], cell) in &mut m.cells {
-            let n = ((x + 12) * 79 + (y + 12) * 53 + 13 * x * y + 3 * x * x + 7 * y * y)
-                .rem_euclid(101);
-            cell.floor = match (x, y) {
-                (0, -6..=8) => {
-                    if n < 35 {
-                        71
-                    } else {
-                        70
-                    }
-                }
-                (-1, -5..=8) => 69,
-                (1, -5..=8) => 72,
-                _ => [49, 62, 63, 76][n as usize % 4],
-            };
-            if x.abs() <= 2 && (-8..=-6).contains(&y) {
-                if [x, y] != [0, -6] {
-                    cell.wall = Some(WALL);
-                }
-                continue;
+        // Lay the two sections with the same footprint and entrance rules as
+        // Structures. Neither roof depends on a map link or nearby scenery.
+        use construction::Kind::{Door, House, Wing};
+        for (kind, start, end) in [
+            (House, [6, -4], [9, 4]),
+            (Wing, [2, -4], [5, -1]),
+            (Door, [6, 2], [6, 2]),
+            (Door, [4, -1], [4, -1]),
+        ] {
+            construction::Placement {
+                tool: super::Build::Site(kind),
+                start,
+                end,
+                level: 0,
+                dir: if kind == House { 0 } else { 3 },
+                selected: Some([6, 0]),
+                options: Default::default(),
             }
-            cell.object = match (x, y) {
-                (-1 | 1, -5) => {
-                    cell.light = Some(Light {
-                        radius: 4.,
-                        intensity: 0.8,
-                        ..Light::default()
-                    });
-                    Some(TORCH)
-                }
-                (-2 | 2, -4 | -2 | 1 | 4) => Some(312),
-                (-4, -4) | (4, -5) | (-4, 2) | (3, 3) => Some(27),
-                (-3, -5) | (3, -5) | (-3, 0) | (3, 1) => Some(26),
-                (-1 | 1, -3..=8) if n < 22 => Some(37),
-                (-1..=1, -5..=8) => None,
-                _ if x.abs() >= 10 || y <= -10 || y >= 7 => Some(if n < 70 { 26 } else { 25 }),
-                _ if x.abs() > 4 && n < 18 => Some(25 + n as u32 % 3),
-                _ if n < 32 => Some([37, 38, 39, 40, 42][n as usize % 5]),
-                _ => None,
-            };
+            .apply(&mut overland)
+            .expect("clear tavern site");
         }
-        m
+        for section in &mut overland.sections {
+            section.tiles.roof = art::PLANKS;
+        }
+        overland.water.push(super::water::Basin::new([-3, 7], 36));
+        overland.refill().expect("starter river");
+        overland
     }
 }

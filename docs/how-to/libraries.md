@@ -1,6 +1,6 @@
 ---
 title: Actors, items and spells
-description: Use the Character Creator to design portraits and animated sprites. Give heroes and NPCs equipment, items and spells.
+description: Design portraits and sprites in the Character Creator, equip actors and script items and spells with On Use and On Cast graphs.
 ---
 
 The left sidebar has four tabs. **Tiles** shows the brush palette. **Actors**, **Items** and **Spells** list the definitions in your project. Choose a row to edit it in the right inspector. The map stays visible in Plan, 3D and Plan + 3D.

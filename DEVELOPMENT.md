@@ -8,7 +8,7 @@ If the lantern changes, run `cargo run --example app_icons` to refresh the [app 
 
 ## Creator’s guide
 
-The [First Light website](https://eldiron.com/) contains the editor manual, an interactive rendering comparison and [News](docs/news/). The [website instructions](docs/README.md#refresh-captures) cover sharing images and the toolbar logo. Start with [a walk through the starter world](docs/how-to/first-walk.md).
+The [First Light website](https://eldiron.com/) contains the editor manual, an interactive rendering comparison and [News](docs/news/). The [website instructions](docs/README.md#refresh-captures) cover the dusk banner, water and prop comparisons, social card and toolbar logo. Use `cargo test --locked --lib -- --ignored render_overland_header render_starter_props` to preview those scenes before refreshing all captures. Start with [a walk through the starter world](docs/how-to/first-walk.md).
 
 - [Editor controls and saving](docs/how-to/editor.md), [actors, items and spells](docs/how-to/libraries.md) and [behavior graphs](docs/how-to/behavior.md)
 - [Terrain](docs/how-to/terrain.md), [floors and stairs](docs/how-to/floors.md), [maps and travel](docs/how-to/maps.md)
@@ -24,13 +24,33 @@ Keep the [starter plans](docs/how-to/authoring.md) reproducible through the edit
 
 Keep the valley construction in `Map::valley` shared between the generator and starter. The generator leaves doors local. Link destinations by map ID only after the maps exist. Automatic rail geometry is derived from adjoining spans. Explicit edge overrides live on one side of a shared edge. Movement and interaction checks must consult both sides on the current storey.
 
+The starter and **Build Overland valley** use `Map::valley`. Keep `CRYPT_GATE` and `CRYPT_APPROACH` in [world.rs](src/editor/world.rs) aligned with the [door links](docs/how-to/authoring.md). Check the walk from the tavern to the Crypt and back with `cargo test --locked --lib terrain_walks_from_the_hill`. Keep the Small Tree (`#528`) on the canyon slope clear of the gate. Check the gate sightline from the hill and bridge with `cargo test --locked --lib -- --ignored render_overland_header render_three_views`.
+
+### Terrain and construction
+
+[Water](src/editor/water.rs) stores one source tile and an absolute level in sixteenths per basin. Rebuild the wet triangles with `Map::refill` on load, commit and construction previews. Keep the NE–SW diagonal in sync with `Patch::at`, the Plan shader and the scene mesh. Preserve the bed for collision. Check the surface against upper slabs and keep explicit return points accessible. Run `cargo test --locked --lib water` and `cargo test --locked --lib terrain_walks_from_the_hill`.
+
+Build opens `FloorPage::Tools` in the [floor inspector](src/editor/ui/floors.rs). Keep floor navigation in the viewport toolbar. Show it only when the map has extra storeys. Use `cargo test --locked --lib build_and_floor_selector` to check creation, switching and undo. Keep `FloorPage::Houses` and `FloorPage::Bridges` separate and available only on outdoor Ground. Houses opens in selection mode. Bridges starts in selection mode on maps with a crossing and drawing mode elsewhere.
+
+Keep the [bridge record](src/editor/bridge.rs), deck cells on Floor +1 and saved bank cuts in sync. Run placement, replacement and deletion on draft maps. Use `Map::place_bridge` for the starter valley too. Keep `Map::valid_bridges` in the load, preview and commit checks. Use `Bridge::handles` for drawing and hit testing. Both Plan and the Plan + 3D inset use `BridgeDrag::placement` for preview and release. Keep the project and brush unchanged until a valid drop. Run `cargo test --locked --lib construction_bridge` for both orientations, drag cancellation, material changes, bank restoration, undo, reload and traversal.
+
+[Terrain joins](src/editor/view/terrain.rs) choose which outdoor floor can borrow pixels from each neighbour. Only a level bridge end samples across storeys. Keep the four compass bytes on `Vertex` aligned with `Uint8x4` in `gpu.rs` and `terrain_uv` in `ui.wgsl`. Zero means untouched. The high bit selects Classic and the other seven bits address the world sheet relative to column 16, row 2. Apply the mask before palette and lighting. Leave Plan, picking, collision and saved tiles unchanged. Run `cargo test --locked --lib terrain_joins` and, with a GPU, `cargo test --locked --lib -- --ignored render_terrain_joins render_three_views`.
+
+Put stair creation and editing together on Stairs & ramps. Run `cargo test --locked --lib floor_tools` to check menu visibility, navigation and brush cancellation.
+
+[Construction](src/editor/construction.rs) applies a placement to a draft map for both preview and release. Keep brush settings and the cached preview outside project history. Check the full footprint, upper cuts, authored events, section membership and headroom before committing. Keep terrain on Ground. The foundation field on an upper surface is an offset in sixteenths from its storey datum. A bridge uses the bank height minus one storey. Use `Map::building_cell` for new surfaces inside a house.
+
+House and bridge drags share `construction::PlanDrag`, the draft preview and the commit path. [House handles](src/editor/house.rs) use the selected section’s bounds. Keep sections in creation order within each group. The first moves the whole building. Other sections move individually and keep their adjoining walls. Store the original floor tile and paint flag under walk-in interiors in `Map::house_floors`. Run `cargo test --locked --lib construction_house_drag` for the starter wing, linked entrances, upper rooms and cancellation.
+
+Each rectangular section stores its bounds and style. Wings share the house number and base height. `Map::roof_joints` pairs equal-width gabled arms at the same level and rise when their ends align. Keep the geometry in `view/timber.rs` and the shared rise and material edits in sync. Test the diagonal valley, eaves and open joint with `cargo test --locked --lib construction_elbow`. Door cells retain their own link, fixture and facade. The starter inn uses `Placement::apply` for the hall, cask wing and both doors. Keep the [manual rebuild](src/editor/tests/authoring.rs) and `tavern_wing_walks_both_doors_after_reload` in sync with the starter. The [village tests](src/editor/tests/construction_tools.rs) cover edits to individual sections. Run `cargo test --locked --lib construction` for the pointer, save, movement and safety checks. The GPU test `render_construction` captures the house, bridge and pad tools.
+
 ### Architectural materials
 
 [Framed openings](src/editor/opening.rs) use one anchor and up to two side cells. Use `opening::anchor` for door actions, light masks and shared state. Keep collision and floor height checks on each occupied square. A side cell records the wall it replaced so narrowing the opening can restore it. Use `Map::resize_opening` for both starter generation and editor changes. [Masonry](src/editor/view/masonry.rs) builds the frame and door leaves from one profile. Run `cargo test --locked --lib opening` for editing, movement, linked doors and the two-seat view. The guide capture comes from `render_authoring_materials`.
 
 [Material selection](src/editor/materials.rs) keeps temporary edge brushes separate from saved [cell data](src/editor/world.rs). A `CellEdge` stores the boundary kind alone when the materials match its defaults. A custom assignment adds post and board IDs. A `Facade` stores the doorway’s `HouseTiles`. The renderer resolves tile IDs against the current atlas. Keep the default material IDs in the model so the inspector, rendering and reset actions agree.
 
-Run `cargo test --locked --lib material` for pointer, persistence and geometry checks. The ignored `render_authoring_materials` capture shows the automatic tavern, the same entrance with custom materials and a fence with separate post and board tiles.
+Run `cargo test --locked --lib material` for pointer, persistence and geometry checks. The ignored `render_authoring_materials` capture shows the live Add wing drag, the finished tavern, its main entrance with custom materials and a fence with separate post and board tiles.
 
 ### One crate for First Light
 
@@ -99,7 +119,11 @@ The [Character Creator](src/editor/creator.rs) stages appearance, loadout and pr
 
 [Dialogue](src/editor/adventure.rs) keeps the speaker ID on each page. Questions and shops resolve it from the pending behavior. Use the [shared portrait renderer](src/editor/ui/adventure.rs) for short remarks, pages and offers. Keep actor names out of the dialogue body and keep system receipts separate from speech. Run `cargo test --locked --lib -- --include-ignored keeper_ only_the_customer render_libraries` for the Tavern flows, room visibility and guide captures.
 
-Keep brush numbers stable across art sets. `Project::blocking` records changes to the default floor and object rules by brush number. Use `Library::tile_blocked` for movement and destination checks. Preserve structural checks and runtime placement overrides in `passable_at`. Run `cargo test --lib blocking -- --include-ignored` to exercise the inspector, save and reload, undo and runtime overrides, and capture `target/tile-blocking.png`.
+Keep brush numbers stable across art sets. Set bulky props to `SolidProp` in [brush-rules.json](assets/brush-rules.json). The walking tests cover both 3D Objects and Billboards. Keep rock and torch tiles passable. `Project::blocking` records changes to the default floor and object rules by brush number. Use `Library::tile_blocked` for movement and destination checks. Preserve structural checks and runtime placement overrides in `passable_at`. Run `cargo test --lib blocking -- --include-ignored` to exercise the inspector, save and reload, undo and runtime overrides, and capture `target/tile-blocking.png`.
+
+[Static props](src/editor/view/props.rs) use the project’s `PropMode` in Style → Artwork. Build fixed meshes from both atlases and rebuild the cache on art changes. Local +Z faces south. The placement’s `Cell::heading` stores north, east, south and west as 0, 2, 4 and 6. Keep tile picking and collision independent of the mesh. Plan draws a flat icon with a facing arrow on selection. Only the torch and brazier flames turn toward the camera.
+
+Run `cargo test --locked --lib props` for atlas and starter coverage and `cargo test --locked --lib quarter_turns` for placement editing. With a GPU, `cargo test --locked --lib -- --ignored render_prop_modes render_starter_props` captures the controls and matched comparisons. The outdoor rock grouping and Crypt still life use disposable copies of the maps.
 
 Run `cargo test --lib artwork -- --include-ignored` to verify both sets and capture the same Crypt view in `target/art-first-light.png` and `target/art-classic.png`. The sheet preview is `target/artwork.png`.
 
@@ -111,9 +135,9 @@ The [sidebar and inspector](src/editor/ui/library.rs) share the main editor canv
 
 - `cargo test --lib graph_` checks graph editing, staged execution and project reloads. Run `cargo test --lib render_event_graph -- --ignored` for the graph capture.
 - `cargo test` checks brush coverage, edits, undo, room creation, picking, play isolation and project round trips.
-- `cargo test --lib terrain_previews -- --ignored` renders the terrain tools, valley, bridge and tavern exterior under `target/`.
+- `cargo test --lib terrain_previews -- --ignored` renders the terrain tools, valley, bridge and tavern exterior under `target/`. Inspect `water-tool.png` and `valley-torchlight.png` at the starter level of 2.25. The hilltop camera faces north at 18:12. The separate `under-bridge.png` example lowers the level to 0.75.
 - `cargo test --locked --lib -- --include-ignored ceiling` checks [ceiling defaults and room overrides](src/editor/ceiling.rs) through the editor, including inheritance, beam direction and spacing, openings under solid storeys, undo, serialization and invalid tiles. It renders three guide images on a GPU. The Rust surface cap and the rendered underside must agree. The sky flag is negative for an interior opening, zero for a closed interior and positive for outdoor lighting.
-- `cargo test --lib render_tavern -- --ignored` renders both floor plans, the hall, stairs, gallery, ramp and basement under `target/`.
+- `cargo test --lib render_tavern -- --ignored` renders both floor plans, the hall, cask room, stairs, gallery, ramp and basement under `target/`.
 - `cargo test --lib render_previews -- --ignored` requires a GPU. It checks torch falloff against an unlit render and writes Plan, Plan + 3D, 3D, compact and Play previews under `target/`.
 - `cargo test --lib render_project_colors -- --ignored` checks the live grade and undo on the GPU and writes the Artwork and Color FX previews under `target/`.
 - `cargo test --lib render_overland -- --ignored` renders the Map inspector, daylight, dusk, night, travel and interior views under `target/`.
@@ -124,7 +148,7 @@ The [sidebar and inspector](src/editor/ui/library.rs) share the main editor canv
 - `cargo run --example catalog` creates the [offline artwork review](assets/README.md).
 - For Xcode, install the Rust targets for the destinations you use. On Apple silicon these include `aarch64-apple-darwin`, `aarch64-apple-ios-sim` and `aarch64-apple-ios`. Open the project and select the EldironFirstLight scheme. Device signing is configured locally.
 
-The [concept](CONCEPT.md) describes the wider design. The bundled Roboto and Cinzel fallback fonts have their OFL notices in [assets/fonts](assets/fonts).
+The [concept](concepts/CONCEPT.md) describes the wider design. The bundled Roboto and Cinzel fallback fonts have their OFL notices in [assets/fonts](assets/fonts).
 
 ## Desktop distribution
 

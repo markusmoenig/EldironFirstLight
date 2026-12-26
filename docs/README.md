@@ -29,36 +29,42 @@ Open [the homepage](http://127.0.0.1:3000/) or [the guide](http://127.0.0.1:3000
 
 ## Maintain the guide
 
-- When an editor workflow changes, update the corresponding page in [how-to](how-to/). Keep plans in [CONCEPT.md](../CONCEPT.md).
+- When an editor workflow changes, update the corresponding page in [how-to](how-to/). Keep plans in [CONCEPT.md](../concepts/CONCEPT.md).
 - For a new chapter, add a Markdown file with a title and a short description, then add the file stem to [sidebars.mjs](sidebars.mjs). The [searchable index](how-to/index.mdx) uses the sidebar order, labels, titles and descriptions. Include the words creators are likely to search for.
 - Link to sibling Markdown files by filename. For a screenshot, use the shared `<Screenshot file="terrain-paint.png" alt="…" />` component as in [Terrain](how-to/terrain.md).
 - Refresh the [homepage credits](src/patrons.json) from the Active filter in Patreon’s Relationship manager. Keep only display names grouped by current tier.
 - Update [GitHub sponsor handles](src/github-sponsors.json) from the public Current sponsors section on [GitHub Sponsors](https://github.com/sponsors/markusmoenig). Enter usernames without the leading `@`.
 - Record user-facing changes in [CHANGELOG.md](../CHANGELOG.md) under **Unreleased** as you work. Include any upgrade steps and link to a relevant guide or screenshot when useful.
-- Reserve release posts in [News](news/) for milestones. For 0.4, for example, cover 0.3.1, 0.3.2, any later 0.3 patches and 0.4.0 itself. Group related changes together and link the published post from the milestone entry in the changelog. Give the post a stable slug and put `<!-- truncate -->` after the preview.
+- Reserve release posts in [News](news/) for milestones. Cover every patch since the last milestone, as in [0.4](news/2026-12-26-first-light-0-4.md). Update the Latest blurb and `releasePost` in [the homepage](src/pages/index.js) and the guide introduction together. Group related changes together and link the published post from the milestone entry in the changelog. Give the post a stable slug and put `<!-- truncate -->` after the preview.
 - Run `npm run build` before sharing changes. The build checks links and anchors. Register new custom React section IDs with `collectAnchor` on the homepage. Run `npm run serve -- --host 127.0.0.1` to check the production build.
 
 ## Refresh captures
 
 Run `npm run refresh-images` here after changing the editor or renderer. This step requires the [native build dependencies](../DEVELOPMENT.md) and a GPU. The [refresh script](refresh-images.mjs) runs the relevant Rust tests, copies their PNGs into `static/img/` and refreshes the UI sheet and app icon. Regenerate the app icons first if the lantern changed.
 
-The [social card script](social-card.mjs) builds the 1200 × 630 sharing image from the first-person bridge capture and extracts the toolbar lantern from the UI sheet. The image refresh runs it automatically. To regenerate only those two assets, run `node social-card.mjs` in `docs/` and check the result before committing. The production build uses the checked-in files. The postbuild step keeps older Journal links and feed subscriptions working after the move to News.
+The [social card script](social-card.mjs) uses the hill capture to build the 1200 × 630 sharing image and the 1440 × 420 [README banner](../.github/first-light-banner.png). It also extracts the toolbar lantern from the UI sheet. The image refresh runs it automatically. To regenerate just these assets, run `node social-card.mjs` in `docs/` and check the result before committing. The production build uses the checked-in files. The postbuild step keeps older Journal links and feed subscriptions working after the move to News.
 
-The homepage section **One scene, three views** uses `render_three_views`. That test also renders `viewport-cameras.png` for the guide. Keep the player on the same Overland bridge plank, facing the same way at dusk across all three captures. Frame the overhead shots to include the Tavern entrance and the Traveller. [The comparison list](src/three-views.json) controls their order, captions and thumbnails.
+The [terrain close-up](how-to/terrain.md#joins) uses `render_terrain_joins`. Compare `target/terrain-joins.png` with `target/terrain-plain.png` from the same camera. Only the first goes into the guide. Check that the dirt path meets the first planks and the centre of the deck stays clear.
+
+The homepage [construction preview](src/construction.json) pairs the Terrain pad and bridge captures from `render_construction` with the selected tavern wing from `render_authoring_materials`. Check the handles in Plan and the matching roof in 3D. The refresh script generates the three WebP thumbnails alongside the other galleries.
+
+The homepage section **One scene, three views** uses `render_three_views`. That test also renders `viewport-cameras.png` for the guide. Keep the player on the same Overland bridge plank, facing the same way at dusk across all three captures. Frame the overhead shots to include the Crypt gate, both sides of the fork, the Tavern entrance and the Traveller. [The comparison list](src/three-views.json) controls their order, captions and thumbnails.
 
 The `render_isometric` test captures the project and map settings plus Overland, Crypt and Tavern through the native camera. Check [Choosing a perspective](how-to/perspective.md) and the gallery when changing camera framing or cutaways.
 
-The homepage header uses the starter camera in Overland at midnight. The `render_overland_header` test captures the scene without the Play interface. The refresh script saves it as a lossless WebP. Keep shading for the title in the homepage CSS so the capture stays unchanged.
+The homepage header uses the Overland hill at 18:12. The `render_overland_header` test matches the camera in `valley-torchlight.png` and leaves out the Play interface. The refresh script saves the header as a lossless WebP. Keep shading for the title in the homepage CSS. Check that both entrances, both banks and the reflections remain visible on narrow screens.
+
+The homepage comparisons below **One scene, three views** use `canyon-dry` and `canyon-water` from the same test, plus `treasury-billboards` and `treasury-3d` from `render_starter_props`. Keep the camera, clock and flame frame fixed within each pair. Switch both sets of buttons independently with the keyboard and a pointer. The refresh produces compact WebPs for the comparisons and keeps the full-size prop PNGs for the guide.
 
 The eight feature illustrations use the editor’s own sprite frames. The `render_feature_art` test counts the brushes shown under **Tiles** and the starter definitions. Run `npm run refresh-images` after changing either library to refresh [the counts](src/library-counts.json) and artwork together.
 
-The six-image homepage gallery uses [screenshots.json](src/screenshots.json) for its order, captions, guide links and alt text. Each thumbnail opens the full-size viewer and its caption links to the corresponding task. Use the PNG filename without its extension. The refresh command also builds compact WebP thumbnails.
+The homepage screenshot gallery uses [screenshots.json](src/screenshots.json) for its order, captions, guide links and alt text. Each thumbnail opens the full-size viewer and its caption links to the corresponding task. Use the PNG filename without its extension. The refresh command also builds compact WebP thumbnails.
 
 The `render_brass_seal` test creates the [tutorial](how-to/brass-seal.md) screenshots and saves [the downloadable adventure](static/examples/the-brass-seal.efl). Change the editor steps in [the test](../src/editor/tests/preview.rs) and regenerate both together.
 
 The `render_ceilings` test shows the stone Crypt ceiling, then adds crossed beams and a skylight to the test copy. Check the [ceiling guide](how-to/floors.md#ceilings) after changing map defaults or room overrides.
 
-The `render_authoring_materials` test also generates the [printable starter plans](static/starter-plans.txt) from the example maps. Check the placement list and [rebuild guide](how-to/authoring.md) together after changing the starter.
+The `render_authoring_materials` test captures `tavern-add-wing.png` during a drag in Plan + 3D and `timber-house.png` after adding the side entrance. It also generates the [printable starter plans](static/starter-plans.txt) from the example maps. Check the placement list and [rebuild guide](how-to/authoring.md) together after changing the starter.
 
 Review the affected pages and keep the updated captures with the guide. For a new screenshot, add a render to [the editor tests](../src/editor/tests.rs) and register the output under its test name in the refresh script. The website build uses the saved PNGs directly.
 

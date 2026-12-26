@@ -1,6 +1,9 @@
 use super::*;
 use crate::terrain::Patch;
 
+// Clay Fine tiles without the dark west border painted into Clay Rough.
+const PATH_CLAY: BrushId = 67;
+
 impl Map {
     pub(super) fn start_camera(&self) -> Camera {
         let mut camera = self.arrival.camera();
@@ -35,11 +38,11 @@ impl Map {
         c.surface.peak(l) + self.ground(l, p).max()
     }
 
-    // The old cemetery and both door links retain their grid coordinates.
     // The riverbed goes under a storey-one deck. Each abutment meets the
     // ground at height 3, with a full three tiles of descent to the bed.
     pub(super) fn sculpt_valley(&mut self) {
         self.arrival.point = [0, 16];
+        let [gx, gz] = CRYPT_GATE;
         let hill = |x: f32, z: f32, r: f32| (1. - (x * x + z * z) / (r * r)).max(0.).powi(2);
         for i in -15..=16 {
             for j in -13..=22 {
@@ -48,101 +51,147 @@ impl Map {
                 let valley =
                     3. + (z - 10.5).clamp(0., 6.) * 0.375 + (-z - 0.5).clamp(0., 4.) * 0.25;
                 let mut h = valley
-                    + 4.2 * hill(x + 8., z + 3., 6.)
+                    + 4.2 * hill(x + 9., z + 7., 6.)
                     + 2.5 * hill(x - 7., z - 15., 5.)
                     + 3.2 * hill(x + 9., z - 12., 6.)
-                    + 4. * hill(x, z + 10., 4.)
+                    + 4. * hill(x + 3., z + 10., 4.)
                     + 3. * hill(x - 8., z + 6., 5.);
                 // The stream meanders away from the crossing.
                 let centre = 7. + (x.abs() - 2.).clamp(0., 3.) * 0.37 * (x * 0.53).sin();
                 let bank = ((z - centre).abs() - 1.5).max(0.);
                 let width = 1. + (x.abs() - 2.).clamp(0., 4.) * 0.75;
                 h *= (bank / width).min(1.);
-                if (4..=11).contains(&i) && (-1..=5).contains(&j) {
-                    h = 3.;
+                // Flare the channel on both sides of the narrow bridgeheads.
+                let flare = ((x.abs() - 1.5) / 2.).clamp(0., 1.);
+                let shore = ((z - 7.25).abs() - 2.5).clamp(0., 1.5) / 1.5;
+                if (6..=10).contains(&j) {
+                    h *= 1. - 0.5 * flare * (1. - shore);
                 }
-                if (-3..=4).contains(&i) && (-6..=-4).contains(&j) {
+                if (2..=11).contains(&i) && (-4..=5).contains(&j) {
+                    h = 3.;
+                } else if (gx - 3..=gx + 4).contains(&i) && (gz - 2..=gz + 1).contains(&j) {
                     h = 4.;
                 }
                 self.terrain.set([i, j], h);
             }
         }
+        let path = |z| match z {
+            11..=12 => 1,
+            14..=15 => -1,
+            _ => 0,
+        };
         for x in -15i32..=15 {
             for z in -13i32..=21 {
                 let p = [x, z];
                 let n = (x * 137 + z * 53 + 13 * x * z + 3 * x * x + 7 * z * z).rem_euclid(101);
-                if (-1..=1).contains(&x) && (5..=9).contains(&z) {
-                    self.layer_mut(1).insert(
-                        p,
-                        Cell {
-                            floor: art::PLANKS,
-                            ..Default::default()
-                        },
-                    );
-                    if z == 5 || z == 9 {
-                        self.cells.remove(&p);
-                        continue;
-                    }
-                }
                 let c = self.cells.entry(p).or_default();
-                if c.wall.is_some() {
-                    if x >= 6 {
-                        c.wall = Some(TIMBER);
-                    }
-                    continue;
-                }
                 let patch = self.terrain.patch(p);
-                let path = match z {
-                    11..=12 => 1,
-                    14..=15 => -1,
-                    _ => 0,
-                };
-                if z <= 4 && x.abs() <= 4 && z >= -6 {
-                    if z >= 0 && x.abs() <= 1 {
-                        c.object = None;
-                    }
-                    if (1..=3).contains(&z) && x >= 1 {
-                        c.object = None;
-                    }
-                    if z == 1 && x == 1 {
-                        c.object = Some(28);
-                    }
-                    continue;
-                }
-                if z == 2 && (1..=6).contains(&x) {
-                    continue;
-                }
-                *c = Cell::default();
+                // Keep trees off the approach and out of the isometric foreground.
+                let clearing = (gx - 4..=1).contains(&x) && (gz..=4).contains(&z);
                 c.floor = [49, 62, 63, 76][n as usize % 4];
                 if patch.max() <= 0.75 {
                     c.floor = if n < 68 { 110 } else { 111 };
                     if x.abs() > 2 && n < 21 {
                         c.object = Some(22);
                     }
-                } else if z >= 10 && (x - path).abs() <= 1 {
-                    c.floor = if x == path || (x == 0 && z == 13) {
-                        if n < 42 { 67 } else { 66 }
+                } else if z >= 10 && (x - path(z)).abs() <= 1 {
+                    // Carry the previous row into each bend so the dirt
+                    // connects along an edge instead of only at a corner.
+                    c.floor = if x == path(z) || x == path(z - 1) {
+                        PATH_CLAY
                     } else {
                         87
                     };
                 } else if !patch.walkable() {
                     c.floor = 109;
-                } else if x.abs() >= 13 || z >= 20 || z <= -10 || (x.abs() >= 4 && n < 19) {
+                } else if x.abs() >= 13
+                    || z >= 20
+                    || z <= -10
+                    || (!clearing && x.abs() >= 4 && n < 19)
+                {
                     c.object = Some(if n < 50 { 26 } else { 25 });
                 } else if n < 40 {
                     c.object = Some([37, 38, 40, 42][n as usize % 4]);
                 }
             }
         }
-        for p in [[-5, 13], [6, 12], [-5, 10], [3, 17], [-4, 18], [-4, 3]] {
+        for p in [[-5, 13], [6, 12], [-5, 10], [3, 17], [-4, 18]] {
             self.cells.get_mut(&p).unwrap().object = Some(26);
         }
-        for p in [[5, 0], [5, 4], [4, 0], [4, 4], [-2, 11], [-3, 12], [2, 11]] {
+        for p in [[-2, 11], [-3, 12], [2, 11]] {
             self.cells.get_mut(&p).unwrap().object = None;
         }
+        // The west fork bends uphill to the cemetery. The east fork
+        // continues straight across the courtyard to the tavern.
+        for z in gz..=4 {
+            let centre = (z - 3).clamp(gx, 0);
+            for x in centre - 1..=centre + 1 {
+                let c = self.cells.get_mut(&[x, z]).unwrap();
+                c.object = None;
+                c.floor = match x - centre {
+                    -1 => 69,
+                    1 => 72,
+                    _ if z % 3 == 0 => 71,
+                    _ => 70,
+                };
+            }
+        }
+        for x in 0..=6 {
+            let c = self.cells.get_mut(&[x, 2]).unwrap();
+            c.floor = 70;
+            c.object = None;
+        }
+        for z in gz - 2..=gz {
+            for x in gx - 2..=gx + 2 {
+                let c = self.cells.get_mut(&[x, z]).unwrap();
+                c.object = None;
+                if [x, z] == CRYPT_GATE {
+                    c.object = Some(art::OAK_DOOR);
+                } else {
+                    c.wall = Some(WALL);
+                }
+            }
+        }
+        for p in [[gx - 2, gz + 2], [gx + 2, gz + 2], [-5, 0], [-1, 0]] {
+            self.cells.get_mut(&p).unwrap().object = Some(312);
+        }
+        for p in [[-1, -3], [0, -6]] {
+            self.cells.get_mut(&p).unwrap().object = Some(26);
+        }
+        // Keep the tree on the canyon lip below the cemetery sightline.
+        self.cells.get_mut(&[-5, 2]).unwrap().object = Some(art::SMALL_TREE);
+        self.cells.get_mut(&[1, 1]).unwrap().object = Some(28);
+        self.place_bridge(
+            [0, 10],
+            [0, 4],
+            construction::BridgeBrush {
+                half_width: 1,
+                ..Default::default()
+            },
+            None,
+        )
+        .expect("starter bridge");
+        // Clear the tavern pad and branch the cobbled approach to the cask room.
+        for x in 2..=10 {
+            for z in -4..=4 {
+                let c = self.cells.get_mut(&[x, z]).unwrap();
+                c.object = None;
+                if x == 4 && (-1..=2).contains(&z) {
+                    c.floor = 70;
+                }
+            }
+        }
+        self.cells.get_mut(&[3, 0]).unwrap().object = Some(708);
         self.cells.get_mut(&[5, 0]).unwrap().object = Some(469);
         self.cells.get_mut(&[5, 4]).unwrap().object = Some(469);
-        for p in [[5, 1], [5, 3], [-2, 4], [2, 4]] {
+        for p in [
+            [5, 3],
+            [2, 0],
+            [-2, 4],
+            [2, 4],
+            [gx - 1, gz + 1],
+            [gx + 1, gz + 1],
+        ] {
             let c = self.cells.get_mut(&p).unwrap();
             c.object = Some(TORCH);
             c.light = Some(Light::default());
@@ -152,6 +201,8 @@ impl Map {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Shape {
+    Water,
+    Pad,
     Tiles(BrushId),
     Corner,
     Raise,
@@ -164,6 +215,8 @@ pub(super) enum Shape {
 impl Shape {
     pub fn label(self) -> &'static str {
         match self {
+            Self::Water => "Water",
+            Self::Pad => "Level pad",
             Self::Tiles(_) => "Paint tiles",
             Self::Corner => "Corner height",
             Self::Raise => "Raise",
@@ -281,11 +334,11 @@ impl Map {
                 let w = t * t * (3. - 2. * t);
                 let initial = old.terrain.get(q);
                 let delta = match brush {
-                    Shape::Tiles(_) | Shape::Corner => unreachable!(),
+                    Shape::Water | Shape::Pad | Shape::Tiles(_) | Shape::Corner => unreachable!(),
                     Shape::Raise => strength * w,
                     Shape::Lower => -strength * w,
                     Shape::Smooth | Shape::Path => {
-                        (old.terrain.average(q) - initial) * strength * w
+                        (old.terrain.average(q, |v| old.has_corner(v)) - initial) * strength * w
                     }
                     Shape::Flatten => (target - initial) * strength * w,
                     Shape::Cliff => strength * 3. * w.sqrt(),
@@ -296,8 +349,14 @@ impl Map {
             }
         }
         if brush == Shape::Path {
-            self.paint_ground([x, z], r, 67, false);
+            self.paint_ground([x, z], r, PATH_CLAY, false);
         }
+    }
+
+    pub(super) fn has_corner(&self, [x, z]: Point) -> bool {
+        [[x, z], [x - 1, z], [x, z - 1], [x - 1, z - 1]]
+            .iter()
+            .any(|p| self.cells.contains_key(p))
     }
 
     pub(super) fn editable_corner(&self, [i, j]: Point) -> bool {
@@ -307,7 +366,13 @@ impl Map {
             .any(|p| {
                 if let Some(c) = self.cells.get(p) {
                     touches = true;
-                    c.wall.is_some() || c.gate.is_some() || c.surface.incline.is_some()
+                    c.wall.is_some()
+                        || c.gate.is_some()
+                        || c.surface.incline.is_some()
+                        || c.wing.is_some()
+                        || c.facade.entrance.frame()
+                        || self.section(*p).is_some()
+                        || self.bridge_at(*p).is_some_and(|b| b.bank(*p))
                 } else {
                     self.layer(1).contains_key(p)
                 }
@@ -365,6 +430,6 @@ impl Editor {
         self.mode = Mode::Plan;
         self.tool = Tool::Select;
         self.commit();
-        self.message("Valley ready. Link both local doors in Map.");
+        self.message("Valley ready. Link the three local doors in Map.");
     }
 }

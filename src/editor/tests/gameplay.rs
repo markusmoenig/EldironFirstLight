@@ -870,3 +870,40 @@ fn dispel_removes_only_the_aimed_cell_and_unlock_respects_a_seal() {
     e.magic_effect(unseal, door);
     assert!(e.valid_spell_target(5, door));
 }
+#[test]
+fn construction_protects_scripted_tiles_above_flights() {
+    let mut e = Editor::new();
+    e.new_blank_project();
+    e.map_mut().room(-3, -5, 3, 3);
+    e.state.project.rules.behaviors.insert(
+        10,
+        Behavior {
+            owner: None,
+            speaker: None,
+            prompt: "Secret".into(),
+            events: BTreeMap::from([(
+                Trigger::Enter,
+                event(Settings::default(), op(Kind::Set, "secret", 1)),
+            )]),
+        },
+    );
+    let q = [0, -1];
+    e.map_mut().layer_mut(1).entry(q).or_default().tile = Some(Binding {
+        behavior: 10,
+        placement: 100,
+    });
+    e.state.project.next_placement = 101;
+    e.load(&e.encode()).unwrap();
+    let original = e.encode();
+    e.direction = 0;
+    e.build_region(Build::Stairs, [0, 0], [0, 0]);
+    e.commit();
+    assert_eq!(e.encode(), original);
+    e.load(&e.encode()).unwrap();
+    e.load(&original).unwrap();
+    e.camera.level = 1;
+    e.build_region(Build::Opening, q, q);
+    e.commit();
+    assert_eq!(e.encode(), original);
+    e.load(&e.encode()).unwrap();
+}

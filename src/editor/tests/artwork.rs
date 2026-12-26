@@ -945,3 +945,312 @@ fn creator_colors_faces_and_portraits_use_native_inks() {
     r.actors.get_mut(&1).unwrap().profile.appearance.skin = 7;
     assert!(!r.valid());
 }
+
+#[test]
+#[ignore = "Requires a GPU. Compare the same three props from one fixed camera."]
+fn render_prop_modes() {
+    let mut gpu = gpu::Gpu::new(
+        gpu::Gpu::adapter(&wgpu::Instance::default(), None).unwrap(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    )
+    .unwrap();
+    let mut e = Editor::crypt_fixture();
+    e.opened.clear();
+    e.selected = None;
+    for (x, id) in [(-1, 312), (0, 469), (1, 708), (2, 0)] {
+        e.map_mut().cells.get_mut(&[x, -2]).unwrap().object = (id != 0).then_some(id);
+    }
+    // One step up, so both the end grain and the lid are visible.
+    e.map_mut().cells.get_mut(&[1, 0]).unwrap().surface.lift = 1;
+    e.camera = Camera {
+        x: 0.77,
+        y: -0.15,
+        yaw: -0.286,
+        pitch: -0.398,
+        ..Default::default()
+    };
+    let (w, h) = (1152, 672);
+    for (mode, name) in [
+        (PropMode::Billboards, "props-billboards"),
+        (PropMode::Objects, "props-3d"),
+    ] {
+        e.lib.props = mode;
+        let scene = view::View {
+            angle: Perspective::FirstPerson,
+            zoom: 1.,
+            lib: &e.lib,
+            rules: &e.state.project.rules,
+            map: &e.state.project.maps[e.state.map],
+            camera: e.camera,
+            time: 0.,
+            opened: &e.opened,
+            preview: None,
+        };
+        e.canvas.begin([w, h], 1.);
+        let area = e.canvas.screen;
+        scene.scene(&mut e.canvas, area, None, e.state.project.styles.get(0));
+        image::save_buffer(
+            format!("target/{name}.png"),
+            &read_frame(&mut gpu, &mut e.canvas, w, h),
+            w,
+            h,
+            image::ColorType::Rgba8,
+        )
+        .unwrap();
+    }
+    e.mode = Mode::Three;
+    e.choose(469);
+    e.style_action(StyleAction::Open, Rect::default());
+    e.style_action(StyleAction::Section(Section::Artwork), Rect::default());
+    e.compose([1280, 864], 1., [0.; 3]);
+    image::save_buffer(
+        "target/props-setting.png",
+        &read_frame(&mut gpu, &mut e.canvas, 1280, 864),
+        1280,
+        864,
+        image::ColorType::Rgba8,
+    )
+    .unwrap();
+}
+
+#[test]
+fn static_props_preview_compare_apply_undo_and_reload() {
+    use StyleAction::*;
+    let mut e = Editor::new();
+    e.mode = Mode::Three;
+    let click = |e: &mut Editor, a| click_action(e, Action::Inspect(a));
+    let saved = e.encode();
+    assert_eq!(e.state.project.props, PropMode::Objects);
+    click(&mut e, Open);
+    click(&mut e, Section(super::super::Section::Artwork));
+    click(&mut e, Props(PropMode::Billboards));
+    assert_eq!(e.lib.props, PropMode::Billboards);
+    assert!(saved == e.encode());
+    e.style_action(Compare, Rect::default());
+    e.compose([1024, 700], 1., [0.; 3]);
+    assert_eq!(e.lib.props, PropMode::Objects);
+    e.release();
+    e.compose([1024, 700], 1., [0.; 3]);
+    assert_eq!(e.lib.props, PropMode::Billboards);
+    click(&mut e, Cancel);
+    assert_eq!(e.lib.props, PropMode::Objects);
+    assert!(saved == e.encode());
+    click(&mut e, Open);
+    click(&mut e, Section(super::super::Section::Artwork));
+    click(&mut e, Props(PropMode::Billboards));
+    click(&mut e, Apply);
+    let data = e.encode();
+    assert_ne!(e.state.project.props, PropMode::Objects);
+    e.history(false);
+    assert_eq!(e.lib.props, PropMode::Objects);
+    assert!(saved == e.encode());
+    e.history(true);
+    assert_eq!(e.lib.props, PropMode::Billboards);
+    let mut fresh = Editor::new();
+    fresh.load(&data).unwrap();
+    fresh.switch_map(1);
+    assert_eq!(fresh.lib.props, PropMode::Billboards);
+    fresh.play();
+    assert_eq!(fresh.state.project.props, PropMode::Billboards);
+    fresh.play();
+    click(&mut fresh, Open);
+    click(&mut fresh, Section(super::super::Section::Artwork));
+    click(&mut fresh, Props(PropMode::Objects));
+    click(&mut fresh, Apply);
+    assert_eq!(fresh.state.project.props, PropMode::Objects);
+}
+
+#[test]
+fn static_props_keep_world_vertices_when_camera_turns() {
+    let mut e = Editor::crypt_fixture();
+    for cell in e.map_mut().cells.values_mut() {
+        cell.object = None;
+    }
+    e.mode = Mode::Three;
+    for classic in [false, true] {
+        e.state.project.classic = classic;
+        let mut ids = e.lib.meshes.keys().copied().collect::<Vec<_>>();
+        ids.push(25); // foliage keeps its existing sprite
+        for id in ids {
+            e.map_mut().cells.get_mut(&[0, -2]).unwrap().object = Some(id);
+            let vertices = |e: &mut Editor, yaw| {
+                e.camera.yaw = yaw;
+                e.compose([1024, 704], 1., [0.; 3]);
+                e.canvas
+                    .vertices
+                    .iter()
+                    .filter(|v| v.mode == 13)
+                    .map(|v| v.color)
+                    .collect::<Vec<_>>()
+            };
+            let front = vertices(&mut e, 0.);
+            assert_eq!(front.is_empty(), id == 25, "brush {id}");
+            assert!(front == vertices(&mut e, 0.18), "rotating prop {id}");
+            if id != 25 {
+                for axis in 0..3 {
+                    assert!(front.iter().any(|p| (p[axis] - front[0][axis]).abs() > 0.1));
+                }
+                if e.lib.rotatable_prop(id) {
+                    e.map_mut().cells.get_mut(&[0, -2]).unwrap().heading = 6;
+                    let turned = vertices(&mut e, 0.);
+                    assert_eq!(front.len(), turned.len());
+                    for ([x, y, z, _], [tx, ty, tz, _]) in front.iter().copied().zip(turned) {
+                        assert!((tx + z + 2.).abs() < 1e-5);
+                        assert_eq!(y, ty);
+                        assert!((tz + 2. - x).abs() < 1e-5);
+                    }
+                    e.map_mut().cells.get_mut(&[0, -2]).unwrap().heading = 4;
+                }
+                e.state.project.props = PropMode::Billboards;
+                assert!(vertices(&mut e, 0.).is_empty());
+                e.state.project.props = PropMode::Objects;
+            }
+        }
+    }
+}
+
+#[test]
+fn starter_has_solid_props_lights_and_rocks() {
+    let e = Editor::new();
+    let mut ids = BTreeSet::new();
+    for map in &e.state.project.maps {
+        for (_, cells) in map.layers() {
+            for id in cells.values().filter_map(|c| c.object) {
+                if matches!(e.lib.brush(id).group.as_str(), "Props" | "Lights")
+                    || matches!(id, 22 | 42)
+                {
+                    assert!(
+                        e.lib.meshes.contains_key(&id),
+                        "missing {}",
+                        e.lib.brush(id).name
+                    );
+                    ids.insert(id);
+                }
+            }
+        }
+    }
+    assert_eq!(ids.len(), 21);
+}
+
+#[test]
+#[ignore = "GPU comparison of starter furniture and outdoor props."]
+fn render_starter_props() {
+    let mut gpu = gpu::Gpu::new(
+        gpu::Gpu::adapter(&wgpu::Instance::default(), None).unwrap(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    )
+    .unwrap();
+    let mut e = Editor::new();
+    let (w, h) = (1152, 672);
+    let mut compare = |e: &mut Editor, name: &str, camera: Camera| {
+        for (mode, suffix) in [
+            (PropMode::Billboards, "billboards"),
+            (PropMode::Objects, "3d"),
+        ] {
+            e.lib.props = mode;
+            let scene = view::View {
+                angle: Perspective::FirstPerson,
+                zoom: 1.,
+                lib: &e.lib,
+                rules: &e.state.project.rules,
+                map: &e.state.project.maps[e.state.map],
+                camera,
+                time: 0.32,
+                opened: &e.opened,
+                preview: None,
+            };
+            e.canvas.begin([w, h], 1.);
+            e.canvas.minute = 1092.;
+            let area = e.canvas.screen;
+            scene.scene(&mut e.canvas, area, None, e.state.project.styles.get(0));
+            image::save_buffer(
+                format!("target/{name}-{suffix}.png"),
+                &read_frame(&mut gpu, &mut e.canvas, w, h),
+                w,
+                h,
+                image::ColorType::Rgba8,
+            )
+            .unwrap();
+        }
+    };
+    let camera = |x, y, yaw, pitch| Camera {
+        x,
+        y,
+        yaw,
+        pitch,
+        ..Default::default()
+    };
+    // Put both rock sizes on the bridge approach for the torch close-up.
+    for (p, id) in [([-1, 4], 42), ([-1, 3], 22)] {
+        e.map_mut().cells.get_mut(&p).unwrap().object = Some(id);
+    }
+    compare(&mut e, "torch", camera(0.75, 2.31, -2.03, -0.19));
+    e.switch_map(4);
+    compare(&mut e, "hearth", camera(-1.89, -2.64, 0.506, -0.14));
+    e.switch_map(1);
+    compare(&mut e, "study", camera(8.10, 0.05, 0.785, -0.21));
+    // Group the small objects together for a close-up in a disposable Crypt.
+    for (x, z, id) in [(-1, -2, 551), (0, -2, 712), (1, -2, 509), (2, -2, 0)] {
+        e.map_mut().cells.get_mut(&[x, z]).unwrap().object = (id != 0).then_some(id);
+    }
+    e.map_mut().cells.get_mut(&[1, 0]).unwrap().surface.lift = 1;
+    compare(&mut e, "treasury", camera(0.77, -0.15, -0.286, -0.398));
+    e.camera = camera(8.10, 0.05, 0.785, -0.21);
+    e.mode = Mode::Mixed;
+    e.center = [10., -2.];
+    e.zoom = 3.45;
+    e.set_tool(Tool::Select);
+    e.select([10, -1]);
+    e.compose([1280, 864], 1., [0.; 3]);
+    image::save_buffer(
+        "target/rotate-prop.png",
+        &read_frame(&mut gpu, &mut e.canvas, 1280, 864),
+        1280,
+        864,
+        image::ColorType::Rgba8,
+    )
+    .unwrap();
+}
+
+#[test]
+fn quarter_turns_are_per_prop_and_survive_move_undo_and_reload() {
+    let mut e = Editor::crypt_fixture();
+    let p = [2, -2]; // chest with a behavior
+    e.mode = Mode::Plan;
+    e.set_tool(Tool::Select);
+    e.select(p);
+    let turn = |d| Action::Direction(direction::Edit::Face(d));
+    let original = e.cells()[&p];
+    let other = e.cells()[&[8, -4]];
+    for facing in [6, 0, 2, 4] {
+        click_action(&mut e, turn(2));
+        assert_eq!(
+            e.cells()[&p],
+            Cell {
+                heading: facing,
+                ..original
+            }
+        );
+        assert_eq!(e.cells()[&[8, -4]], other);
+    }
+    e.mode = Mode::Mixed;
+    click_action(&mut e, turn(-2));
+    assert_eq!(e.cells()[&p].heading, 2);
+    e.history(false);
+    assert_eq!(e.cells()[&p], original);
+    e.history(true);
+    let q = [1, -2];
+    e.move_object(p, q);
+    e.commit();
+    assert_eq!(e.cells()[&p].heading, 4);
+    assert_eq!(e.cells()[&q].heading, 2);
+    let mut loaded = Editor::new();
+    loaded.load(&e.encode()).unwrap();
+    loaded.switch_map(1);
+    assert_eq!(loaded.cells()[&q].heading, 2);
+    loaded.set_tool(Tool::Select);
+    loaded.select(q);
+    loaded.state.project.props = PropMode::Billboards;
+    loaded.compose([1152, 740], 1., [0.; 3]);
+    assert!(!loaded.hits.iter().any(|h| h.action == turn(2)));
+}

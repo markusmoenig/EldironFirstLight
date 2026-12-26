@@ -4,14 +4,23 @@ Use Tiles and search by #number. North is up. X increases to the right,
 Z down. Each grid shows the underlying floor before walls and objects.
 A dot leaves a hole. Each grid has its own key.
 
-Overland comes from Map > Manage > Build Overland valley. Link both
+Overland comes from Map > Manage > Build Overland valley. Link all three
 doors after adding the interiors. For a hand-built valley, start with
-one solid outdoor room. Enter heights before cutting the holes. Turn
-on Auto rock on cliffs in Paint tiles and use Radius 1 for the grid.
+one solid outdoor room. Enter heights before drawing the bridge.
+In Build > Bridges, set Width to 3 and drag from (0,10) to (0,4).
+The deck and bank cuts are automatic. Click the span to edit it.
+In Terrain > Water click (-3,7), enter level 2.25 and Apply. The water
+reaches the open ends of the canyon and stays below the bridge.
+Turn on Auto rock on cliffs in Terrain > Paint and use Radius 1 for the grid.
+Before props, open Build > Houses > Draw house. Face N, solid exterior.
+Draw (6,-4) to (9,4). Add wing from (2,-4) to (5,-1) for one L-shaped roof.
+Use Roof #105. Add door at (6,2) and (4,-1). The #252 walls and these two
+doors in the list are already part of the house.
 In Crypt, choose Map > Ceilings, tile #171 and No beams.
-After placing the door at (0,-4), choose Floors > Building > Arch.
+After placing the door at (0,-4), choose Build > Doors & arches > Arch.
 Press + twice to cut a three-tile opening centered on that door.
-On Tavern Ground, apply Double height to the hall before the flights.
+On Tavern Ground, apply Double height only to the main hall (-6,-6) to (6,5).
+Keep the cask room (-12,0) to (-8,4) and passage (-7,4) at normal height.
 Build the gallery and basement first. Add stairs at (-4,0) and (-3,0)
 on Ground and a ramp at (5,4) on Floor -1, all heading north.
 
@@ -26,29 +35,29 @@ The first column is Z. Column headers show X.
 
    Z      -15     -14     -13     -12     -11     -10      -9      -8
  -13        4       4       4       4       4       4       4       4
- -12        4       4       4       4       4       4       4       4
- -11        4       4       4       4       4       4       4       4
- -10        4       4       4       4       4       4       4       4
-  -9        4       4       4       4       4       4       4       4
-  -8        4       4       4       4       4       4  4.0625   4.125
-  -7        4       4       4       4  4.0625  4.3125  4.5625    4.75
-  -6        4       4       4  4.0625  4.4375       5     5.5  5.8125
-  -5        4       4       4  4.3125       5  5.8125  6.4375  6.8125
-  -4        4       4  4.0625  4.5625     5.5  6.4375  7.1875   7.625
-  -3     3.75    3.75   3.875     4.5  5.5625  6.5625   7.375  7.8125
-  -2      3.5     3.5   3.625    4.25  5.3125  6.3125   7.125  7.5625
-  -1     3.25    3.25  3.3125  3.8125    4.75  5.6875  6.4375   6.875
-   0        3       3       3  3.3125       4  4.8125  5.4375  5.8125
-   1        3  2.9375       3  3.0625  3.4375       4     4.5  4.8125
-   2     2.25  2.1875   2.375    2.75  3.0625  3.3125  3.5625    3.75
-   3      1.5  1.4375   1.625       2   2.375  2.8125  3.0625   3.125
+ -12        4       4       4       4       4  4.0625   4.125   4.125
+ -11        4       4       4  4.0625  4.3125  4.5625    4.75    4.75
+ -10        4       4  4.0625  4.4375       5     5.5  5.8125  5.8125
+  -9        4       4  4.3125       5  5.8125  6.4375  6.8125  6.8125
+  -8        4  4.0625  4.5625     5.5  6.4375  7.1875   7.625   7.625
+  -7        4   4.125    4.75  5.8125  6.8125   7.625  8.0625  8.0625
+  -6        4   4.125    4.75  5.8125  6.8125   7.625  8.0625       4
+  -5        4  4.0625  4.5625     5.5  6.4375  7.1875   7.625       4
+  -4        4       4  4.3125       5  5.8125  6.4375  6.8125       4
+  -3     3.75    3.75  3.8125  4.1875    4.75    5.25  5.5625       4
+  -2      3.5     3.5     3.5  3.5625  3.8125  4.0625    4.25    4.25
+  -1     3.25    3.25    3.25    3.25    3.25  3.3125   3.375   3.375
+   0        3       3       3       3       3       3       3       3
+   1        3  2.9375       3       3       3       3       3       3
+   2     2.25  2.1875   2.375    2.75       3       3       3       3
+   3      1.5  1.4375   1.625       2   2.375  2.8125       3       3
    4     0.75  0.6875   0.875    1.25   1.625  2.0625  2.3125  2.3125
    5        0       0   0.125     0.5   0.875  1.3125  1.5625  1.5625
-   6        0       0       0       0   0.125  0.5625  0.8125  0.8125
-   7        0       0       0       0       0       0  0.0625  0.0625
+   6        0       0       0       0  0.0625    0.25   0.375  0.4375
+   7        0       0       0       0       0       0       0  0.0625
    8        0  0.0625       0       0       0       0       0       0
-   9     0.75  0.8125   0.625  0.3125       0       0       0       0
-  10      1.5  1.5625     1.5  1.3125   0.875  0.3125       0       0
+   9    0.375  0.4375  0.3125   0.125       0       0       0       0
+  10     0.75  0.8125    0.75   0.625  0.4375  0.1875       0       0
   11     2.25   2.375  2.4375  2.4375  2.1875    1.75   1.375  1.3125
   12    3.375  3.4375  3.8125       4   3.875     3.5  3.1875   3.125
   13     3.75  3.8125  4.3125   5.125  5.5625  5.3125  5.0625       5
@@ -63,30 +72,30 @@ The first column is Z. Column headers show X.
   22     5.25    5.25    5.25    5.25    5.25    5.25    5.25    5.25
 
    Z       -7      -6      -5      -4      -3      -2      -1       0
- -13        4       4       4       4       4       4  4.0625  4.1875
- -12        4       4       4       4       4  4.1875   4.875  5.4375
- -11        4       4       4       4  4.0625   4.875  6.0625   6.875
- -10        4       4       4       4  4.1875  5.4375   6.875    7.75
-  -9        4       4       4       4  4.1875  5.4375   6.875    7.75
-  -8    4.125  4.0625       4       4  4.0625   4.875  6.0625   6.875
-  -7     4.75  4.5625  4.3125  4.0625       4  4.1875   4.875  5.4375
-  -6   5.8125     5.5       5  4.4375       4       4       4       4
-  -5   6.8125  6.4375  5.8125       5       4       4       4       4
-  -4    7.625  7.1875  6.4375     5.5       4       4       4       4
-  -3   7.8125   7.375  6.5625  5.5625     4.5   3.875    3.75    3.75
-  -2   7.5625   7.125  6.3125  5.3125    4.25   3.625     3.5     3.5
-  -1    6.875  6.4375  5.6875    4.75  3.8125  3.3125    3.25    3.25
-   0   5.8125  5.4375  4.8125       4  3.3125       3       3       3
-   1   4.8125     4.5       4  3.4375  3.0625       3       3       3
-   2     3.75  3.5625  3.3125  3.0625       3       3       3       3
-   3   2.9375  2.5625    2.25  2.4375       3       3       3       3
+ -13        4       4       4  4.0625  4.1875  4.1875  4.0625       4
+ -12   4.0625       4  4.1875   4.875  5.4375  5.4375   4.875  4.1875
+ -11   4.5625  4.3125  4.9375  6.0625   6.875   6.875  6.0625   4.875
+ -10      5.5  5.1875  5.8125   6.875    7.75    7.75   6.875  5.4375
+  -9   6.4375       6   6.375   7.125    7.75    7.75   6.875  5.4375
+  -8   7.1875     6.5   6.375  6.6875   6.875   6.875  6.0625   4.875
+  -7    7.625  6.8125       6  5.6875     5.5  5.4375   4.875  4.1875
+  -6        4       4       4       4       4       4       4       4
+  -5        4       4       4       4       4       4       4       4
+  -4        4       4       4       4       4       4       4       4
+  -3        4       4       4       4       4       4       4    3.75
+  -2   4.0625  3.8125  3.5625     3.5     3.5     3.5     3.5     3.5
+  -1   3.3125    3.25    3.25    3.25    3.25    3.25    3.25    3.25
+   0        3       3       3       3       3       3       3       3
+   1        3       3       3       3       3       3       3       3
+   2        3       3       3       3       3       3       3       3
+   3    2.875     2.5    2.25  2.4375       3       3       3       3
    4    2.125    1.75  1.4375  1.4375  2.0625       3       3       3
    5    1.375       1   0.625   0.375  0.6875  1.8125       3       3
-   6    0.625    0.25       0       0       0       0       0       0
+   6   0.3125   0.125       0       0       0       0       0       0
    7        0       0       0       0       0       0       0       0
    8        0       0       0       0       0       0       0       0
-   9        0       0    0.25  0.6875    0.75   0.375       0       0
-  10   0.1875    0.75  1.3125  1.8125  2.1875  2.5625       3       3
+   9        0       0   0.125  0.3125   0.375  0.3125       0       0
+  10    0.125   0.375   0.625  0.9375  1.0625  1.9375       3       3
   11    1.625       2  2.5625  3.1875       3       3       3       3
   12    3.375  3.6875    4.25  3.9375  3.4375   3.375   3.375   3.375
   13   5.1875  5.4375   5.125  4.3125  3.8125    3.75    3.75    3.75
@@ -101,30 +110,30 @@ The first column is Z. Column headers show X.
   22     5.25    5.25    5.25    5.25    5.25    5.25    5.25    5.25
 
    Z        1       2       3       4       5       6       7       8
- -13   4.1875  4.0625       4       4       4       4       4       4
- -12   5.4375   4.875  4.1875       4       4       4       4       4
- -11    6.875  6.0625   4.875  4.0625       4       4       4       4
- -10     7.75   6.875  5.4375  4.1875       4       4       4   4.125
-  -9     7.75   6.875  5.4375  4.1875       4  4.1875     4.5    4.75
-  -8    6.875  6.0625   4.875  4.0625  4.1875    4.75  5.3125   5.625
-  -7   5.4375   4.875  4.1875       4     4.5  5.3125       6  6.4375
-  -6        4       4       4       4    4.75   5.625  6.4375   6.875
-  -5        4       4       4       4    4.75   5.625  6.4375   6.875
-  -4        4       4       4       4     4.5  5.3125       6  6.4375
-  -3     3.75    3.75    3.75    3.75  3.9375     4.5  5.0625   5.375
-  -2      3.5     3.5     3.5     3.5     3.5  3.6875       4    4.25
-  -1     3.25    3.25    3.25       3       3       3       3       3
+ -13        4       4       4       4       4       4       4       4
+ -12        4       4       4       4       4       4       4       4
+ -11   4.0625       4       4       4       4       4       4       4
+ -10   4.1875       4       4       4       4       4       4   4.125
+  -9   4.1875       4       4       4       4  4.1875     4.5    4.75
+  -8   4.0625       4       4       4  4.1875    4.75  5.3125   5.625
+  -7        4       4       4       4     4.5  5.3125       6  6.4375
+  -6        4       4       4   4.125    4.75   5.625  6.4375   6.875
+  -5        4       4       4   4.125    4.75   5.625  6.4375   6.875
+  -4        4       3       3       3       3       3       3       3
+  -3     3.75       3       3       3       3       3       3       3
+  -2      3.5       3       3       3       3       3       3       3
+  -1     3.25       3       3       3       3       3       3       3
    0        3       3       3       3       3       3       3       3
    1        3       3       3       3       3       3       3       3
    2        3       3       3       3       3       3       3       3
    3        3       3       3       3       3       3       3       3
    4        3       3       3       3       3       3       3       3
-   5        3       3  2.5625       3       3       3       3       3
-   6        0       0   0.375    0.75  0.6875  0.1875       0       0
+   5        3       3       3       3       3       3       3       3
+   6        0       0  0.3125   0.375  0.3125   0.125       0       0
    7        0       0       0       0       0       0       0       0
    8        0       0       0       0       0       0       0       0
-   9        0       0       0       0       0       0    0.25   0.625
-  10        3       3  1.8125  0.6875   0.375   0.625       1   1.375
+   9        0       0       0       0       0       0   0.125  0.3125
+  10        3       3  1.3125  0.3125  0.1875  0.3125     0.5  0.6875
   11        3       3       3  2.0625  1.4375  1.4375  1.8125  2.1875
   12    3.375   3.375   3.375   3.375  2.9375   2.875  3.3125  3.8125
   13     3.75    3.75    3.75  3.9375   4.375  4.8125   5.125   5.125
@@ -148,9 +157,9 @@ The first column is Z. Column headers show X.
   -7   6.4375       6  5.3125     4.5       4       4       4       4
   -6    6.875  6.4375   5.625    4.75   4.125       4       4       4
   -5    6.875  6.4375   5.625    4.75   4.125       4       4       4
-  -4   6.4375       6  5.3125     4.5       4       4       4       4
-  -3    5.375  5.0625     4.5  3.9375    3.75    3.75    3.75    3.75
-  -2     4.25       4  3.6875     3.5     3.5     3.5     3.5     3.5
+  -4        3       3       3     4.5       4       4       4       4
+  -3        3       3       3  3.9375    3.75    3.75    3.75    3.75
+  -2        3       3       3     3.5     3.5     3.5     3.5     3.5
   -1        3       3       3    3.25    3.25    3.25    3.25    3.25
    0        3       3       3       3       3       3       3       3
    1        3       3       3       3       3       3       3       3
@@ -158,11 +167,11 @@ The first column is Z. Column headers show X.
    3        3       3       3   2.125     2.5   2.875       3       3
    4        3       3       3   1.375    1.75   2.125  2.3125    2.25
    5        3       3       3   0.625       1   1.375  1.5625     1.5
-   6        0       0       0       0    0.25   0.625  0.8125    0.75
+   6        0       0       0       0   0.125  0.3125  0.4375   0.375
    7        0       0       0       0       0       0  0.0625       0
-   8   0.0625  0.0625       0       0       0       0       0       0
-   9   0.8125  0.8125  0.5625   0.125       0       0       0       0
-  10   1.5625  1.5625  1.3125   0.875     0.5   0.125       0       0
+   8   0.0625       0       0       0       0       0       0       0
+   9   0.4375   0.375    0.25  0.0625       0       0       0       0
+  10   0.8125    0.75   0.625  0.4375    0.25  0.0625       0       0
   11   2.3125  2.3125  2.0625   1.625    1.25   0.875  0.6875    0.75
   12   3.8125  3.5625   3.125  2.6875  2.1875  1.8125   1.625   1.625
   13   4.8125   4.375  3.9375    3.75   3.375  2.9375    2.75    2.75
@@ -180,55 +189,53 @@ Floor +0     X = -15 through 15     Z = -13 through 21
   A    #49 Moss
   B    #62 Moss Dense
   C    #63 Moss Wild
-  D    #66 Clay Rough
-  E    #67 Clay Fine
-  F    #69 Cobble W
-  G    #70 Cobble Moss
-  H    #71 Cobble Dark
-  I    #72 Cobble E
-  J    #76 Moss Dry
-  K    #87 Moss Trail
-  L    #109 Rough Stone
-  M    #110 Gravel
-  N    #111 Gravel Light
-  O    #177 Gray Slab
+  D    #67 Clay Fine
+  E    #69 Cobble W
+  F    #70 Cobble Moss
+  G    #71 Cobble Dark
+  H    #72 Cobble E
+  I    #76 Moss Dry
+  J    #87 Moss Trail
+  K    #109 Rough Stone
+  L    #110 Gravel
+  M    #111 Gravel Light
 
    Z                  |                 | marks X = 0
- -13   BJJCCJJBBJCAJLLLLCBCBCBCBCABAAJ
- -12   JCJCJCJBCBBALLLLLLJBBJJAACBJCAJ
- -11   JJBBJCAABACBLLLCLLLCCBCABAACJBB
- -10   BCBBABJJCCABLLBBJLLACBJCAJAABAB
-  -9   BJCAJBABBCBCLLLCLLLAJLLCLBJJBBJ
-  -8   CBBAAJJBBJJBBCABJJLCLLLAJLJAJAJ
-  -7   CBJCLLLLLLJCJBABABACLLBJJBLJJBA
-  -6   JACLLLLLLLLJJBBHJBBJBBCBBABABJA
-  -5   CAJLLLLJLLLABAFGIJAJLCAACLLJAAB
-  -4   JBBLLBBCCJLCAAFGIJBALLLLLLLJCCA
-  -3   CBCLLABJACLJCCFGIBJABLLLLLLCBCB
-  -2   JJBLLLJCALLBBJFGIAABJLLLLLACCAA
-  -1   CCBLLLLLLLLBCAFHICCAJJAJAABABAB
-   0   CAJALLLLLLLJBAFGIBCBBOOOOCAACCJ
-   1   AJJBCLLLLLLJCCFHICAABOOOOCBCBBA
-   2   BABABABALLLBABFHGGGGGGOOOALCBJC
-   3   JJBBJJBALCLBBJFGICCJCOOOOALJACC
-   4   NAJJCJCCBLLCJCFGIBBAJOOOOCLJAJB
-   5   MMMAABBCCJMNLL...LLLLLLLLLLACCA
-   6   MMNMNBCAMNNMMMMMNMMMMMMMMNMMMJC
-   7   NMNMNMMNNMMMMNNMMNMMMNMMNMMMMMM
-   8   BBMMNNMMMMMMNNMMMMMMMMNJAJMMNNM
-   9   CLLLJMMMMLLLLL...LLNMCAACCAAMMN
-  10   BLLLLLLLLLLLLBKEKLLLLLLJCJCCBBM
-  11   LLLLLLLLLLLJJCCKDKLLLLLLLLLLLLL
-  12   BBLLLLLLLLLJBABKEKBLLLLLLLLLLLL
-  13   CJBCLLLLLJBCAAKDKACLLLLLLLCBLLL
-  14   ACCJJAABABBCBKDKABALLACCLLJJBCA
-  15   BJACJBBJACCAAKEKJAABBCCJCJCJCJC
-  16   JCAJAABABABAAJKEKBCABJJBBJJBBJC
-  17   JJCCAACCAACBJJKDKACBCBCBLBCBBAB
-  18   BCBCBCBCBCABJAKDKBJJBBJJBBJCAJB
-  19   BJJBBJCAABBCCJKDKAJAJACJCJBCAAJ
-  20   JBCBCBBAAJJCCAKEKAACCAJBACBJCJJ
-  21   CCAJBBCBJCJJAJKDKJJCJBCBBJACCAA
+ -13   BIICCIIBBIKKKKACBCBCBCBCBCABAAI
+ -12   ICICICIBCKKKKKKBBIIBBIIAACBICAI
+ -11   IIBKKKKKKKKKCKKKICICCBCABAACIBB
+ -10   BCKKKKKKKKKKIIKKIIAACBICAIAABAB
+  -9   BIKKKKAKBCBKBKKKABAAIKKCKBIIBBI
+  -8   CBKKKIIBBKKKKKKKABBCKKKAIKIAIAI
+  -7   CBKKICKKKKKKKKKBBAACKKBIIBKIIBA
+  -6   IAKKKAKCAABBICAIBABABBCBBABABIA
+  -5   CAKKKKKICIBCABIIKKKKKKKKKKKIAAB
+  -4   IBKKKKKCCEFHABABKCBCBBABAAKICCA
+  -3   CBCKKKKIAEGHBIIBBIIBBICAIBKCBCB
+  -2   IIBACKIKAEFHAIAIAIACICCBBIACCAA
+  -1   CCBBAAIIBBEFHBIIBACFIIAIAABABAB
+   0   CAIAABABBCBEGHAAIACFBBAACCAACCI
+   1   AIIBCAACCAABEFHAIBAFBCBCBCBCBBA
+   2   BABABABABAAIAEFFFFFFFFACCAKCBIC
+   3   IIBBIIBACCKKKAEGHBCBCBCABAKIACC
+   4   MAIICICCBKKKKKEFHIBBIIBACCKIAIB
+   5   LLLAKKKKKKLMKK...KKKKKKKKKKKKKK
+   6   LLMLMLMLLMMLLLLLMLLLLLLLLMLLLLL
+   7   MLMLMLLMMLLLLMMLLMLLLMLLMLLLLLL
+   8   LLLLMMLLLLLLMMLLLLLLLLMLLLLLMML
+   9   CALLLLLLLLIAKK...KKMLLLACLLMLLM
+  10   KKKKKKKKKKKKKKJDJKKKKKKKKKKKKBL
+  11   KKKKKKKKKKKIICCDDJKKKKKKKKKKKKK
+  12   BBKKKKKKKKKIBABJDJBKKKKKKKKKKKK
+  13   CIBCKKKKKIBCAAJDDACKKKKKKKCBKKK
+  14   ACCIIAABABBCBJDDABAKKACCKKIIBCA
+  15   BIACIBBIACCAAJDJIAABBCCICICICIC
+  16   ICAIAABABABAAIDDJBCABIIBBIIBBIC
+  17   IICCAACCAACBIIJDJACBCBCBKBCBBAB
+  18   BCBCBCBCBCABIAJDJBIIBBIIBBICAIB
+  19   BIIBBICAABBCCIJDJAIAIACICIBCAAI
+  20   IBCBCBBAAIICCAJDJAACCAIBACBICII
+  21   CCAIBBCBICIIAIJDJIICIBCBBIACCAA
 
    X    Z      Brush and properties
  -15  -13      #26 Pine
@@ -249,9 +256,7 @@ Floor +0     X = -15 through 15     Z = -13 through 21
  -15    2      #25 Oak
  -15    3      #25 Oak
  -15    5      #22 Small Rock
- -15    8      #25 Oak
  -15    9      #26 Pine
- -15   10      #26 Pine
  -15   12      #26 Pine
  -15   13      #25 Oak
  -15   14      #26 Pine
@@ -281,7 +286,8 @@ Floor +0     X = -15 through 15     Z = -13 through 21
  -14    3      #25 Oak
  -14    4      #25 Oak
  -14    5      #22 Small Rock
- -14    8      #26 Pine
+ -14    8      #22 Small Rock
+ -14    9      #25 Oak
  -14   12      #26 Pine
  -14   13      #25 Oak
  -14   14      #25 Oak
@@ -295,13 +301,6 @@ Floor +0     X = -15 through 15     Z = -13 through 21
  -13  -13      #26 Pine
  -13  -12      #26 Pine
  -13  -11      #26 Pine
- -13  -10      #25 Oak
- -13   -9      #26 Pine
- -13   -8      #26 Pine
- -13   -7      #25 Oak
- -13   -6      #25 Oak
- -13   -5      #25 Oak
- -13   -4      #26 Pine
  -13   -3      #26 Pine
  -13   -2      #25 Oak
  -13   -1      #25 Oak
@@ -321,8 +320,8 @@ Floor +0     X = -15 through 15     Z = -13 through 21
  -13   21      #25 Oak
  -12  -13      #25 Oak
  -12  -12      #26 Pine
- -12  -11      #25 Oak
- -12  -10      #26 Pine
+ -12   -2      #37 Grass Tuft
+ -12   -1      #26 Pine
  -12    0      #26 Pine
  -12    1      #26 Pine
  -12    2      #37 Grass Tuft
@@ -334,25 +333,18 @@ Floor +0     X = -15 through 15     Z = -13 through 21
  -12   21      #26 Pine
  -11  -13      #25 Oak
  -11  -12      #26 Pine
- -11  -11      #25 Oak
- -11  -10      #25 Oak
- -11   -9      #42 Rock
- -11   -8      #37 Grass Tuft
+ -11   -7      #42 Rock
  -11    2      #26 Pine
  -11    4      #40 Low Bush
- -11    9      #42 Rock
  -11   16      #26 Pine
  -11   18      #26 Pine
  -11   20      #25 Oak
  -11   21      #25 Oak
  -10  -13      #26 Pine
  -10  -12      #25 Oak
- -10  -11      #26 Pine
- -10  -10      #25 Oak
- -10   -3      #37 Grass Tuft
+ -10   -7      #26 Pine
+ -10   -1      #37 Grass Tuft
  -10    2      #26 Pine
- -10    5      #38 Bush
- -10    6      #38 Bush
  -10    9      #22 Small Rock
  -10   14      #37 Grass Tuft
  -10   18      #26 Pine
@@ -360,8 +352,7 @@ Floor +0     X = -15 through 15     Z = -13 through 21
  -10   21      #25 Oak
   -9  -13      #26 Pine
   -9  -12      #25 Oak
-  -9  -11      #25 Oak
-  -9  -10      #26 Pine
+  -9    0      #37 Grass Tuft
   -9    2      #38 Bush
   -9    7      #22 Small Rock
   -9    9      #22 Small Rock
@@ -372,123 +363,115 @@ Floor +0     X = -15 through 15     Z = -13 through 21
   -9   21      #26 Pine
   -8  -13      #26 Pine
   -8  -12      #26 Pine
-  -8  -11      #25 Oak
-  -8  -10      #26 Pine
-  -8   -9      #38 Bush
   -8   -5      #42 Rock
-  -8   -4      #26 Pine
+  -8   -4      #40 Low Bush
   -8   -3      #42 Rock
-  -8   -2      #40 Low Bush
+  -8    0      #38 Bush
   -8    2      #37 Grass Tuft
-  -8    3      #26 Pine
-  -8    4      #26 Pine
-  -8    5      #40 Low Bush
+  -8    3      #37 Grass Tuft
+  -8    4      #40 Low Bush
   -8    9      #22 Small Rock
   -8   15      #26 Pine
   -8   20      #25 Oak
   -8   21      #26 Pine
   -7  -13      #25 Oak
   -7  -12      #26 Pine
-  -7  -11      #26 Pine
-  -7  -10      #25 Oak
+  -7   -6      #171 Gray Plain  (wall)
+  -7   -5      #171 Gray Plain  (wall)
+  -7   -4      #171 Gray Plain  (wall)
+  -7   -2      #312 Gravestone
   -7    6      #22 Small Rock
   -7    9      #22 Small Rock
   -7   14      #37 Grass Tuft
   -7   20      #26 Pine
   -7   21      #25 Oak
   -6  -13      #25 Oak
-  -6  -12      #25 Oak
-  -6  -11      #26 Pine
-  -6  -10      #26 Pine
-  -6   -8      #42 Rock
-  -6   -4      #26 Pine
-  -6   -3      #40 Low Bush
+  -6   -6      #171 Gray Plain  (wall)
+  -6   -5      #171 Gray Plain  (wall)
+  -6   -4      #171 Gray Plain  (wall)
+  -6   -3      #294 Wall Torch  /  5  1  amber  flicker
+  -6   -1      #38 Bush
   -6   14      #26 Pine
   -6   19      #38 Bush
   -6   20      #25 Oak
   -6   21      #26 Pine
-  -5  -13      #26 Pine
-  -5  -12      #26 Pine
-  -5  -11      #25 Oak
-  -5  -10      #26 Pine
-  -5   -8      #42 Rock
-  -5   -7      #42 Rock
+  -5   -6      #171 Gray Plain  (wall)
+  -5   -5      #171 Gray Plain  (wall)
+  -5   -4      #389 Oak Door  ->  Crypt
+  -5    0      #312 Gravestone
+  -5    2      #528 Small Tree
   -5    5      #22 Small Rock
   -5   10      #26 Pine
   -5   13      #26 Pine
   -5   18      #37 Grass Tuft
   -5   20      #26 Pine
   -5   21      #26 Pine
-  -4  -13      #25 Oak
-  -4  -12      #25 Oak
-  -4  -11      #26 Pine
-  -4  -10      #25 Oak
-  -4   -7      #40 Low Bush
-  -4   -4      #27 Bare Tree
-  -4   -2      #42 Rock
-  -4   -1      #42 Rock
-  -4    0      #40 Low Bush
+  -4   -6      #171 Gray Plain  (wall)
+  -4   -5      #171 Gray Plain  (wall)
+  -4   -4      #171 Gray Plain  (wall)
+  -4   -3      #294 Wall Torch  /  5  1  amber  flicker
   -4    1      #38 Bush
-  -4    2      #27 Bare Tree
-  -4    3      #26 Pine
-  -4    4      #40 Low Bush
+  -4    2      #42 Rock
   -4   12      #26 Pine
   -4   17      #38 Bush
   -4   18      #26 Pine
   -4   19      #40 Low Bush
   -4   20      #25 Oak
   -4   21      #25 Oak
-  -3  -13      #26 Pine
-  -3   -6      #39 Bush Tall
-  -3   -5      #26 Pine
-  -3   -4      #38 Bush
-  -3    0      #26 Pine
-  -3    2      #38 Bush
-  -3    4      #39 Bush Tall
+  -3  -11      #26 Pine
+  -3  -10      #25 Oak
+  -3   -6      #171 Gray Plain  (wall)
+  -3   -5      #171 Gray Plain  (wall)
+  -3   -4      #171 Gray Plain  (wall)
+  -3   -2      #312 Gravestone
   -3   11      #42 Rock
   -3   16      #37 Grass Tuft
   -3   18      #42 Rock
   -3   20      #25 Oak
   -3   21      #25 Oak
-  -2   -8      #171 Gray Plain  (wall)
-  -2   -7      #171 Gray Plain  (wall)
-  -2   -6      #171 Gray Plain  (wall)
-  -2   -4      #312 Gravestone
-  -2   -3      #38 Bush
-  -2   -2      #312 Gravestone
-  -2   -1      #42 Rock
-  -2    0      #42 Rock
-  -2    1      #312 Gravestone
-  -2    2      #37 Grass Tuft
+  -2  -10      #25 Oak
+  -2   -6      #40 Low Bush
+  -2   -3      #42 Rock
+  -2   -2      #42 Rock
+  -2   -1      #38 Bush
   -2    4      #294 Wall Torch  /  5  1  amber  flicker
-  -2   10      #38 Bush
   -2   20      #26 Pine
   -2   21      #25 Oak
-  -1  -10      #25 Oak
-  -1   -8      #171 Gray Plain  (wall)
-  -1   -7      #171 Gray Plain  (wall)
-  -1   -6      #171 Gray Plain  (wall)
-  -1   -5      #294 Wall Torch  /  4  0.8  amber  flicker
-   0  -11      #25 Oak
-   0  -10      #25 Oak
-   0   -8      #171 Gray Plain  (wall)
-   0   -7      #171 Gray Plain  (wall)
-   0   -6      #389 Oak Door  ->  Crypt
+  -1  -13      #26 Pine
+  -1   -4      #37 Grass Tuft
+  -1   -3      #26 Pine
+  -1   -2      #37 Grass Tuft
+  -1   -1      #42 Rock
+  -1    0      #312 Gravestone
+   0  -13      #25 Oak
+   0  -12      #25 Oak
+   0   -6      #26 Pine
+   0   -5      #42 Rock
+   0   -4      #38 Bush
+   0   -3      #38 Bush
+   0   -2      #42 Rock
+   0    0      #37 Grass Tuft
+   1  -13      #25 Oak
+   1  -12      #25 Oak
+   1  -11      #25 Oak
    1  -10      #25 Oak
-   1   -8      #171 Gray Plain  (wall)
-   1   -7      #171 Gray Plain  (wall)
-   1   -6      #171 Gray Plain  (wall)
-   1   -5      #294 Wall Torch  /  4  0.8  amber  flicker
-   1   -3      #37 Grass Tuft
+   1   -9      #37 Grass Tuft
+   1   -7      #38 Bush
+   1   -3      #38 Bush
+   1   -2      #37 Grass Tuft
+   1    0      #42 Rock
    1    1      #28 Sign Post
    1   14      #37 Grass Tuft
    2  -13      #26 Pine
-   2   -8      #171 Gray Plain  (wall)
-   2   -7      #171 Gray Plain  (wall)
-   2   -6      #171 Gray Plain  (wall)
-   2   -5      #42 Rock
-   2   -4      #312 Gravestone
-   2   -2      #312 Gravestone
+   2  -12      #26 Pine
+   2  -11      #25 Oak
+   2  -10      #25 Oak
+   2   -8      #38 Bush
+   2   -4      #252 Timber Frame  (wall)
+   2   -3      #252 Timber Frame  (wall)
+   2   -2      #252 Timber Frame  (wall)
+   2   -1      #252 Timber Frame  (wall)
+   2    0      #294 Wall Torch  /  5  1  amber  flicker
    2    4      #294 Wall Torch  /  5  1  amber  flicker
    2   14      #38 Bush
    2   15      #37 Grass Tuft
@@ -499,11 +482,15 @@ Floor +0     X = -15 through 15     Z = -13 through 21
    2   21      #25 Oak
    3  -13      #26 Pine
    3  -12      #26 Pine
+   3  -11      #25 Oak
+   3  -10      #26 Pine
    3   -7      #37 Grass Tuft
-   3   -5      #26 Pine
-   3   -3      #42 Rock
-   3    0      #37 Grass Tuft
-   3    4      #37 Grass Tuft
+   3   -6      #38 Bush
+   3   -4      #252 Timber Frame  (wall)
+   3   -3      #252 Timber Frame  (wall)
+   3   -2      #252 Timber Frame  (wall)
+   3   -1      #252 Timber Frame  (wall)
+   3    0      #708 Cask Standing
    3    7      #22 Small Rock
    3    8      #22 Small Rock
    3   12      #38 Bush
@@ -518,8 +505,11 @@ Floor +0     X = -15 through 15     Z = -13 through 21
    4   -9      #26 Pine
    4   -8      #26 Pine
    4   -7      #26 Pine
-   4   -5      #27 Bare Tree
-   4   -4      #42 Rock
+   4   -6      #26 Pine
+   4   -4      #252 Timber Frame  (wall)
+   4   -3      #252 Timber Frame  (wall)
+   4   -2      #252 Timber Frame  (wall)
+   4   -1      #389 Oak Door  ->  Tavern (-10, 3) N  (walk in)
    4   15      #26 Pine
    4   16      #37 Grass Tuft
    4   18      #26 Pine
@@ -530,8 +520,11 @@ Floor +0     X = -15 through 15     Z = -13 through 21
    5  -11      #26 Pine
    5  -10      #25 Oak
    5   -6      #26 Pine
+   5   -4      #252 Timber Frame  (wall)
+   5   -3      #252 Timber Frame  (wall)
+   5   -2      #252 Timber Frame  (wall)
+   5   -1      #252 Timber Frame  (wall)
    5    0      #469 Barrel
-   5    1      #294 Wall Torch  /  5  1  amber  flicker
    5    3      #294 Wall Torch  /  5  1  amber  flicker
    5    4      #469 Barrel
    5    6      #22 Small Rock
@@ -543,6 +536,10 @@ Floor +0     X = -15 through 15     Z = -13 through 21
    6  -12      #25 Oak
    6  -11      #26 Pine
    6  -10      #26 Pine
+   6   -4      #252 Timber Frame  (wall)
+   6   -3      #252 Timber Frame  (wall)
+   6   -2      #252 Timber Frame  (wall)
+   6   -1      #252 Timber Frame  (wall)
    6    0      #252 Timber Frame  (wall)
    6    1      #252 Timber Frame  (wall)
    6    2      #389 Oak Door  ->  Tavern  (walk in)
@@ -560,6 +557,10 @@ Floor +0     X = -15 through 15     Z = -13 through 21
    7  -11      #25 Oak
    7  -10      #25 Oak
    7   -7      #38 Bush
+   7   -4      #252 Timber Frame  (wall)
+   7   -3      #252 Timber Frame  (wall)
+   7   -2      #252 Timber Frame  (wall)
+   7   -1      #252 Timber Frame  (wall)
    7    0      #252 Timber Frame  (wall)
    7    1      #252 Timber Frame  (wall)
    7    2      #252 Timber Frame  (wall)
@@ -577,7 +578,10 @@ Floor +0     X = -15 through 15     Z = -13 through 21
    8  -10      #26 Pine
    8   -9      #40 Low Bush
    8   -7      #42 Rock
-   8   -1      #42 Rock
+   8   -4      #252 Timber Frame  (wall)
+   8   -3      #252 Timber Frame  (wall)
+   8   -2      #252 Timber Frame  (wall)
+   8   -1      #252 Timber Frame  (wall)
    8    0      #252 Timber Frame  (wall)
    8    1      #252 Timber Frame  (wall)
    8    2      #252 Timber Frame  (wall)
@@ -585,7 +589,6 @@ Floor +0     X = -15 through 15     Z = -13 through 21
    8    4      #252 Timber Frame  (wall)
    8    7      #22 Small Rock
    8    9      #37 Grass Tuft
-   8   10      #42 Rock
    8   14      #26 Pine
    8   16      #38 Bush
    8   17      #38 Bush
@@ -599,14 +602,16 @@ Floor +0     X = -15 through 15     Z = -13 through 21
    9  -10      #25 Oak
    9   -7      #42 Rock
    9   -6      #26 Pine
-   9   -1      #26 Pine
+   9   -4      #252 Timber Frame  (wall)
+   9   -3      #252 Timber Frame  (wall)
+   9   -2      #252 Timber Frame  (wall)
+   9   -1      #252 Timber Frame  (wall)
    9    0      #252 Timber Frame  (wall)
    9    1      #252 Timber Frame  (wall)
    9    2      #252 Timber Frame  (wall)
    9    3      #252 Timber Frame  (wall)
    9    4      #252 Timber Frame  (wall)
    9    9      #40 Low Bush
-   9   10      #40 Low Bush
    9   16      #38 Bush
    9   18      #38 Bush
    9   20      #26 Pine
@@ -638,7 +643,6 @@ Floor +0     X = -15 through 15     Z = -13 through 21
   12  -10      #25 Oak
   12   -4      #42 Rock
   12    3      #42 Rock
-  12   10      #26 Pine
   12   13      #26 Pine
   12   14      #26 Pine
   12   15      #42 Rock
@@ -663,9 +667,7 @@ Floor +0     X = -15 through 15     Z = -13 through 21
   13    2      #26 Pine
   13    3      #25 Oak
   13    4      #25 Oak
-  13    5      #26 Pine
   13    9      #22 Small Rock
-  13   10      #25 Oak
   13   14      #26 Pine
   13   15      #26 Pine
   13   16      #25 Oak
@@ -692,8 +694,6 @@ Floor +0     X = -15 through 15     Z = -13 through 21
   14    2      #25 Oak
   14    3      #26 Pine
   14    4      #26 Pine
-  14    5      #26 Pine
-  14    6      #26 Pine
   14   10      #26 Pine
   14   14      #25 Oak
   14   15      #26 Pine
@@ -721,8 +721,6 @@ Floor +0     X = -15 through 15     Z = -13 through 21
   15    2      #26 Pine
   15    3      #26 Pine
   15    4      #25 Oak
-  15    5      #26 Pine
-  15    6      #26 Pine
   15    8      #22 Small Rock
   15   14      #25 Oak
   15   15      #26 Pine
@@ -834,7 +832,7 @@ Floor +0     X = -13 through 13     Z = -10 through 8
    0   -7      #737 Skeleton  /  4. Talk to Warden
    0   -4      #389 Oak Door
    0    4      #389 Oak Door
-   0    8      #389 Oak Door  ->  Overland (0, -4) S
+   0    8      #389 Oak Door  ->  Overland (-5, -2) S
    2   -8      #312 Gravestone
    2   -6      #312 Gravestone
    2   -2      #712 Chest  /  1. Open chest
@@ -848,7 +846,7 @@ Floor +0     X = -13 through 13     Z = -10 through 8
    9   -5      #294 Wall Torch  /  5  1  amber  flicker
    9    5      #681 Gravestone Mossy
   10   -2      #475 Table
-  10   -1      #553 Chair
+  10   -1      #553 Chair  /  faces North
   10    6      #712 Chest
   11    4      #294 Wall Torch  /  5  1  amber  flicker
   12   -2      #551 Bookshelf
@@ -933,28 +931,37 @@ Floor +0     X = -8 through 8     Z = -6 through 7
 ====================================================================
 Tavern     Arrival (0, 4) facing N
 
-Floor +0     X = -6 through 6     Z = -6 through 7
+Floor +0     X = -12 through 6     Z = -6 through 7
   A    #105 Red Planks
   B    #177 Gray Slab
   C    #392 Herringbone
 
-   Z         |        | marks X = 0
-  -6   AAAAAAAAAAAAA
-  -5   AAAAAAAAAAAAA
-  -4   AAAAACCCAAAAA
-  -3   AAAAACCCAAAAA
-  -2   AAAAACCCAAAAA
-  -1   AAAAACCCAAAAA
-   0   AAAAACCCAAAAA
-   1   AAAAACCCAAA.A
-   2   AAAAACCCAAA.A
-   3   AAAAACCCAAA.A
-   4   AAAAAAAAAAA.A
-   5   AAAAAAAAAAAAA
-   6   ......B......
-   7   .............
+   Z               |        | marks X = 0
+  -6   ......AAAAAAAAAAAAA
+  -5   ......AAAAAAAAAAAAA
+  -4   ......AAAAACCCAAAAA
+  -3   ......AAAAACCCAAAAA
+  -2   ......AAAAACCCAAAAA
+  -1   ......AAAAACCCAAAAA
+   0   AAAAA.AAAAACCCAAAAA
+   1   AAAAA.AAAAACCCAAA.A
+   2   AAAAA.AAAAACCCAAA.A
+   3   AAAAA.AAAAACCCAAA.A
+   4   AAAAAAAAAAAAAAAAA.A
+   5   ..B...AAAAAAAAAAAAA
+   6   ............B......
+   7   ...................
 
    X    Z      Brush and properties
+ -12    0      #708 Cask Standing
+ -12    2      #469 Barrel
+ -12    3      #708 Cask Standing
+ -11    0      #469 Barrel
+ -10    0      #294 Wall Torch  /  6  1  amber  flicker
+ -10    5      #389 Oak Door  ->  Overland (4, 1) S  (walk in)
+  -9    0      #708 Cask Standing
+  -8    0      #469 Barrel
+  -8    2      #294 Wall Torch  /  6  1  amber  flicker
   -6    2      #294 Wall Torch  /  6  1  amber  flicker
   -5   -4      #294 Wall Torch  /  6  1  amber  flicker
   -5   -1      #294 Wall Torch  /  6  1  amber  flicker
@@ -974,24 +981,24 @@ Floor +0     X = -6 through 6     Z = -6 through 7
    4   -3      #294 Wall Torch  /  6  1  amber  flicker
    6   -1      #294 Wall Torch  /  6  1  amber  flicker
 
-Floor -1     X = -6 through 6     Z = -6 through 7
+Floor -1     X = -12 through 6     Z = -6 through 7
   A    #177 Gray Slab
 
-   Z         |        | marks X = 0
-  -6   .............
-  -5   .............
-  -4   .............
-  -3   .............
-  -2   .............
-  -1   .............
-   0   .............
-   1   ........AAAAA
-   2   ........AAAAA
-   3   ........AAAAA
-   4   ........AAAAA
-   5   ........AAAAA
-   6   ........AAAAA
-   7   ........AAAAA
+   Z               |        | marks X = 0
+  -6   ...................
+  -5   ...................
+  -4   ...................
+  -3   ...................
+  -2   ...................
+  -1   ...................
+   0   ...................
+   1   ..............AAAAA
+   2   ..............AAAAA
+   3   ..............AAAAA
+   4   ..............AAAAA
+   5   ..............AAAAA
+   6   ..............AAAAA
+   7   ..............AAAAA
 
    X    Z      Brush and properties
    2    3      #712 Chest
@@ -1000,24 +1007,24 @@ Floor -1     X = -6 through 6     Z = -6 through 7
    3    6      #294 Wall Torch  /  6  1  amber  flicker
    6    2      #294 Wall Torch  /  6  1  amber  flicker
 
-Floor +1     X = -6 through 6     Z = -6 through 7
+Floor +1     X = -12 through 6     Z = -6 through 7
   A    #105 Red Planks
 
-   Z         |        | marks X = 0
-  -6   AAAAAAAAAAAAA
-  -5   AAAAAAAAAAAAA
-  -4   AAAAAAAAAAAAA
-  -3   ..........AAA
-  -2   ..........AAA
-  -1   ..........AAA
-   0   ..........AAA
-   1   ..........AAA
-   2   ..........AAA
-   3   ..........AAA
-   4   ..........AAA
-   5   ..........AAA
-   6   .............
-   7   .............
+   Z               |        | marks X = 0
+  -6   ......AAAAAAAAAAAAA
+  -5   ......AAAAAAAAAAAAA
+  -4   ......AAAAAAAAAAAAA
+  -3   ................AAA
+  -2   ................AAA
+  -1   ................AAA
+   0   ................AAA
+   1   ................AAA
+   2   ................AAA
+   3   ................AAA
+   4   ................AAA
+   5   ................AAA
+   6   ...................
+   7   ...................
 
    X    Z      Brush and properties
   -2   -6      #294 Wall Torch  /  6  1  amber  flicker
@@ -1026,5 +1033,5 @@ Floor +1     X = -6 through 6     Z = -6 through 7
    2   -6      #294 Wall Torch  /  6  1  amber  flicker
    5   -5      #712 Chest
    5    3      #475 Table
-   5    4      #553 Chair
+   5    4      #553 Chair  /  faces North
    6    2      #294 Wall Torch  /  6  1  amber  flicker

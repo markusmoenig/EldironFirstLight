@@ -43,6 +43,7 @@ pub(super) enum StyleAction {
     Ink(usize),
     Back,
     ArtSet(bool),
+    Props(PropMode),
     Palette(i32),
     Lospec,
     Find,
@@ -64,6 +65,7 @@ pub(super) enum StyleAction {
 pub(super) struct StyleDraft {
     pub book: StyleBook,
     pub classic: bool,
+    pub props: PropMode,
     pub section: Section,
     pub page: usize,
     pub source: Option<(BrushId, u32)>,
@@ -246,6 +248,7 @@ impl Editor {
                 book.active = self.preview;
                 self.draft = Some(StyleDraft {
                     classic: self.state.project.classic,
+                    props: self.state.project.props,
                     book,
                     ..Default::default()
                 });
@@ -259,6 +262,7 @@ impl Editor {
                 self.begin();
                 let draft = self.draft.take().unwrap();
                 self.state.project.classic = draft.classic;
+                self.state.project.props = draft.props;
                 let mut book = draft.book;
                 if self.map().visual.style.is_some()
                     || (self.map_panel && book.active != self.state.project.styles.active)
@@ -272,6 +276,10 @@ impl Editor {
             }
             Cancel => {
                 self.draft = None;
+                self.sync_art();
+            }
+            Props(mode) => {
+                d.props = mode;
                 self.sync_art();
             }
             ArtSet(classic) => {

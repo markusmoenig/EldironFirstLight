@@ -1,0 +1,20 @@
+[
+  {
+    "file": "level-pad",
+    "title": "Level a building site",
+    "alt": "A rectangular building pad in Plan, with controls for height and blending the edges into the terrain.",
+    "guide": "/guide/terrain/#pad"
+  },
+  {
+    "file": "tavern-edit-wing",
+    "title": "Reshape the tavern",
+    "alt": "The tavern wing has eight gold handles in Plan. The 3D view shows one L-shaped roof over both entrances.",
+    "guide": "/guide/floors/#edit-house"
+  },
+  {
+    "file": "extend-bridge",
+    "title": "Extend the bridge",
+    "alt": "The bridge stretches one tile farther toward the tavern. The green preview shows the new banks and the clearance below.",
+    "guide": "/guide/floors/#edit-bridge"
+  }
+]

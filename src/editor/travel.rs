@@ -99,6 +99,7 @@ impl Editor {
         }
     }
     fn toggle_play(&mut self, mode: PlayMode, origin: Origin) {
+        self.water = None;
         self.clear_keys();
         self.clear_entry();
         self.notice = None;

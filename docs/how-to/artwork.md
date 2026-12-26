@@ -1,6 +1,6 @@
 ---
 title: Replacing artwork
-description: Turn a character, edit a pose or a whole sprite sheet, set hand positions and replace tiles.
+description: Choose 3D Objects or Billboards, rotate props, edit character poses and sprite sheets, set hand positions and replace tiles.
 ---
 
 ## Choose an art set
@@ -20,15 +20,67 @@ The two views below use the same camera and lighting. The knight, cask and chest
 
 Both sets work with all five [rendering styles](./styles.md). For example, try the Classic artwork with Storybook lighting. The Classic rendering style changes the way the scene is shaded. It leaves your artwork choice alone.
 
+## Give props depth {#static-props}
+
+Open **Style → Artwork** and choose **3D Objects** or **Billboards** just below the art set. The choice applies to every map and works with both First Light and Classic artwork.
+
+<Screenshot file="props-setting.png" alt="The Artwork panel with 3D Objects selected beside Billboards, above the palette and color controls." />
+
+**3D Objects** is the default. Walk around a standing cask to see its hoops and lid. A gravestone has a stepped crown, a narrow edge and a plain stone back. You can try this in Overland at the graves on the way to the Crypt.
+
+<Screenshot file="props-3d.png" alt="A gravestone, a barrel lying on its side and a standing cask in the Crypt. The camera looks down on their upper surfaces." />
+
+Choose **Billboards** to see the same props turn toward the camera as you walk. Hold **Compare** to check the saved setting, then choose **Apply** to keep the change or **Cancel** to discard it.
+
+<Screenshot file="props-billboards.png" alt="From the same camera, the three flat sprites face the viewer." />
+
+[Switch between both views on the homepage](/#comparisons) to see the chest, sack and bookcase from a fixed angle.
+
+The comparison above groups **Gravestone** (`#312`), **Barrel** (`#469`) and **Cask Standing** (`#708`) in the Crypt. All the starter world's **Props**, both sizes of rock and the [light fixtures](./lighting.md#mount-a-torch) have 3D shapes. Characters and vegetation keep their sprite artwork. Switching modes preserves placement, blocking and events.
+
+### Rotate a prop {#rotate-prop}
+
+1. With **3D Objects** active, open **Crypt** in **Plan + 3D**. Choose **Select** and click the chair at (10, −1).
+2. Click **‹ 90°** or **90° ›** at the top of the inspector. The chair turns in place. The compass label and the gold arrow in Plan show which way it faces.
+3. Turn the chair back to **North** to face the table. **Undo** reverses one turn at a time.
+
+<Screenshot file="rotate-prop.png" alt="A selected chair faces north toward the table. The Plan arrow points up and the inspector shows North between the two rotation buttons." />
+
+Each placement remembers its direction when you move it, save the project or switch temporarily to Billboards. Rocks, upright torches and braziers have no facing controls.
+
+<Screenshot file="study-3d.png" alt="The chair back, table legs and bookcase seen from an angle in the Crypt." />
+
+<details>
+<summary>See the same room with Billboards</summary>
+
+<Screenshot file="study-billboards.png" alt="The table, chair and bookcase facing the viewer from the same camera position." />
+
+</details>
+
+For a close look at the shapes, we grouped a bookcase, chest and sack together in a copy of the Crypt.
+
+<Screenshot file="treasury-3d.png" alt="The side of a bookcase, rounded chest lid and tied sack in torchlight." />
+
+<details>
+<summary>Compare the three items with Billboards</summary>
+
+<Screenshot file="treasury-billboards.png" alt="The same bookcase, chest and sack as flat sprites." />
+
+</details>
+
 ## Change tile blocking
 
-In **Tiles**, press **/** and search for `#712`. Choose **Chest**. The inspector shows its role, `Props.Chest`, and the **All maps** button shows **Blocking**. Click once to make it **Non-blocking**. Walk through a chest in Play, then stop and undo the change.
+Tables, bookshelves, seats, barrels, casks, chests, gravestones, altars and fireplaces block movement by default. You can walk through small rocks, torches, braziers, signposts and sacks on otherwise clear ground.
 
-<Screenshot file="tile-blocking.png" alt="The Chest brush selected in Tiles, with the All maps blocking button above its role and artwork." />
+Each blocking prop occupies one tile. Turning it or switching between **3D Objects** and **Billboards** keeps that footprint.
 
-This setting applies to existing and future uses of that brush as a floor or object in this project. It survives a switch between Classic and First Light. Copying artwork onto a different brush leaves that brush’s own rules in place.
+To make a table passable, open **Tiles**, press **/** and search for `#475`. Choose **Table**. Beside **All maps**, click **Blocking** to switch to **Non-blocking**. Try walking through the table in the Crypt, then stop Play and undo the change.
 
-A blocked floor still stops you under a non-blocking object. Walls, gates and closed doors keep their own rules. For one particular chest, use **Set blocking** in its [event graph](./behavior.md) and choose **Tile default** when the exception should end.
+<Screenshot file="tile-blocking.png" alt="The Table brush selected in Tiles, with Blocking enabled beside All maps and the table visible in the Crypt." />
+
+The setting applies to existing and future uses of that brush across the project. Switching art sets or replacing the artwork preserves it. For one particular table, use **Set blocking** in its [event graph](./behavior.md) and choose **Tile default** when the exception should end.
+
+A blocked floor still stops you under a non-blocking object. Walls, gates and closed doors keep their own rules.
 
 ## Humanoid portraits and sprites
 
@@ -91,7 +143,7 @@ Grips are saved in the project. A copied image carries only pixels. For a [rigge
 
 ## Replace a building tile
 
-With a part highlighted in [Building → Materials](./floors.md#building-materials) or [Edges](./floors.md#edge-tiles), **Edit → Copy Artwork** copies that tile’s first frame. Pasting changes that frame everywhere the tile appears in this project. To change only the selected house or fence run, choose a different tile from the palette instead.
+With a part highlighted in [Doors & arches → Materials](./floors.md#building-materials) or [Walls & fences](./floors.md#edge-tiles), **Edit → Copy Artwork** copies that tile’s first frame. Pasting changes that frame everywhere the tile appears in this project. To change only the selected house or fence run, choose a different tile from the palette instead.
 
 ## Check the result in Play
 

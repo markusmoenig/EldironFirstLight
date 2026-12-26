@@ -30,6 +30,10 @@ In Plan, choose **Select** and drag the mint-green player marker to a walkable t
 
 Use **Tiles**, **Actors**, **Items** and **Spells** at the top of the left sidebar. Click an [actor or item](./libraries.md) to edit the definition and enter Place mode. Click an empty floor tile to place it or drag the row onto the plan. Press **V** and click a placed character to see its [events](./behavior.md) on the right.
 
+In **Plan + 3D**, open [Terrain](./terrain.md) on outdoor Ground to sculpt, paint and add water. Use [Build](./floors.md) for houses, bridges and floors. On maps with multiple floors, the floor selector stays available when you close Build.
+
+Use **Select** (**V**) on a chair or chest to [turn just that prop](./artwork.md#rotate-prop). The arrows appear when **Style → Artwork → 3D Objects** is active.
+
 ## Work with brushes
 
 Choose **Tiles**. Open **More** beside a category for the full set. Press **/** to search by name, role or ID such as `#43`. Select a brush, then click or drag on the plan. One undo reverses one stroke.

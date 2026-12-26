@@ -7,7 +7,7 @@ Select a map in the bottom strip. Click its card again or click **Map** at the b
 
 <Screenshot file="map-settings.png" alt="The Overland map with its environment, style and transition controls." />
 
-Choose **Interior** for a ceiling and boundary walls. **Ceilings** beside the map name sets the default tile, height, beams and openings. Use [Floors → Ceilings](./floors.md#ceilings) to override individual rooms. **Outdoors** gives you open sky, [daylight](./lighting.md) and [terrain brushes](./terrain.md).
+Choose **Interior** for a ceiling and boundary walls. **Ceilings** beside the map name sets the default tile, height, beams and openings. Use [Build → Ceilings](./floors.md#ceilings) to override individual rooms. **Outdoors** gives you open sky, [daylight](./lighting.md) and [terrain brushes](./terrain.md). On Ground you can [fill a basin with water](./terrain.md#water) or use [Build](./floors.md) to draw houses and bridges.
 
 Open **Map → View…** to choose **First person**, **2.5D top down** or **Isometric** as the [project perspective](./perspective.md) or as an override under **This map**. Choose **Inherit** to follow the project again. The camera setting is independent of the map’s style and entry transition.
 
@@ -15,7 +15,7 @@ Open **Map → View…** to choose **First person**, **2.5D top down** or **Isom
 
 Open **Map → Manage**. Add an empty map or move the current map left or right. The first map opens when you load the project. **Play → From Start** also starts there, at its saved arrival. Choose **From Here** with the arrow beside **Play** to test at the editor camera. Moving or renaming a map preserves its links. **Delete map** asks for confirmation. Keep at least one map. Remove incoming door links, named locations and Travel references first. **Undo** can restore a deleted map.
 
-On a fresh empty map, **Build Overland valley** creates the [starter landscape](./authoring.md) with two local doors. The existing map name and visual settings carry over, and the environment switches to Outdoors. To start a whole new file with one empty map, use **New blank project**.
+On a fresh empty map, **Build Overland valley** creates the [starter landscape](./authoring.md) with three local doors. The existing map name and visual settings carry over, and the environment switches to Outdoors. To start a whole new file with one empty map, use **New blank project**.
 
 ## Connect two doors
 

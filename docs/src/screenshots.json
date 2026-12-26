@@ -1,5 +1,23 @@
 [
   {
+    "file": "rotate-prop",
+    "title": "Turn a chair toward the table",
+    "alt": "The Crypt chair faces north in Plan and 3D with quarter-turn buttons in the inspector.",
+    "guide": "/guide/artwork/#rotate-prop"
+  },
+  {
+    "file": "props-3d",
+    "title": "See props in 3D",
+    "alt": "Torchlight on the edge of a gravestone, a barrel and an upright cask.",
+    "guide": "/guide/artwork/#static-props"
+  },
+  {
+    "file": "water-tool",
+    "title": "Fill a canyon with water",
+    "alt": "Adjust the river level in Plan and watch the shoreline change below the tavern in 3D.",
+    "guide": "/guide/terrain/#water"
+  },
+  {
     "file": "terrain-paint",
     "title": "Paint a sandy path",
     "alt": "A sand brush selected beside the terrain plan and the road over the bridge.",
@@ -7,8 +25,8 @@
   },
   {
     "file": "house-materials",
-    "title": "Hang a potion sign over the door",
-    "alt": "The potion sign and timber frame on the Tavern with the material picker open.",
+    "title": "Hang a potion sign by the door",
+    "alt": "The tavern courtyard with a green potion sign beside the main door and the material picker open.",
     "guide": "/guide/floors/#building-materials"
   },
   {

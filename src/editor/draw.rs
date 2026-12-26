@@ -75,6 +75,7 @@ pub struct Vertex {
     pub color: Color,
     pub mode: u32,
     pub base: f32,
+    pub terrain: [u8; 4],
 }
 
 #[derive(Clone, Copy)]
@@ -197,6 +198,7 @@ impl Canvas {
                 color: std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t),
                 mode,
                 base: 0.,
+                terrain: [0; 4],
             }
         };
         let tl = point(v.x, v.y);
@@ -234,6 +236,7 @@ impl Canvas {
                 color: c,
                 mode: 0,
                 base: 0.,
+                terrain: [0; 4],
             });
         }
     }

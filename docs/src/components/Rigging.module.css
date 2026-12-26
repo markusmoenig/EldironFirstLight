@@ -82,3 +82,7 @@
   .clips {grid-template-columns: repeat(3, 1fr)}
   .controls button, .turn button {padding-inline: 10px}
 }
+@media (max-width: 430px) {
+  .faces {grid-template-columns: repeat(4, minmax(0, 1fr))}
+  .turn span {min-width: 0}
+}

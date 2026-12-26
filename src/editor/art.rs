@@ -2,6 +2,7 @@
 //! The packed world and actor sheets keep the Classic source coordinates.
 use super::*;
 
+pub(super) const SMALL_TREE: BrushId = 528;
 pub(super) const SKELETON: BrushId = 737;
 pub(super) const PLANKS: BrushId = 105;
 pub(super) const OAK_DOOR: BrushId = 389;

@@ -6,7 +6,7 @@ function release(platform) {
 }
 const site = new URL(process.env.SITE_URL || 'https://eldiron.com/');
 
-const imageAlt = 'Eldiron: First Light — the timber Tavern and a torchlit bridge in Overland at dusk.';
+const imageAlt = 'Eldiron: First Light — torchlight on the river below the bridge to the tavern at dusk.';
 
 const communityLinks = [
   {label: 'Patreon', href: 'https://www.patreon.com/eldiron'},
